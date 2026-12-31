@@ -1,0 +1,444 @@
+/**
+ * The Codex — 537+ Technical Articles Archive, Curated Tracks & Chunk-Cached Markdown Reader
+ */
+import { PROFILE, CURATED_TRACKS } from './ue5-profile.js';
+
+const PAGE_SIZE = 12;
+
+function escapeHtml(s) {
+  return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+}
+
+export class CodexReader {
+  constructor({ engine, sound, onPostsLoaded }) {
+    this.engine = engine;
+    this.sound = sound;
+    this.onPostsLoaded = onPostsLoaded;
+
+    this.posts = [];
+    this.postMetaMap = new Map();
+    this.chunkCache = new Map();
+    this.stats = null;
+    this.filtered = [];
+    this.visibleCount = PAGE_SIZE;
+    this.activeCategory = 'ALL';
+    this.activeYear = 'ALL';
+    this.searchQuery = '';
+    this.currentSlug = null;
+
+    this.elTracks = document.getElementById('codex-tracks');
+    this.elGrid = document.getElementById('codex-grid');
+    this.elCats = document.getElementById('codex-categories');
+    this.elYears = document.getElementById('codex-year-bars');
+    this.elSearch = document.getElementById('codex-search');
+    this.elSummary = document.getElementById('codex-result-count');
+    this.elLoadMore = document.getElementById('codex-load-more');
+
+    this.elModal = document.getElementById('reader-modal');
+    this.elProgress = document.getElementById('reader-progress');
+    this.elReaderTitle = document.getElementById('reader-title');
+    this.elReaderMeta = document.getElementById('reader-meta');
+    this.elReaderBody = document.getElementById('reader-body');
+    this.elReaderToc = document.getElementById('reader-toc');
+    this.elReaderNav = document.getElementById('reader-prev-next');
+    this.elReaderScroll = document.getElementById('reader-scroll');
+    this.elLightbox = document.getElementById('img-lightbox');
+    this.elLightboxImg = document.getElementById('img-lightbox-src');
+
+    this._bindEvents();
+  }
+
+  async init() {
+    try {
+      const [postsRes, statsRes] = await Promise.all([
+        fetch('./data/posts-index.json'),
+        fetch('./data/stats.json'),
+      ]);
+      if (!postsRes.ok || !statsRes.ok) throw new Error('Failed to load codex index');
+      this.posts = await postsRes.json();
+      this.stats = await statsRes.json();
+      this.postMetaMap = new Map(this.posts.map((p) => [p.slug, p]));
+
+      this._hydrateGlobalCounters();
+      this._renderCuratedTracks();
+      this._renderYearChart();
+      this._renderCategories();
+      this._applyFilters();
+      this.onPostsLoaded?.(this.posts, this.stats);
+
+      this._checkHashRoute();
+    } catch (err) {
+      if (this.elGrid) {
+        this.elGrid.innerHTML = `<div class="codex-empty">无法加载文章索引（请通过本地 HTTP 服务或 GitHub Pages 访问）。</div>`;
+      }
+      console.error(err);
+    }
+  }
+
+  _hydrateGlobalCounters() {
+    if (!this.stats) return;
+    document.querySelectorAll('[data-stat-posts]').forEach((el) => {
+      el.textContent = String(this.stats.totalPosts);
+    });
+    document.querySelectorAll('[data-stat-words]').forEach((el) => {
+      el.textContent = `${(this.stats.totalWords / 10000).toFixed(1)}W+`;
+    });
+  }
+
+  _renderCuratedTracks() {
+    if (!this.elTracks || !this.stats) return;
+    const catCount = new Map(this.stats.categories.map((c) => [c.name, c.count]));
+    this.elTracks.innerHTML = CURATED_TRACKS.map((tr) => {
+      const cnt = catCount.get(tr.filterValue) || 0;
+      return `
+      <button type="button" class="track-card" data-track-cat="${escapeHtml(tr.filterValue)}">
+        <div class="track-top">
+          <span class="track-badge">${tr.badge}</span>
+          <span class="track-cnt">${cnt} 篇</span>
+        </div>
+        <strong>${escapeHtml(tr.title)}</strong>
+        <small>${escapeHtml(tr.desc)}</small>
+      </button>`;
+    }).join('');
+  }
+
+  _renderYearChart() {
+    if (!this.elYears || !this.stats) return;
+    const maxCount = Math.max(...this.stats.years.map((y) => y.count), 1);
+    const items = [
+      `<button type="button" class="year-chip ${this.activeYear === 'ALL' ? 'active' : ''}" data-year="ALL">
+        <span class="year-bar-wrap"><span class="year-bar" style="height:100%"></span></span>
+        <span class="year-label">ALL</span>
+        <span class="year-num">${this.stats.totalPosts}</span>
+      </button>`,
+      ...this.stats.years.map((y) => {
+        const pct = Math.max(14, Math.round((Math.log1p(y.count) / Math.log1p(maxCount)) * 100));
+        return `<button type="button" class="year-chip ${this.activeYear === y.year ? 'active' : ''}" data-year="${y.year}">
+          <span class="year-bar-wrap"><span class="year-bar" style="height:${pct}%"></span></span>
+          <span class="year-label">${y.year}</span>
+          <span class="year-num">${y.count}</span>
+        </button>`;
+      }),
+    ];
+    this.elYears.innerHTML = items.join('');
+  }
+
+  _renderCategories() {
+    if (!this.elCats || !this.stats) return;
+    const topCats = this.stats.categories.slice(0, 14);
+    const html = [
+      `<button type="button" class="cat-pill ${this.activeCategory === 'ALL' ? 'active' : ''}" data-cat="ALL">全部归档 <span>${this.stats.totalPosts}</span></button>`,
+      ...topCats.map(
+        (c) => `<button type="button" class="cat-pill ${this.activeCategory === c.name ? 'active' : ''}" data-cat="${escapeHtml(c.name)}">${escapeHtml(c.name)} <span>${c.count}</span></button>`
+      ),
+    ];
+    this.elCats.innerHTML = html.join('');
+  }
+
+  selectCategory(catName) {
+    this.activeCategory = catName;
+    this.activeYear = 'ALL';
+    this.searchQuery = '';
+    if (this.elSearch) this.elSearch.value = '';
+    this.elYears?.querySelectorAll('.year-chip').forEach((b) => b.classList.toggle('active', b.dataset.year === 'ALL'));
+    this.elCats?.querySelectorAll('.cat-pill').forEach((b) => b.classList.toggle('active', b.dataset.cat === catName));
+    this.elTracks?.querySelectorAll('.track-card').forEach((b) => b.classList.toggle('active', b.dataset.trackCat === catName));
+    this._applyFilters();
+    this.sound?.playSelect();
+  }
+
+  _applyFilters() {
+    const q = this.searchQuery.trim().toLowerCase();
+    this.filtered = this.posts.filter((p) => {
+      if (this.activeYear !== 'ALL' && p.year !== this.activeYear) return false;
+      if (this.activeCategory !== 'ALL' && !p.categories.includes(this.activeCategory)) return false;
+      if (q) {
+        const hay = `${p.title} ${p.excerpt} ${p.categories.join(' ')} ${p.tags.join(' ')} ${p.date}`.toLowerCase();
+        if (!hay.includes(q)) return false;
+      }
+      return true;
+    });
+    this.visibleCount = PAGE_SIZE;
+    this._renderGrid();
+  }
+
+  _renderGrid() {
+    if (!this.elGrid) return;
+    if (this.elSummary) {
+      this.elSummary.textContent = `MATCHING ${this.filtered.length} / ${this.posts.length} ARCHIVES`;
+    }
+
+    if (this.filtered.length === 0) {
+      this.elGrid.innerHTML = `<div class="codex-empty">未检索到匹配的技术档案，请尝试切换分类或关键词。</div>`;
+      if (this.elLoadMore) this.elLoadMore.style.display = 'none';
+      return;
+    }
+
+    const slice = this.filtered.slice(0, this.visibleCount);
+    this.elGrid.innerHTML = slice
+      .map(
+        (p) => `
+      <article class="codex-card" data-open-post="${escapeHtml(p.slug)}" tabindex="0" role="button">
+        <div class="codex-card-top">
+          <span class="codex-cat">${escapeHtml(p.categories[0] || '技术归档')}</span>
+          <span class="codex-date">${escapeHtml(p.date)}</span>
+        </div>
+        <h3 class="codex-card-title">${escapeHtml(p.title)}</h3>
+        <p class="codex-card-excerpt">${escapeHtml(p.excerpt)}</p>
+        <div class="codex-card-foot">
+          <span>${p.words.toLocaleString()} 字 · ${p.minutes} min read</span>
+          <span class="codex-open-hint">READ FILE →</span>
+        </div>
+      </article>`
+      )
+      .join('');
+
+    if (this.elLoadMore) {
+      const remaining = this.filtered.length - this.visibleCount;
+      this.elLoadMore.style.display = remaining > 0 ? 'inline-flex' : 'none';
+      this.elLoadMore.textContent = `载入更多档案 (剩余 ${remaining} 篇)`;
+    }
+  }
+
+  async _loadPostFromChunk(slug) {
+    const meta = this.postMetaMap.get(slug);
+    const chunkIdx = meta ? meta.chunk : 0;
+
+    if (!this.chunkCache.has(chunkIdx)) {
+      const res = await fetch(`./data/chunk-${chunkIdx}.json`);
+      if (!res.ok) throw new Error(`Chunk ${chunkIdx} unavailable`);
+      this.chunkCache.set(chunkIdx, await res.json());
+    }
+    const chunk = this.chunkCache.get(chunkIdx);
+    if (chunk[slug]) return chunk[slug];
+
+    // Fallback scan if slug wasn't in expected chunk
+    const totalChunks = this.stats?.chunkCount || 8;
+    for (let i = 0; i < totalChunks; i++) {
+      if (!this.chunkCache.has(i)) {
+        const res = await fetch(`./data/chunk-${i}.json`);
+        if (res.ok) this.chunkCache.set(i, await res.json());
+      }
+      if (this.chunkCache.get(i)?.[slug]) return this.chunkCache.get(i)[slug];
+    }
+    throw new Error('Post not found');
+  }
+
+  async openPost(slug, pushHash = true) {
+    if (!slug || !this.elModal) return;
+    this.currentSlug = slug;
+    this.sound?.playSelect();
+
+    if (pushHash) {
+      history.replaceState(null, '', `#/post/${encodeURIComponent(slug)}`);
+    }
+
+    this.elModal.classList.add('open');
+    this.elModal.setAttribute('aria-hidden', 'false');
+    document.body.classList.add('reader-open');
+    if (this.engine) this.engine.readerDim = 1.0;
+
+    if (this.elReaderTitle) this.elReaderTitle.textContent = 'LOADING ARCHIVE...';
+    if (this.elReaderBody) this.elReaderBody.innerHTML = '<div class="reader-loading">正在解密文档数据流...</div>';
+    if (this.elReaderScroll) this.elReaderScroll.scrollTop = 0;
+    if (this.elProgress) this.elProgress.style.width = '0%';
+
+    try {
+      const post = await this._loadPostFromChunk(slug);
+      this._renderPostDetail(post);
+    } catch {
+      if (this.elReaderTitle) this.elReaderTitle.textContent = '文档未找到';
+      if (this.elReaderBody) this.elReaderBody.innerHTML = '<p>该历史档案可能尚未编译或路径已变更。</p>';
+    }
+  }
+
+  _renderPostDetail(post) {
+    if (this.elReaderTitle) this.elReaderTitle.textContent = post.title;
+    if (this.elReaderMeta) {
+      const cats = post.categories.map((c) => `<span class="meta-badge">${escapeHtml(c)}</span>`).join('');
+      this.elReaderMeta.innerHTML = `
+        ${cats}
+        <span class="meta-item">DATE // ${escapeHtml(post.date.slice(0, 10))}</span>
+        <span class="meta-item">${post.words.toLocaleString()} WORDS · ~${post.minutes} MIN</span>
+      `;
+    }
+
+    if (this.elReaderBody) {
+      this.elReaderBody.innerHTML =
+        post.html +
+        `
+        <div class="reader-reward">
+          <div class="reward-copy">
+            <strong>感谢阅读 · 勿忘初心，Just Keep Move.</strong>
+            <span>如果这篇技术手记对你有启发，欢迎交流或请作者喝杯咖啡。</span>
+          </div>
+          <div class="reward-actions">
+            <button type="button" class="ue-btn ghost sm" data-copy-link>复制文章链接</button>
+            <button type="button" class="ue-btn primary sm" data-toggle-qr>打赏支持</button>
+          </div>
+          <div class="reward-qrs" id="reader-reward-qrs">
+            <div class="qr-card"><img src="${PROFILE.weixinQr}" alt="微信赞赏" loading="lazy" /><span>微信赞赏</span></div>
+            <div class="qr-card"><img src="${PROFILE.alipayQr}" alt="支付宝赞赏" loading="lazy" /><span>支付宝赞赏</span></div>
+          </div>
+        </div>`;
+    }
+
+    if (this.elReaderToc) {
+      if (post.toc && post.toc.length > 0) {
+        this.elReaderToc.innerHTML =
+          `<div class="toc-heading">DOCUMENT OUTLINE</div>` +
+          post.toc
+            .map((h) => `<a href="#${h.id}" class="toc-link lvl-${h.level}" data-toc-target="${h.id}">${escapeHtml(h.text)}</a>`)
+            .join('');
+      } else {
+        this.elReaderToc.innerHTML = `<div class="toc-heading">DOCUMENT OUTLINE</div><div class="toc-empty">本文为单节技术记录</div>`;
+      }
+    }
+
+    if (this.elReaderNav) {
+      this.elReaderNav.innerHTML = `
+        <button type="button" class="nav-adj prev" ${post.prev ? `data-open-post="${escapeHtml(post.prev.slug)}"` : 'disabled'}>
+          <span class="adj-label">← NEWER ARCHIVE</span>
+          <span class="adj-title">${post.prev ? escapeHtml(post.prev.title) : '已是最新一篇'}</span>
+        </button>
+        <button type="button" class="nav-adj next" ${post.next ? `data-open-post="${escapeHtml(post.next.slug)}"` : 'disabled'}>
+          <span class="adj-label">OLDER ARCHIVE →</span>
+          <span class="adj-title">${post.next ? escapeHtml(post.next.title) : '已到达创世篇'}</span>
+        </button>
+      `;
+    }
+  }
+
+  closePost() {
+    if (!this.elModal?.classList.contains('open')) return;
+    this.elModal.classList.remove('open');
+    this.elModal.setAttribute('aria-hidden', 'true');
+    document.body.classList.remove('reader-open');
+    if (this.engine) this.engine.readerDim = 0.0;
+    this.currentSlug = null;
+    if (location.hash.startsWith('#/post/')) {
+      history.replaceState(null, '', '#codex');
+    }
+    this.sound?.playTick();
+  }
+
+  _checkHashRoute() {
+    const m = location.hash.match(/^#\/post\/(.+)$/);
+    if (m) this.openPost(decodeURIComponent(m[1]), false);
+  }
+
+  _bindEvents() {
+    this.elTracks?.addEventListener('click', (e) => {
+      const card = e.target.closest('[data-track-cat]');
+      if (!card) return;
+      const cat = card.dataset.trackCat;
+      this.selectCategory(this.activeCategory === cat ? 'ALL' : cat);
+    });
+
+    this.elSearch?.addEventListener('input', (e) => {
+      this.searchQuery = e.target.value;
+      this._applyFilters();
+    });
+
+    this.elCats?.addEventListener('click', (e) => {
+      const btn = e.target.closest('[data-cat]');
+      if (!btn) return;
+      this.activeCategory = btn.dataset.cat;
+      this.elCats.querySelectorAll('.cat-pill').forEach((b) => b.classList.toggle('active', b === btn));
+      this.elTracks?.querySelectorAll('.track-card').forEach((b) => b.classList.toggle('active', b.dataset.trackCat === this.activeCategory));
+      this._applyFilters();
+      this.sound?.playTick();
+    });
+
+    this.elYears?.addEventListener('click', (e) => {
+      const btn = e.target.closest('[data-year]');
+      if (!btn) return;
+      this.activeYear = btn.dataset.year;
+      this.elYears.querySelectorAll('.year-chip').forEach((b) => b.classList.toggle('active', b === btn));
+      this._applyFilters();
+      this.sound?.playTick();
+    });
+
+    this.elLoadMore?.addEventListener('click', () => {
+      this.visibleCount += PAGE_SIZE;
+      this._renderGrid();
+      this.sound?.playTick();
+    });
+
+    this.elGrid?.addEventListener('click', (e) => {
+      const card = e.target.closest('[data-open-post]');
+      if (card) this.openPost(card.dataset.openPost);
+    });
+    this.elGrid?.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter' || e.key === ' ') {
+        const card = e.target.closest('[data-open-post]');
+        if (card) { e.preventDefault(); this.openPost(card.dataset.openPost); }
+      }
+    });
+
+    document.getElementById('reader-close')?.addEventListener('click', () => this.closePost());
+    this.elModal?.addEventListener('click', (e) => { if (e.target === this.elModal) this.closePost(); });
+
+    this.elReaderNav?.addEventListener('click', (e) => {
+      const btn = e.target.closest('[data-open-post]');
+      if (btn && !btn.disabled) this.openPost(btn.dataset.openPost);
+    });
+
+    this.elReaderToc?.addEventListener('click', (e) => {
+      const link = e.target.closest('[data-toc-target]');
+      if (!link) return;
+      e.preventDefault();
+      this.elReaderBody?.querySelector(`#${CSS.escape(link.dataset.tocTarget)}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    });
+
+    this.elReaderBody?.addEventListener('click', async (e) => {
+      const copyBtn = e.target.closest('[data-copy-code]');
+      if (copyBtn) {
+        const code = copyBtn.closest('.codex-codeblock')?.querySelector('pre')?.innerText || '';
+        try {
+          await navigator.clipboard.writeText(code);
+          copyBtn.textContent = 'COPIED ✓';
+          setTimeout(() => (copyBtn.textContent = 'COPY'), 1600);
+        } catch {}
+        return;
+      }
+      const qrBtn = e.target.closest('[data-toggle-qr]');
+      if (qrBtn) {
+        document.getElementById('reader-reward-qrs')?.classList.toggle('open');
+        this.sound?.playTick();
+        return;
+      }
+      const linkBtn = e.target.closest('[data-copy-link]');
+      if (linkBtn) {
+        try {
+          await navigator.clipboard.writeText(window.location.href);
+          linkBtn.textContent = '链接已复制 ✓';
+          setTimeout(() => (linkBtn.textContent = '复制文章链接'), 1800);
+        } catch {}
+        return;
+      }
+      const img = e.target.closest('img[data-lightbox]');
+      if (img && this.elLightbox && this.elLightboxImg) {
+        this.elLightboxImg.src = img.src;
+        this.elLightbox.classList.add('open');
+      }
+    });
+
+    this.elLightbox?.addEventListener('click', () => this.elLightbox.classList.remove('open'));
+
+    this.elReaderScroll?.addEventListener('scroll', () => {
+      if (!this.elProgress) return;
+      const el = this.elReaderScroll;
+      this.elProgress.style.width = `${Math.min(100, (el.scrollTop / Math.max(el.scrollHeight - el.clientHeight, 1)) * 100)}%`;
+    });
+
+    window.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape') {
+        if (this.elLightbox?.classList.contains('open')) this.elLightbox.classList.remove('open');
+        else if (this.elModal?.classList.contains('open')) this.closePost();
+      }
+    });
+
+    window.addEventListener('hashchange', () => this._checkHashRoute());
+  }
+}
