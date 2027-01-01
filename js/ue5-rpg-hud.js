@@ -176,19 +176,19 @@ export class RpgHud {
       const px0 = this.rpg.player.x, py0 = this.rpg.player.y, pz0 = this.rpg.player.z;
       const dHost = Math.hypot(hostNpc.x - px0, hostNpc.y - py0, hostNpc.z - pz0);
       let showHost = false;
-      if (dHost <= 95.0) {
+      if (dHost <= 85.0) {
         const wx = hostNpc.x, wy = hostNpc.y + 2.18, wz = hostNpc.z;
         const cx = viewProj[0] * wx + viewProj[4] * wy + viewProj[8] * wz + viewProj[12];
         const cy = viewProj[1] * wx + viewProj[5] * wy + viewProj[9] * wz + viewProj[13];
+        const cz = viewProj[2] * wx + viewProj[6] * wy + viewProj[10] * wz + viewProj[14];
         const cw = viewProj[3] * wx + viewProj[7] * wy + viewProj[11] * wz + viewProj[15];
-        if (cw > 0.1) {
-          const ndcX = cx / cw, ndcY = cy / cw;
-          if (ndcX >= -1.05 && ndcX <= 1.05 && ndcY >= -1.05 && ndcY <= 1.05) {
+        if (cw > 0.2) {
+          const ndcX = cx / cw, ndcY = cy / cw, ndcZ = cz / cw;
+          if (ndcX >= -0.96 && ndcX <= 0.96 && ndcY >= -0.92 && ndcY <= 0.94 && ndcZ >= -1.0 && ndcZ <= 1.0) {
             const sx = Math.max(96, Math.min(width - 96, (ndcX * 0.5 + 0.5) * width));
             const sy = Math.max(82, Math.min(height - 54, (-ndcY * 0.5 + 0.5) * height));
             this._hostNpcSlot.wrap.hidden = false;
-            this._hostNpcSlot.wrap.style.left = `${sx.toFixed(1)}px`;
-            this._hostNpcSlot.wrap.style.top = `${sy.toFixed(1)}px`;
+            this._hostNpcSlot.wrap.style.transform = `translate3d(${sx.toFixed(1)}px, ${sy.toFixed(1)}px, 0) translate(-50%, -100%)`;
             const hasBubble = hostNpc.bubbleTimer > 0 && Boolean(hostNpc.bubbleText);
             this._hostNpcSlot.bubble.hidden = !hasBubble;
             if (hasBubble && this._hostNpcSlot.bubble.textContent !== hostNpc.bubbleText) {
@@ -222,24 +222,29 @@ export class RpgHud {
       });
     }
     let used = 0;
+    const seenIds = new Set();
     const px0 = this.rpg.player.x, py0 = this.rpg.player.y, pz0 = this.rpg.player.z;
     for (let i = 0; i < remotePeers.length && used < this.peerLabelPool.length; i++) {
       const rp = remotePeers[i];
+      if (!rp || seenIds.has(rp.id)) continue;
+      seenIds.add(rp.id);
       const d = Math.hypot(rp.x - px0, rp.y - py0, rp.z - pz0);
-      if (d > 140.0) continue;
+      if (d > 90.0) continue;
       const wx = rp.x, wy = rp.y + 2.15, wz = rp.z;
       const cx = viewProj[0] * wx + viewProj[4] * wy + viewProj[8] * wz + viewProj[12];
       const cy = viewProj[1] * wx + viewProj[5] * wy + viewProj[9] * wz + viewProj[13];
+      const cz = viewProj[2] * wx + viewProj[6] * wy + viewProj[10] * wz + viewProj[14];
       const cw = viewProj[3] * wx + viewProj[7] * wy + viewProj[11] * wz + viewProj[15];
-      if (cw <= 0.1) continue;
-      const ndcX = cx / cw, ndcY = cy / cw;
-      if (ndcX < -1.05 || ndcX > 1.05 || ndcY < -1.05 || ndcY > 1.05) continue;
+      if (cw <= 0.2) continue;
+      const ndcX = cx / cw, ndcY = cy / cw, ndcZ = cz / cw;
+      if (ndcX < -0.96 || ndcX > 0.96 || ndcY < -0.92 || ndcY > 0.94 || ndcZ < -1.0 || ndcZ > 1.0) continue;
       const sx = Math.max(60, Math.min(width - 60, (ndcX * 0.5 + 0.5) * width));
       const sy = Math.max(68, Math.min(height - 54, (-ndcY * 0.5 + 0.5) * height));
+      const fade = d <= 45.0 ? 1.0 : Math.max(0.42, 1.0 - (d - 45.0) / 55.0);
       const slot = this.peerLabelPool[used++];
       slot.el.hidden = false;
-      slot.el.style.left = `${sx.toFixed(1)}px`;
-      slot.el.style.top = `${sy.toFixed(1)}px`;
+      slot.el.style.transform = `translate3d(${sx.toFixed(1)}px, ${sy.toFixed(1)}px, 0) translate(-50%, -100%)`;
+      slot.el.style.opacity = fade.toFixed(2);
       slot.dot.style.background = rp.colorHex || '#38bdf8';
       slot.name.textContent = rp.name || `旅人#${rp.id}`;
       const stTxt = rp.gliding
