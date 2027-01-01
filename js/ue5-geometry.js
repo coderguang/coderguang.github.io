@@ -2183,6 +2183,63 @@ export function buildUpdraftsMesh() {
   };
 }
 
+/**
+ * Glistening Northern Waterfall Spectral Rainbow Arc (kind=0) + 7 Diagonal Volumetric Sunbeams (kind=1)!
+ * Vertex layout: loc 0 aPosition (vec3), loc 1 aUvKind (vec3: u, v, kind [0=rainbow, 1=sunbeam])
+ */
+export function buildRainbowAndShaftsMesh() {
+  const positions = [];
+  const uvKinds = [];
+  const pushQuad = (a, b, c, d, ua, ub, uc, ud, kind) => {
+    positions.push(...a, ...b, ...c, ...a, ...c, ...d);
+    uvKinds.push(ua[0], ua[1], kind, ub[0], ub[1], kind, uc[0], uc[1], kind, ua[0], ua[1], kind, uc[0], uc[1], kind, ud[0], ud[1], kind);
+  };
+
+  // 1. Pastel 7-Band Spectral Rainbow arching gracefully over Northern Waterfall Plunge Pool (-9.5, POND_Y, -90.5)
+  const rbCx = -9.5, rbCy = POND_Y + 0.4, rbCz = -90.5;
+  const rInner = 8.4, rOuter = 11.2, segs = 24;
+  for (let i = 0; i < segs; i++) {
+    const t0 = i / segs, t1 = (i + 1) / segs;
+    const a0 = t0 * Math.PI, a1 = t1 * Math.PI;
+    const pIn0 = [rbCx + Math.cos(a0) * rInner, rbCy + Math.sin(a0) * rInner, rbCz + Math.sin(a0) * 1.4];
+    const pOut0 = [rbCx + Math.cos(a0) * rOuter, rbCy + Math.sin(a0) * rOuter, rbCz + Math.sin(a0) * 1.4];
+    const pIn1 = [rbCx + Math.cos(a1) * rInner, rbCy + Math.sin(a1) * rInner, rbCz + Math.sin(a1) * 1.4];
+    const pOut1 = [rbCx + Math.cos(a1) * rOuter, rbCy + Math.sin(a1) * rOuter, rbCz + Math.sin(a1) * 1.4];
+    pushQuad(pIn0, pOut0, pOut1, pIn1, [0, t0], [1, t0], [1, t1], [0, t1], 0.0);
+  }
+
+  // 2. 7 Diagonal Sun-Dappled Volumetric Crepuscular Light Shafts streaming through Sanctuary, Archway, Woods & Windmill!
+  const shafts = [
+    { x: 0.0, z: 0.0, r: 3.4, h: 24.0 },    // Starfell Blossom Island Sanctuary
+    { x: 25.5, z: 44.5, r: 2.8, h: 20.0 },  // Liyue Crimson Archway Gate
+    { x: -16.0, z: -78.0, r: 3.2, h: 22.0 },// Northern Waterfall Pine Gorge
+    { x: 76.0, z: -30.0, r: 3.0, h: 22.0 }, // Qinglan Windmill Hill
+    { x: -42.0, z: -12.0, r: 2.8, h: 20.0 },// Mondstadt Lakeside Cottage Cove
+    { x: 42.0, z: 54.0, r: 2.9, h: 20.0 },  // Autumn Maple Grove
+    { x: -36.0, z: 48.0, r: 2.9, h: 20.0 }, // Cangzhu Bamboo Karst
+  ];
+  const slantX = 0.42, slantZ = 0.28;
+  for (const s of shafts) {
+    const by = sampleTerrainHeight(s.x, s.z) - 0.5;
+    for (const ang of [0.0, Math.PI * 0.5]) {
+      const rx = Math.cos(ang) * s.r, rz = Math.sin(ang) * s.r;
+      const b0 = [s.x - rx, by, s.z - rz];
+      const b1 = [s.x + rx, by, s.z + rz];
+      const tx = s.x + s.h * slantX, tz = s.z + s.h * slantZ;
+      const t0 = [tx - rx * 1.45, by + s.h, tz - rz * 1.45];
+      const t1 = [tx + rx * 1.45, by + s.h, tz + rz * 1.45];
+      pushQuad(b0, b1, t1, t0, [0, 0], [1, 0], [1, 1], [0, 1], 1.0);
+    }
+  }
+
+  return {
+    positions: new Float32Array(positions),
+    uvKinds: new Float32Array(uvKinds),
+    vertexCount: positions.length / 3,
+    triangleCount: positions.length / 9,
+  };
+}
+
 export function buildContactShadowMesh() {
   const s = 0.95;
   const positions = new Float32Array([-s, 0, -s, s, 0, -s, s, 0, s, -s, 0, -s, s, 0, s, -s, 0, s]);

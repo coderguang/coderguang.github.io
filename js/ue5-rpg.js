@@ -256,6 +256,14 @@ export class UE5RpgWorld {
       if (r > PLAYABLE_RADIUS - 6.0) return false;
       const y = sampleTerrainHeight(x, z);
       if (y < WATER_Y + 0.35) return false;
+      // Reject steep cliff walls so Article Monolith pedestals never protrude from rock faces!
+      const maxSlope = Math.max(
+        Math.abs(sampleTerrainHeight(x + 1.2, z) - y),
+        Math.abs(sampleTerrainHeight(x - 1.2, z) - y),
+        Math.abs(sampleTerrainHeight(x, z + 1.2) - y),
+        Math.abs(sampleTerrainHeight(x, z - 1.2) - y)
+      );
+      if (maxSlope > 0.62) return false;
       if (r < 6.4) return false; // Keep central pavilion clear
       if (isNearBridgeOrPier(x, z, 3.6)) return false;
       for (const spot of reserved) {

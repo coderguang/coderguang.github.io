@@ -252,12 +252,51 @@ void main() {
   vec3 sky = mix(uSkyHorizon, uSkyMid, smoothstep(-0.04, 0.22, elev));
   sky = mix(sky, uSkyZenith, smoothstep(0.16, 0.76, elev));
 
-  // Warm Mie solar scattering halo + crisp solar disc
+  // Warm Mie solar scattering halo + crisp solar disc + Genshin concentric corona rings!
   float mieWide = pow(sunDot, 5.0) * (0.36 - 0.16 * uNightFactor);
   float mieTight = pow(sunDot, 44.0) * (0.95 - 0.40 * uNightFactor);
   sky += uSunColor * (mieWide + mieTight) * (0.65 + 0.35 * (1.0 - smoothstep(0.0, 0.45, elev)));
   float sunDisc = smoothstep(0.9989, 0.9997, sunDot);
-  sky += uSunColor * sunDisc * mix(2.6, 1.5, uNightFactor);
+  float coronaRing = exp(-pow((sunDot - 0.9945) * 280.0, 2.0)) * 0.28 * (1.0 - uNightFactor);
+  sky += uSunColor * (sunDisc * mix(2.6, 1.5, uNightFactor) + coronaRing);
+
+  // Luminous Silver Teyvat Full Moon with Lunar Mare Shading in Starlight Night!
+  if (uNightFactor > 0.05 && rd.y > 0.04) {
+    vec3 moonDir = normalize(vec3(0.26, 0.33, -0.90));
+    float mDot = dot(rd, moonDir);
+    float moonHalo = pow(max(mDot, 0.0), 38.0) * 0.48 + pow(max(mDot, 0.0), 8.0) * 0.14;
+    sky += vec3(0.62, 0.78, 1.0) * moonHalo * uNightFactor;
+    float moonMask = smoothstep(0.9974, 0.9982, mDot);
+    if (moonMask > 0.001) {
+      vec3 mRight = normalize(cross(vec3(0.0, 1.0, 0.0), moonDir));
+      vec3 mUp = cross(moonDir, mRight);
+      vec2 mUv = vec2(dot(rd - moonDir, mRight), dot(rd - moonDir, mUp)) * 16.0;
+      float mare = fbm4(mUv * 1.8 + vec2(2.4, 1.7));
+      vec3 moonCol = mix(vec3(0.84, 0.90, 0.98), vec3(1.48, 1.52, 1.62), smoothstep(0.32, 0.68, mare));
+      sky = mix(sky, moonCol, moonMask * uNightFactor);
+    }
+  }
+
+  // Iconic Genshin Floating Celestia Sky-Island Silhouette high in the Northern Horizon!
+  if (rd.y > 0.14 && rd.y < 0.46) {
+    vec3 celDir = normalize(vec3(-0.30, 0.28, -0.91));
+    vec3 cRight = normalize(cross(vec3(0.0, 1.0, 0.0), celDir));
+    vec3 cUp = cross(celDir, cRight);
+    vec2 cp = vec2(dot(rd - celDir, cRight), dot(rd - celDir, cUp));
+    if (abs(cp.x) < 0.11 && abs(cp.y) < 0.08) {
+      // Inverted floating island base + tall slender central citadel spire + 4 flanking sky-pillars!
+      float islandBase = step(cp.y, 0.0) * step(-0.022 + abs(cp.x) * 0.55, cp.y) * step(abs(cp.x), 0.042);
+      float mainSpire = step(0.0, cp.y) * step(abs(cp.x), 0.0085 * max(0.0, 1.0 - cp.y * 22.0));
+      float sideP1 = step(0.0, cp.y) * step(abs(abs(cp.x) - 0.017), 0.0036) * step(cp.y, 0.022);
+      float sideP2 = step(0.0, cp.y) * step(abs(abs(cp.x) - 0.029), 0.0028) * step(cp.y, 0.015);
+      float celMask = clamp(islandBase + mainSpire + sideP1 + sideP2, 0.0, 1.0);
+      // Soft ethereal halo mist cradling the underside of Celestia
+      float celAura = exp(-dot((cp - vec2(0.0, -0.004)) * vec2(16.0, 28.0), (cp - vec2(0.0, -0.004)) * vec2(16.0, 28.0)));
+      vec3 celCol = mix(mix(uSkyHorizon * 0.92, vec3(0.95, 0.94, 0.90), 0.45), vec3(0.32, 0.44, 0.68), uNightFactor);
+      sky += mix(vec3(0.85, 0.94, 1.0), vec3(0.36, 0.58, 0.92), uNightFactor) * celAura * 0.22;
+      sky = mix(sky, celCol, celMask * 0.78);
+    }
+  }
 
   // Crisp Multi-Layer Cel-Painted Genshin Mondstadt Cumulus + High-Altitude Silky Cirrus Clouds!
   if (rd.y > 0.015) {
@@ -1459,6 +1498,67 @@ void main() {
   float alpha = clamp(vFade * (0.08 + streak * 0.48) * mix(0.85, 1.15, uNightFactor), 0.0, 0.95);
   vec3 col = mix(vec3(0.28, 0.94, 0.88), vec3(0.88, 1.0, 0.98), smoothstep(0.45, 0.95, streak));
   outColor = vec4(max(col * alpha * 1.45, vec3(0.0)), alpha);
+}
+`;
+
+export const LIGHTSHAFT_VERT = /* glsl */ `#version 300 es
+precision highp float;
+layout(location = 0) in vec3 aPosition;
+layout(location = 1) in vec3 aUvKind;
+uniform mat4 uViewProj;
+out vec3 vUvKind;
+out vec3 vWorldPos;
+void main() {
+  vUvKind = aUvKind;
+  vWorldPos = aPosition;
+  gl_Position = uViewProj * vec4(aPosition, 1.0);
+}
+`;
+
+export const LIGHTSHAFT_FRAG = /* glsl */ `#version 300 es
+precision highp float;
+in vec3 vUvKind;
+in vec3 vWorldPos;
+out vec4 outColor;
+uniform vec3 uCameraPos;
+uniform vec3 uSunColor;
+uniform float uTime;
+uniform float uNightFactor;
+
+vec3 rainbowSpectrum(float t) {
+  vec3 c = vec3(1.0, 0.32, 0.28);
+  c = mix(c, vec3(1.0, 0.68, 0.22), smoothstep(0.08, 0.26, t));
+  c = mix(c, vec3(0.98, 0.95, 0.32), smoothstep(0.26, 0.44, t));
+  c = mix(c, vec3(0.32, 0.92, 0.48), smoothstep(0.44, 0.62, t));
+  c = mix(c, vec3(0.26, 0.78, 1.00), smoothstep(0.62, 0.80, t));
+  c = mix(c, vec3(0.62, 0.44, 0.98), smoothstep(0.80, 0.96, t));
+  return c;
+}
+
+void main() {
+  float u = vUvKind.x;
+  float v = vUvKind.y;
+  float kind = vUvKind.z;
+  float dist = length(uCameraPos - vWorldPos);
+  if (kind < 0.5) {
+    // Pastel 7-Band Northern Waterfall Spectral Rainbow (visible in Daylight/Dawn!)
+    float dayVis = 1.0 - smoothstep(0.15, 0.75, uNightFactor);
+    float bandFade = sin(clamp(u, 0.0, 1.0) * 3.14159);
+    float arcFade = smoothstep(0.0, 0.16, v) * smoothstep(1.0, 0.84, v);
+    float shimmer = 0.86 + 0.14 * sin(uTime * 1.4 + v * 9.0);
+    float a = clamp(bandFade * arcFade * dayVis * shimmer * 0.52, 0.0, 0.62);
+    vec3 col = rainbowSpectrum(u);
+    outColor = vec4(col * a * 1.38, a);
+  } else {
+    // Diagonal Sun-Dappled Volumetric Crepuscular Light Shafts (warm gold day -> silver moonbeams night!)
+    float sideFade = pow(max(sin(clamp(u, 0.0, 1.0) * 3.14159), 0.0), 1.8);
+    float vertFade = smoothstep(0.0, 0.24, v) * pow(max(1.0 - v, 0.0), 1.4);
+    float nearFade = smoothstep(4.5, 16.0, dist) * smoothstep(135.0, 40.0, dist);
+    float mote = 0.82 + 0.18 * sin(v * 14.0 - uTime * 1.2 + u * 6.0);
+    vec3 beamCol = mix(normalize(uSunColor + vec3(0.01)) * vec3(1.15, 1.02, 0.78), vec3(0.45, 0.72, 1.0), uNightFactor);
+    float a = clamp(sideFade * vertFade * nearFade * mote * mix(0.13, 0.08, uNightFactor), 0.0, 0.25);
+    outColor = vec4(beamCol * a * 1.35, a);
+  }
 }
 `;
 

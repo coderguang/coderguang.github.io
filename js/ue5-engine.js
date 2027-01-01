@@ -21,6 +21,7 @@ import {
   OUTLINE_VERT, OUTLINE_FRAG,
   WATER_VERT, WATER_FRAG, TREE_VERT, TREE_FRAG, GRASS_VERT, GRASS_FRAG,
   MONOLITH_VERT, MONOLITH_FRAG, BEAM_VERT, BEAM_FRAG, UPDRAFT_VERT, UPDRAFT_FRAG,
+  LIGHTSHAFT_VERT, LIGHTSHAFT_FRAG,
   SHADOW_VERT, SHADOW_FRAG, TRAIL_VERT, TRAIL_FRAG,
   WILDLIFE_VERT, WILDLIFE_FRAG, KOI_VERT, KOI_FRAG,
   NIAGARA_VERT, NIAGARA_FRAG, BRIGHTPASS_FRAG, BLUR_FRAG, COMPOSITE_FRAG, FXAA_FRAG,
@@ -35,7 +36,7 @@ import {
   buildGrassMesh, buildGrassInstances,
   buildWildlifeMesh, buildWildlifeInstances, buildKoiMesh, buildKoiInstances,
   buildServerCore, buildGyroRing, buildOrbitalShards, buildClusterSatellites,
-  buildCharacterRig, buildMonolithMesh, buildSkyBeamMesh, buildUpdraftsMesh, buildContactShadowMesh,
+  buildCharacterRig, buildMonolithMesh, buildSkyBeamMesh, buildUpdraftsMesh, buildRainbowAndShaftsMesh, buildContactShadowMesh,
   buildNiagaraParticles,
 } from './ue5-geometry.js';
 
@@ -268,6 +269,7 @@ export class UE5Engine {
     this.progMonolith = this._createProgram(MONOLITH_VERT, MONOLITH_FRAG);
     this.progBeam = this._createProgram(BEAM_VERT, BEAM_FRAG);
     this.progUpdraft = this._createProgram(UPDRAFT_VERT, UPDRAFT_FRAG);
+    this.progLightShaft = this._createProgram(LIGHTSHAFT_VERT, LIGHTSHAFT_FRAG);
     this.progShadow = this._createProgram(SHADOW_VERT, SHADOW_FRAG);
     this.progTrail = this._createProgram(TRAIL_VERT, TRAIL_FRAG);
     this.progWildlife = this._createProgram(WILDLIFE_VERT, WILDLIFE_FRAG);
@@ -444,6 +446,16 @@ export class UE5Engine {
     gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 3, gl.FLOAT, false, 0, 0);
     const uUv = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, uUv); gl.bufferData(gl.ARRAY_BUFFER, upd.uvs, gl.STATIC_DRAW);
     gl.enableVertexAttribArray(1); gl.vertexAttribPointer(1, 2, gl.FLOAT, false, 0, 0);
+    gl.bindVertexArray(null);
+
+    const rbs = buildRainbowAndShaftsMesh();
+    this.lightShaftCount = rbs.vertexCount;
+    this.lightShaftVao = gl.createVertexArray();
+    gl.bindVertexArray(this.lightShaftVao);
+    const lPos = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, lPos); gl.bufferData(gl.ARRAY_BUFFER, rbs.positions, gl.STATIC_DRAW);
+    gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 3, gl.FLOAT, false, 0, 0);
+    const lUv = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, lUv); gl.bufferData(gl.ARRAY_BUFFER, rbs.uvKinds, gl.STATIC_DRAW);
+    gl.enableVertexAttribArray(1); gl.vertexAttribPointer(1, 3, gl.FLOAT, false, 0, 0);
     gl.bindVertexArray(null);
 
     this.trailVao = gl.createVertexArray();
@@ -1156,6 +1168,16 @@ export class UE5Engine {
       gl.uniform1f(this.progUpdraft.u.uNightFactor, this.nightFactor);
       gl.bindVertexArray(this.updraftVao);
       gl.drawArrays(gl.TRIANGLES, 0, this.updraftCount);
+    }
+    if (this.lightShaftCount > 0) {
+      gl.useProgram(this.progLightShaft.program);
+      gl.uniformMatrix4fv(this.progLightShaft.u.uViewProj, false, this.viewProj);
+      gl.uniform3fv(this.progLightShaft.u.uCameraPos, this.cameraPos);
+      gl.uniform3fv(this.progLightShaft.u.uSunColor, this.palette.sunColor);
+      gl.uniform1f(this.progLightShaft.u.uTime, elapsed);
+      gl.uniform1f(this.progLightShaft.u.uNightFactor, this.nightFactor);
+      gl.bindVertexArray(this.lightShaftVao);
+      gl.drawArrays(gl.TRIANGLES, 0, this.lightShaftCount);
     }
     if (monoCount > 0) {
       gl.useProgram(this.progBeam.program);
