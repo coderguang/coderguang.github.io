@@ -2637,3 +2637,63 @@ section.chapter {
   .cmd-trigger::before { content: "⌕"; font-size: 14px; }
   .cmd-trigger kbd { display: none; }
 }
+
+/* ---------- Genshin Pure Fullscreen Photo Mode (H) ---------- */
+.rpg-photo-exit {
+  position: fixed;
+  right: 22px;
+  bottom: 22px;
+  z-index: 95;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  height: 34px;
+  padding: 0 14px;
+  border-radius: 999px;
+  border: 1px solid rgba(230, 194, 122, 0.55);
+  background: rgba(10, 16, 26, 0.62);
+  backdrop-filter: blur(10px);
+  color: #f6efe0;
+  font-size: 12px;
+  cursor: pointer;
+  opacity: 0;
+  pointer-events: none;
+  transform: translateY(8px);
+  transition: opacity 0.25s ease, transform 0.25s ease;
+}
+.rpg-photo-exit kbd {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 20px;
+  height: 20px;
+  padding: 0 5px;
+  border-radius: 5px;
+  background: rgba(230, 194, 122, 0.2);
+  border: 1px solid rgba(230, 194, 122, 0.5);
+  color: #f6e2ad;
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+}
+body.photo-mode .ue-topbar,
+body.photo-mode .rpg-radar-panel,
+body.photo-mode .rpg-quick-actions,
+body.photo-mode .rpg-controls-bar,
+body.photo-mode .rpg-world-labels,
+body.photo-mode .rpg-interact-prompt,
+body.photo-mode .rpg-zone-discovery,
+body.photo-mode .rpg-stamina-arc,
+body.photo-mode .rpg-touch-controls {
+  opacity: 0 !important;
+  pointer-events: none !important;
+  transition: opacity 0.25s ease;
+}
+body.photo-mode .rpg-photo-exit {
+  opacity: 0.72;
+  pointer-events: auto;
+  transform: translateY(0);
+}
+body.photo-mode .rpg-photo-exit:hover {
+  opacity: 1;
+  border-color: rgba(246, 226, 173, 0.9);
+}
