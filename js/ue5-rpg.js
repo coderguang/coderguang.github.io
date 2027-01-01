@@ -738,7 +738,8 @@ export class UE5RpgWorld {
               this._spawnResonanceBurst(p.x, p.y + 0.8, p.z, 10);
               this.sound?.playGliderOpen ? this.sound.playGliderOpen() : this.sound?.playJump();
             }
-            p.vy = Math.min(8.2, p.vy + 24.0 * dt);
+            const maxLift = u.height > 40.0 ? 24.0 : 9.2;
+            p.vy = Math.min(maxLift, p.vy + (u.height > 40.0 ? 48.0 : 24.0) * dt);
             p.stamina = Math.min(1.0, p.stamina + dt * 0.45);
             break;
           }

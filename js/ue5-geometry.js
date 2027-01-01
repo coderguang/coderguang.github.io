@@ -80,11 +80,13 @@ export const DISTRICT_ANCHORS = [
   { id: 5, x: -72.28, z: -23.48 },
 ];
 
-// 3 Interactive Swirling Genshin Anemo Updraft Wind Currents (walk in -> launch skyward & auto-glide!)
+// 5 Interactive Swirling Genshin Anemo Updraft Wind Currents (walk in -> launch skyward & auto-glide!)
 export const ANEMO_UPDRAFTS = [
-  { x: 10.6, z: 4.4, radius: 2.5, height: 12.5 },   // Blossom Island SE overlook
-  { x: 69.5, z: -24.5, radius: 2.6, height: 13.5 }, // Qinglan Windmill Hill
-  { x: -14.5, z: -75.0, radius: 2.5, height: 13.5 },// Northern Waterfall Overlook
+  { x: 10.6, z: 4.4, radius: 2.5, height: 12.5 },      // Blossom Island SE overlook (-> Sanctuary Crown Ring!)
+  { x: 69.5, z: -24.5, radius: 2.6, height: 16.5 },    // Qinglan Windmill Hill (-> Windmill Roof!)
+  { x: -14.5, z: -75.0, radius: 2.5, height: 14.5 },   // Northern Waterfall Overlook (-> Gazebo Roof!)
+  { x: -39.5, z: -9.5, radius: 2.5, height: 15.0 },    // Lakeside Cottage Lawn (-> Cottage Pitched Roof!)
+  { x: -421.5, z: -541.0, radius: 3.6, height: 104.0 },// Mount Everest 540m Peak (-> Rides straight up to 630m 350x Deck!)
 ];
 
 // Floating Genshin Aerial Anemo Boost Rings arcing down from 50m Lakeside Deck, 220m Edge Deck & 630m Everest!
@@ -888,6 +890,8 @@ export function buildWorldLandmarksMesh() {
   const mb = new MeshBuilder();
   const colliders = [];
   WORLD_ROOFS.length = 0;
+  // Register solid walkable Lake Boat deck (-20.5, -9.5) so players can stand on the boat without sinking!
+  WORLD_ROOFS.push({ kind: 'box', cx: -20.5, cz: -9.5, hx: 1.15, hz: 2.45, yaw: 0.42, topY: WATER_Y + 0.36, surface: 'wood' });
   // Register 5 District Waypoint Shrines solid stepped dais & spire cap physics
   for (let k = 1; k < DISTRICT_ANCHORS.length; k++) {
     const a = DISTRICT_ANCHORS[k];
@@ -1241,8 +1245,9 @@ export function buildWorldLandmarksMesh() {
     mb.addRotatedBox(bx, by + 0.44, bz, 1.85, 0.14, 0.46, -bYaw + Math.PI * 0.5, 3770 + idx, 11, 0.0, 0.94);
     mb.addPrism(bx - Math.sin(bYaw) * 0.65, by - 0.15, bz + Math.cos(bYaw) * 0.65, 0.14, 0.12, 0.60, 6, 3771 + idx, 11, 0.0, 0.90);
     mb.addPrism(bx + Math.sin(bYaw) * 0.65, by - 0.15, bz - Math.cos(bYaw) * 0.65, 0.14, 0.12, 0.60, 6, 3772 + idx, 11, 0.0, 0.90);
-    colliders.push({ x: fx, z: fz, r: 0.95 });
-    colliders.push({ x: bx, z: bz, r: 0.72 });
+    WORLD_ROOFS.push({ kind: 'box', cx: bx, cz: bz, hx: 0.98, hz: 0.30, yaw: -bYaw + Math.PI * 0.5, topY: by + 0.52, surface: 'wood' });
+    colliders.push({ x: fx, z: fz, r: 0.95, bottomY: fy - 1.0, topY: fy + 1.0 });
+    colliders.push({ x: bx, z: bz, r: 0.55, bottomY: by - 1.0, topY: by + 0.42 });
   });
 
   // 9. South Bridge Overlook Stone Terrace Planters & Wind-Animated Mondstadt Banner Flags!
@@ -1693,6 +1698,8 @@ export function buildWorldLandmarksMesh() {
         mb.addPrism(ob[0], ob[1], ob[2], 0.65, 0.44, 4.4, 8, seedBase + 70, 14, 0.0, 0.97);
         mb.addPrism(ob[0], ob[1] + 4.35, ob[2], 0.52, 0.05, 0.95, 8, 2, 18, 0.30, 1.0);
         mb.addBox(ob[0], ob[1] + 3.2, ob[2], 0.46, 0.55, 0.46, seedBase + 71, 13, 1.0, 1.0);
+        colliders.push({ x: ob[0], z: ob[2], r: 0.62, bottomY: deckY - 0.5, topY: deckY + 4.5 });
+        WORLD_ROOFS.push({ kind: 'cone', cx: ob[0], cz: ob[2], r: 0.62, baseY: deckY + 4.35, peakY: deckY + 5.25, flatTopR: 0.2, surface: 'stone' });
       }
     } else {
       // Solid rear parapet (Edge Deck 285m): grand Sacred Edge Wind Monument (天际凌云碑)!
@@ -1700,6 +1707,8 @@ export function buildWorldLandmarksMesh() {
       mb.addPrism(mP[0], mP[1], mP[2], 1.45, 1.15, 0.72, 8, seedBase + 72, 12, 0.0, 0.95);
       mb.addPrism(mP[0], mP[1] + 0.70, mP[2], 0.88, 0.52, 4.8, 8, seedBase + 73, 14, 0.0, 0.98);
       mb.addPrism(mP[0], mP[1] + 5.45, mP[2], 0.62, 0.06, 1.15, 8, 2, 18, 0.32, 1.0);
+      colliders.push({ x: mP[0], z: mP[2], r: 1.15, bottomY: deckY - 0.5, topY: deckY + 5.5 });
+      WORLD_ROOFS.push({ kind: 'cone', cx: mP[0], cz: mP[2], r: 1.0, baseY: deckY + 5.45, peakY: deckY + 6.55, flatTopR: 0.25, surface: 'stone' });
       for (const side of [-1, 1]) {
         addTaperedLimb(mb, sPt(side * 0.95, 1.1, -0.35), sPt(side * 2.8, 4.2, -0.35), 0.26, 0.07, 6, 18, 1.0, 2);
       }
