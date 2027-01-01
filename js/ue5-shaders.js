@@ -1406,6 +1406,39 @@ void main() {
 }
 `;
 
+export const UPDRAFT_VERT = /* glsl */ `#version 300 es
+precision highp float;
+layout(location = 0) in vec3 aPosition;
+layout(location = 1) in vec2 aUv;
+uniform mat4 uViewProj;
+out vec2 vUv;
+out vec3 vWorldPos;
+void main() {
+  vUv = aUv;
+  vWorldPos = aPosition;
+  gl_Position = uViewProj * vec4(aPosition, 1.0);
+}
+`;
+
+export const UPDRAFT_FRAG = /* glsl */ `#version 300 es
+precision highp float;
+in vec2 vUv;
+in vec3 vWorldPos;
+out vec4 outColor;
+uniform float uTime;
+uniform float uNightFactor;
+void main() {
+  // Spiraling Genshin Anemo turquoise-white wind ribbons rising skyward! (strictly NaN-safe pow base!)
+  float vFade = smoothstep(0.0, 0.14, vUv.y) * pow(max(1.0 - vUv.y, 0.0), 1.35);
+  float spiral1 = sin((vUv.x * 6.28318 * 3.0) + vUv.y * 14.0 - uTime * 5.8);
+  float spiral2 = sin((vUv.x * 6.28318 * 5.0) - vUv.y * 18.0 - uTime * 7.6);
+  float streak = smoothstep(0.35, 0.94, spiral1 * 0.65 + 0.35) * 0.72 + smoothstep(0.55, 0.98, spiral2) * 0.45;
+  float alpha = clamp(vFade * (0.08 + streak * 0.48) * mix(0.85, 1.15, uNightFactor), 0.0, 0.95);
+  vec3 col = mix(vec3(0.28, 0.94, 0.88), vec3(0.88, 1.0, 0.98), smoothstep(0.45, 0.95, streak));
+  outColor = vec4(max(col * alpha * 1.45, vec3(0.0)), alpha);
+}
+`;
+
 export const SHADOW_VERT = /* glsl */ `#version 300 es
 precision highp float;
 layout(location = 0) in vec3 aPosition;
@@ -1680,6 +1713,8 @@ uniform sampler2D uScene;
 uniform float uThreshold;
 void main() {
   vec3 c = texture(uScene, vUv).rgb;
+  if (any(isnan(c)) || any(isinf(c))) c = vec3(0.0);
+  c = clamp(c, vec3(0.0), vec3(18.0));
   float lum = dot(c, vec3(0.2126, 0.7152, 0.0722));
   float knee = 0.36;
   float soft = clamp((lum - uThreshold + knee) / (2.0 * knee), 0.0, 1.0);
@@ -1734,8 +1769,11 @@ void main() {
   col.r = texture(uScene, vUv + ca).r;
   col.g = texture(uScene, vUv).g;
   col.b = texture(uScene, vUv - ca).b;
+  if (any(isnan(col)) || any(isinf(col))) col = vec3(0.0);
+  col = max(col, vec3(0.0));
 
-  vec3 bloom = texture(uBloom, vUv).rgb;
+  vec3 bloom = max(texture(uBloom, vUv).rgb, vec3(0.0));
+  if (any(isnan(bloom)) || any(isinf(bloom))) bloom = vec3(0.0);
   vec3 streak = (texture(uBloom, vUv + vec2(0.012, 0.0)).rgb + texture(uBloom, vUv - vec2(0.012, 0.0)).rgb) * 0.22;
   float bloomWeight = mix(0.30, 0.72, uNightFactor) * uBloomIntensity;
   col += (bloom + streak) * bloomWeight;

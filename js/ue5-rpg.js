@@ -12,7 +12,7 @@ import {
 } from './ue5-math.js';
 
 import {
-  PLAYABLE_RADIUS, WATER_Y, SPAWN_POS, DISTRICT_ANCHORS,
+  PLAYABLE_RADIUS, WATER_Y, SPAWN_POS, DISTRICT_ANCHORS, ANEMO_UPDRAFTS,
   sampleTerrainHeight, sampleStructureDeck, sampleWalkableHeight,
   sampleRoadAndPlazaMask, getSurfaceType, isNearBridgeOrPier, hash2,
 } from './ue5-geometry.js';
@@ -666,10 +666,31 @@ export class UE5RpgWorld {
 
       const groundY = sampleWalkableHeight(p.x, p.z);
       const wasGrounded = p.grounded;
-      if (p.gliding) {
-        p.vy = Math.max(-2.35, p.vy - 9.0 * dt);
-      } else {
-        p.vy -= 22.0 * dt;
+      // Interactive Swirling Anemo Updraft Wind Currents -> lift skyward & auto-deploy Wind Glider!
+      let inUpdraft = false;
+      for (const u of ANEMO_UPDRAFTS) {
+        if (Math.hypot(p.x - u.x, p.z - u.z) < u.radius + 0.55) {
+          const ceilY = sampleTerrainHeight(u.x, u.z) + u.height;
+          if (p.y < ceilY) {
+            inUpdraft = true;
+            if (!p.gliding) {
+              p.gliding = true;
+              p.grounded = false;
+              this._spawnResonanceBurst(p.x, p.y + 0.8, p.z, 10);
+              this.sound?.playGliderOpen ? this.sound.playGliderOpen() : this.sound?.playJump();
+            }
+            p.vy = Math.min(8.2, p.vy + 24.0 * dt);
+            p.stamina = Math.min(1.0, p.stamina + dt * 0.45);
+            break;
+          }
+        }
+      }
+      if (!inUpdraft) {
+        if (p.gliding) {
+          p.vy = Math.max(-2.35, p.vy - 9.0 * dt);
+        } else {
+          p.vy -= 22.0 * dt;
+        }
       }
       p.y += p.vy * dt;
 

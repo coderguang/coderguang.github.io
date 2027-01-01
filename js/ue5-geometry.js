@@ -52,6 +52,13 @@ export const DISTRICT_ANCHORS = [
   { id: 5, x: -72.28, z: -23.48 },
 ];
 
+// 3 Interactive Swirling Genshin Anemo Updraft Wind Currents (walk in -> launch skyward & auto-glide!)
+export const ANEMO_UPDRAFTS = [
+  { x: 10.6, z: 4.4, radius: 2.5, height: 12.5 },   // Blossom Island SE overlook
+  { x: 69.5, z: -24.5, radius: 2.6, height: 13.5 }, // Qinglan Windmill Hill
+  { x: -14.5, z: -75.0, radius: 2.5, height: 13.5 },// Northern Waterfall Overlook
+];
+
 function smoothstep(e0, e1, v) {
   const t = Math.max(0, Math.min(1, (v - e0) / (e1 - e0)));
   return t * t * (3.0 - 2.0 * t);
@@ -876,7 +883,29 @@ export function buildWorldLandmarksMesh() {
   for (const wx of [-2.05, 2.05]) {
     cotBox(wx, 2.85, 2.65, 1.05, 1.18, 0.18, 13, 0.95, 1.0); // front warm glowing windows
     cotBox(wx, 3.50, 2.70, 1.25, 0.16, 0.28, 11, 0.0, 0.95);
+    // Window flowerbox & vibrant red-gold Mondstadt blooms beneath each front window!
+    cotBox(wx, 2.12, 2.84, 1.24, 0.26, 0.36, 11, 0.0, 0.92);
+    for (let fl = -1; fl <= 1; fl++) {
+      const fp = cotP(wx + fl * 0.34, 2.34, 2.86);
+      mb.addSmoothSphere(fp[0], fp[1], fp[2], 0.18, 0.16, 0.18, fl === 0 ? 2 : 0, fl === 0 ? 18 : 15, 0.0, 0.98, 1);
+    }
     cotBox(wx, 2.85, -2.65, 1.05, 1.18, 0.18, 13, 0.95, 1.0); // back warm windows
+    cotBox(wx, 3.50, -2.70, 1.25, 0.16, 0.28, 11, 0.0, 0.95);
+    cotBox(wx, 2.12, -2.84, 1.24, 0.26, 0.36, 11, 0.0, 0.92);
+    for (let fl = -1; fl <= 1; fl++) {
+      const fp = cotP(wx + fl * 0.34, 2.34, -2.86);
+      mb.addSmoothSphere(fp[0], fp[1], fp[2], 0.18, 0.16, 0.18, fl === 0 ? 2 : 0, fl === 0 ? 18 : 15, 0.0, 0.98, 1);
+    }
+  }
+  // Dawn Winery style wooden oak wine barrels & split-rail fence beside Lakeside Cottage!
+  for (const [bx, bz] of [[4.2, 1.8], [4.95, 1.25], [4.55, 2.45]]) {
+    const bp = cotP(bx, 0, bz);
+    const by0 = sampleTerrainHeight(bp[0], bp[2]) - 0.10;
+    mb.addPrism(bp[0], by0, bp[2], 0.38, 0.42, 0.46, 10, 3610, 11, 0.0, 0.93);
+    mb.addPrism(bp[0], by0 + 0.44, bp[2], 0.42, 0.37, 0.46, 10, 3611, 11, 0.0, 0.95);
+    mb.addPrism(bp[0], by0 + 0.24, bp[2], 0.42, 0.42, 0.06, 10, 1, 18, 0.0, 0.96);
+    mb.addPrism(bp[0], by0 + 0.66, bp[2], 0.42, 0.42, 0.06, 10, 1, 18, 0.0, 0.96);
+    colliders.push({ x: bp[0], z: bp[2], r: 0.48 });
   }
   colliders.push({ x: cotX, z: cotZ, r: 4.9 });
 
@@ -953,7 +982,57 @@ export function buildWorldLandmarksMesh() {
     colliders.push({ x: bx, z: bz, r: 0.72 });
   });
 
-  // 9. 14 Trailside Stone Lanterns (lining South Promenade & Autumn Maple Path)
+  // 9. South Bridge Overlook Stone Terrace Planters & 4 Wind-Animated Mondstadt Banner Flags!
+  const addBannerFlag = (fx, fz, yaw) => {
+    const fy = sampleTerrainHeight(fx, fz);
+    // Carved sandstone pedestal + tall timber flagpole + antique-gold finial
+    mb.addPrism(fx, fy - 0.55, fz, 0.58, 0.44, 0.85, 8, 3820, 12, 0.0, 0.94);
+    mb.addPrism(fx, fy + 0.28, fz, 0.09, 0.06, 5.4, 8, 3821, 11, 0.0, 0.95);
+    mb.addSmoothSphere(fx, fy + 5.75, fz, 0.13, 0.15, 0.13, 2, 18, 0.3, 1.0, 1);
+    const c = Math.cos(yaw), s = Math.sin(yaw);
+    const armX = fx + c * 0.62, armZ = fz + s * 0.62;
+    mb.addRotatedBox((fx + armX) * 0.5, fy + 5.32, (fz + armZ) * 0.5, 1.28, 0.09, 0.09, -yaw, 3822, 11, 0.0, 0.96);
+    // Flowing double-sided cloth banner (matId = 8 -> GPU wind-animated billow & flutter!)
+    const rows = 7, cols = 2, bw = 1.06, bh = 2.65;
+    for (let r = 0; r < rows; r++) {
+      const v0 = r / rows, v1 = (r + 1) / rows;
+      const y0 = fy + 5.26 - v0 * bh, y1 = fy + 5.26 - v1 * bh;
+      const taper0 = 1.0 - Math.max(0, v0 - 0.72) * 1.4;
+      const taper1 = 1.0 - Math.max(0, v1 - 0.72) * 1.4;
+      for (let col = 0; col < cols; col++) {
+        const u0 = col / cols, u1 = (col + 1) / cols;
+        const d00 = 0.12 + (0.5 + (u0 - 0.5) * taper0) * bw;
+        const d10 = 0.12 + (0.5 + (u1 - 0.5) * taper0) * bw;
+        const d01 = 0.12 + (0.5 + (u0 - 0.5) * taper1) * bw;
+        const d11 = 0.12 + (0.5 + (u1 - 0.5) * taper1) * bw;
+        const p00 = [fx + c * d00, y0, fz + s * d00];
+        const p10 = [fx + c * d10, y0, fz + s * d10];
+        const p01 = [fx + c * d01, y1, fz + s * d01];
+        const p11 = [fx + c * d11, y1, fz + s * d11];
+        const nF = [-s, 0.08, c], nB = [s, 0.08, -c];
+        mb.addTriangle(p00, p01, p10, nF, nF, nF, [u0, v0], [u0, v1], [u1, v0], 0, 8, v0, v1, v0, 1, 1, 1);
+        mb.addTriangle(p10, p01, p11, nF, nF, nF, [u1, v0], [u0, v1], [u1, v1], 0, 8, v0, v1, v1, 1, 1, 1);
+        mb.addTriangle(p10, p01, p00, nB, nB, nB, [u1, v0], [u0, v1], [u0, v0], 0, 8, v0, v1, v0, 0.92, 0.92, 0.92);
+        mb.addTriangle(p11, p01, p10, nB, nB, nB, [u1, v1], [u0, v1], [u1, v0], 0, 8, v1, v1, v0, 0.92, 0.92, 0.92);
+      }
+    }
+    colliders.push({ x: fx, z: fz, r: 0.58 });
+  };
+  // Twin welcoming Mondstadt banners flanking South Overlook Bridge Head + Twin banners flanking Blossom Island!
+  addBannerFlag(-3.8, 35.5, 0.0);
+  addBannerFlag(3.8, 35.5, Math.PI);
+  addBannerFlag(-4.6, 11.2, 0.25);
+  addBannerFlag(4.6, 11.2, Math.PI - 0.25);
+
+  // Wooden Trail Signpost beside South Overlook crossroad + Barrels by Windmill
+  const sgX = 4.6, sgZ = 39.2;
+  const sgY = sampleTerrainHeight(sgX, sgZ);
+  mb.addPrism(sgX, sgY - 0.3, sgZ, 0.11, 0.09, 2.55, 6, 3830, 11, 0.0, 0.94);
+  mb.addRotatedBox(sgX + 0.32, sgY + 1.98, sgZ, 0.95, 0.24, 0.08, 0.35, 3831, 11, 0.0, 0.96);
+  mb.addRotatedBox(sgX - 0.28, sgY + 1.62, sgZ, 0.88, 0.24, 0.08, -0.55, 3832, 11, 0.0, 0.96);
+  colliders.push({ x: sgX, z: sgZ, r: 0.35 });
+
+  // 10. 14 Trailside Stone Lanterns (lining South Promenade & Autumn Maple Path)
   const lanternSpots = [
     [-3.8, 43.0], [3.8, 43.0], [-4.2, 54.0], [4.2, 54.0],
     [28.0, 44.0], [36.0, 52.0], [52.0, 58.0], [58.0, 48.0],
@@ -2071,6 +2150,37 @@ export function buildSkyBeamMesh() {
     mb.addFlatTriangle(b0, t1, t0, 3, 9, 1, 1, [u0, 0], [u1, 1], [u0, 1]);
   }
   return mb.build();
+}
+
+/**
+ * Swirling Translucent Genshin Anemo Updraft Wind Current Cylinders (3 scenic launch spots!)
+ */
+export function buildUpdraftsMesh() {
+  const positions = [];
+  const uvs = [];
+  const sides = 24;
+  for (const u of ANEMO_UPDRAFTS) {
+    const baseY = sampleTerrainHeight(u.x, u.z) - 0.35;
+    for (const ring of [{ r0: u.radius * 0.95, r1: u.radius * 1.18, h: u.height }, { r0: u.radius * 0.52, r1: u.radius * 0.68, h: u.height * 0.85 }]) {
+      for (let i = 0; i < sides; i++) {
+        const a0 = (i / sides) * Math.PI * 2;
+        const a1 = ((i + 1) / sides) * Math.PI * 2;
+        const u0 = i / sides, u1 = (i + 1) / sides;
+        const b0 = [u.x + Math.cos(a0) * ring.r0, baseY, u.z + Math.sin(a0) * ring.r0];
+        const b1 = [u.x + Math.cos(a1) * ring.r0, baseY, u.z + Math.sin(a1) * ring.r0];
+        const t0 = [u.x + Math.cos(a0) * ring.r1, baseY + ring.h, u.z + Math.sin(a0) * ring.r1];
+        const t1 = [u.x + Math.cos(a1) * ring.r1, baseY + ring.h, u.z + Math.sin(a1) * ring.r1];
+        positions.push(...b0, ...b1, ...t1, ...b0, ...t1, ...t0);
+        uvs.push(u0, 0, u1, 0, u1, 1, u0, 0, u1, 1, u0, 1);
+      }
+    }
+  }
+  return {
+    positions: new Float32Array(positions),
+    uvs: new Float32Array(uvs),
+    vertexCount: positions.length / 3,
+    triangleCount: positions.length / 9,
+  };
 }
 
 export function buildContactShadowMesh() {
