@@ -790,10 +790,12 @@ void main() {
 
   vec3 color = direct + ambient + coreGlow + emissive;
 
-  // Crystal-Clear 10x Continental Genshin Aerial Perspective (clear vista from 630m Everest across 2600m!)
-  float fogDist = 1.0 - exp(-pow(dist * 0.00056, 1.55));
-  float heightFog = exp(-max(vWorldPos.y + 2.0, 0.0) * 0.032) * 0.10;
-  float fogAmt = clamp(fogDist + heightFog * smoothstep(90.0, 420.0, dist), 0.0, 0.48);
+  // Crystal-Clear 10x Continental Himalayan Aerial Perspective (thin crisp mountain air at 285m/630m altitude!)
+  float altClear = smoothstep(120.0, 480.0, uCameraPos.y);
+  float fogRate = mix(0.00056, 0.00030, altClear);
+  float fogDist = 1.0 - exp(-pow(dist * fogRate, 1.50));
+  float heightFog = exp(-max(vWorldPos.y + 2.0, 0.0) * 0.036) * mix(0.10, 0.04, altClear);
+  float fogAmt = clamp(fogDist + heightFog * smoothstep(90.0, 420.0, dist), 0.0, mix(0.46, 0.34, altClear));
   vec3 fogCol = mix(uFogColor, uSunColor * 0.42, pow(max(dot(-V, sunDir), 0.0), 5.0) * 0.25 * (1.0 - uNightFactor));
   color = mix(color, fogCol, fogAmt);
 
@@ -1190,7 +1192,8 @@ void main() {
     col = cattail * (uSunColor * diff * 0.42 * sunShadow * cShad + mix(uAmbientGround, uAmbientSky, 0.55) * 0.95);
   }
 
-  float fogAmt = clamp(1.0 - exp(-pow(dist * 0.00056, 1.55)), 0.0, 0.48);
+  float altClear = smoothstep(120.0, 480.0, uCameraPos.y);
+  float fogAmt = clamp(1.0 - exp(-pow(dist * mix(0.00056, 0.00030, altClear), 1.50)), 0.0, mix(0.46, 0.34, altClear));
   col = mix(col, uFogColor, fogAmt);
   outColor = vec4(col, 1.0);
 }

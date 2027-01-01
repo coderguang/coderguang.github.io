@@ -13,6 +13,7 @@ import {
 
 import {
   PLAYABLE_RADIUS, WATER_Y, SPAWN_POS, DISTRICT_ANCHORS, ANEMO_UPDRAFTS, ANEMO_BOOST_RINGS,
+  EVEREST_CX, EVEREST_CZ,
   sampleTerrainHeight, sampleStructureDeck, sampleWalkableHeight,
   sampleRoadAndPlazaMask, getSurfaceType, isNearBridgeOrPier, hash2,
 } from './ue5-geometry.js';
@@ -585,6 +586,9 @@ export class UE5RpgWorld {
   }
 
   _detectZoneId(x, z) {
+    // Dedicated High-Altitude Continental Region Discovery IDs (6=Mount Everest, 7=10x World-Edge Rim!)
+    if (Math.hypot(x - EVEREST_CX, z - EVEREST_CZ) < 340.0) return 6;
+    if (z > 760.0 && Math.abs(x) < 320.0) return 7;
     if (Math.hypot(x, z) < 20.0) return 0;
     let bestId = 1;
     let bestD = Infinity;

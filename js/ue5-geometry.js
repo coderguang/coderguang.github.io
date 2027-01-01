@@ -264,7 +264,15 @@ export function sampleTerrainHeight(x, z) {
   const dEdge = Math.hypot((x - 0.0) * 0.0048, (z - 985.0) * 0.0062);
   const edgePeak = Math.exp(-dEdge * dEdge) * 168.0;
 
+  // Two carved 10x outer-continent glacial alpine lake basins (visible sparkling from 630m Everest & 285m Edge Deck!)
+  const dLk1 = Math.hypot((x + 210.0) / 72.0, (z + 250.0) / 52.0);
+  const dLk2 = Math.hypot((x - 230.0) / 86.0, (z - 440.0) / 60.0);
+  const lk1Mask = 1.0 - smoothstep(0.62, 1.18, dLk1);
+  const lk2Mask = 1.0 - smoothstep(0.62, 1.18, dLk2);
+
   let landY = hillBase + hills + wfCliff + rimH + macroHills + outerWall + edgePeak - poolCarve - creekCarve;
+  if (lk1Mask > 0.0) landY = landY * (1.0 - lk1Mask) + (40.5 - lk1Mask * 2.5) * lk1Mask;
+  if (lk2Mask > 0.0) landY = landY * (1.0 - lk2Mask) + (42.5 - lk2Mask * 2.5) * lk2Mask;
 
   // COLOSSAL SNOW-CAPPED MOUNT EVEREST (珠穆朗玛峰, (-420, -560)): EXACTLY 540.0m PEAK = 300x PLAYER HEIGHT!
   const dEv = Math.hypot(x - EVEREST_CX, z - EVEREST_CZ);
@@ -739,6 +747,37 @@ export function buildWaterMesh() {
     pushVert(-9.5 + w0, y0, z0, 1, v0 * 3.0, 0.2, 2.0);
     pushVert(-9.5 - w1, y1, z1, 0, v1 * 3.0, 0.2, 2.0);
     pushVert(-9.5 + w1, y1, z1, 1, v1 * 3.0, 0.2, 2.0);
+  }
+
+  // 4. Two Shimmering 10x Outer-Continent Glacial Alpine Lakes visible from 630m Everest & 285m Edge Sanctuary!
+  const alpineLakes = [
+    { cx: -210.0, cz: -250.0, rx: 68.0, rz: 49.0, y: 44.0 }, // Everest East Glacial Emerald Tarn (冰川翡翠湖)
+    { cx: 230.0,  cz: 440.0,  rx: 82.0, rz: 57.0, y: 46.0 }, // Southern Mirror Alpine Basin (南岭碧瑶湖)
+  ];
+  for (const lk of alpineLakes) {
+    const segs = 28, rings = 5;
+    for (let ri = 0; ri < rings; ri++) {
+      const f0 = ri / rings, f1 = (ri + 1) / rings;
+      for (let si = 0; si < segs; si++) {
+        const a0 = (si / segs) * Math.PI * 2, a1 = ((si + 1) / segs) * Math.PI * 2;
+        const wob0 = 1.0 + 0.14 * Math.sin(a0 * 3.0 + lk.cx) + 0.08 * Math.cos(a0 * 5.0);
+        const wob1 = 1.0 + 0.14 * Math.sin(a1 * 3.0 + lk.cx) + 0.08 * Math.cos(a1 * 5.0);
+        const x00 = lk.cx + Math.cos(a0) * lk.rx * f0 * wob0, z00 = lk.cz + Math.sin(a0) * lk.rz * f0 * wob0;
+        const x10 = lk.cx + Math.cos(a0) * lk.rx * f1 * wob0, z10 = lk.cz + Math.sin(a0) * lk.rz * f1 * wob0;
+        const x11 = lk.cx + Math.cos(a1) * lk.rx * f1 * wob1, z11 = lk.cz + Math.sin(a1) * lk.rz * f1 * wob1;
+        const x01 = lk.cx + Math.cos(a1) * lk.rx * f0 * wob1, z01 = lk.cz + Math.sin(a1) * lk.rz * f0 * wob1;
+        const dep0 = Math.max(0.25, (1.0 - f0 * 0.85) * 3.2);
+        const dep1 = Math.max(0.18, (1.0 - f1 * 0.85) * 3.2);
+        pushVert(x00, lk.y, z00, x00 * 0.04, z00 * 0.04, dep0, 0.0);
+        pushVert(x11, lk.y, z11, x11 * 0.04, z11 * 0.04, dep1, 0.0);
+        pushVert(x10, lk.y, z10, x10 * 0.04, z10 * 0.04, dep1, 0.0);
+        if (ri > 0) {
+          pushVert(x00, lk.y, z00, x00 * 0.04, z00 * 0.04, dep0, 0.0);
+          pushVert(x01, lk.y, z01, x01 * 0.04, z01 * 0.04, dep0, 0.0);
+          pushVert(x11, lk.y, z11, x11 * 0.04, z11 * 0.04, dep1, 0.0);
+        }
+      }
+    }
   }
 
   return {
@@ -1469,6 +1508,16 @@ export function buildWorldLandmarksMesh() {
       addBannerFlag(bR[0], bR[2], sYaw + (side > 0 ? Math.PI : 0), deckY, false);
       const bF = sPt(side * (tipHw - 0.5), 0.02, sLen - 5.5);
       addBannerFlag(bF[0], bF[2], sYaw + (side > 0 ? Math.PI : 0), deckY, false);
+      // Warm embedded gilded deck floor lanterns lining both timber walkways + massive under-prow corbel trusses!
+      for (const flFwd of [11.5, 16.5, 21.5]) {
+        if (flFwd < sLen - 2.5) {
+          const flP = sPt(side * 2.75, 0.04, flFwd);
+          mb.addPrism(flP[0], flP[1], flP[2], 0.36, 0.32, 0.08, 6, 2, 18, 0.25, 1.0);
+          mb.addPrism(flP[0], flP[1] + 0.06, flP[2], 0.24, 0.22, 0.07, 6, seedBase + 52, 13, 1.0, 1.0);
+        }
+      }
+      addTaperedLimb(mb, sPt(side * (halfW * 0.68), -9.5, sLen * 0.52), sPt(side * (tipHw * 0.72), -1.05, sLen - 1.6), 0.56, 0.34, 6, 11, 0.88, seedBase + 53);
+      addTaperedLimb(mb, sPt(side * (halfW * 0.72), -5.8, sLen * 0.55), sPt(side * (tipHw * 0.76), -1.05, sLen * 0.78), 0.44, 0.28, 6, 11, 0.90, seedBase + 54);
     }
     sBox(0, 8.2 * scaleK, gateF, gSpan * 2.45, 0.68, 0.88, 11, 0.0, seedBase + 45, 0.96);
     sBox(0, 8.45 * scaleK, gateF + 0.48, 4.2, 0.85, 0.20, 18, 0.30, 2, 1.0);
@@ -1480,6 +1529,51 @@ export function buildWorldLandmarksMesh() {
     const ks = sPt(0, 6.8 * scaleK, gateF);
     mb.addPrism(ks[0], ks[1], ks[2], 0.58, 0.02, 0.98, 6, seedBase + 49, 4, 1.0, 1.0);
     mb.addPrism(ks[0], ks[1] - 0.98, ks[2], 0.02, 0.58, 0.98, 6, seedBase + 50, 4, 1.0, 1.0);
+
+    // 7. Festive Himalayan-Liyue Hanging Prayer-Flag Garlands (悬链祈福彩旗绳) strung between Gate & Banner Poles!
+    const addGarland = (pA, pB, sag, count) => {
+      for (let gi = 0; gi < count; gi++) {
+        const t0 = gi / count, t1 = (gi + 1) / count, tm = (t0 + t1) * 0.5;
+        const lerpS = (t) => [
+          pA[0] + (pB[0] - pA[0]) * t,
+          pA[1] + (pB[1] - pA[1]) * t - Math.sin(t * Math.PI) * sag,
+          pA[2] + (pB[2] - pA[2]) * t,
+        ];
+        const a = lerpS(t0), b = lerpS(t1), m = lerpS(tm);
+        addTaperedLimb(mb, a, b, 0.035, 0.035, 4, 18, 0.95, 2);
+        // Alternating crimson, sun-gold & glowing Anemo diamond prayer pennants!
+        const penMat = gi % 3 === 0 ? 15 : gi % 3 === 1 ? 18 : 4;
+        const penPart = gi % 3 === 1 ? 2 : seedBase + 60 + gi;
+        mb.addPrism(m[0], m[1] - 0.52, m[2], 0.02, 0.22, 0.50, 4, penPart, penMat, penMat === 4 ? 0.9 : 0.15, 0.98);
+      }
+    };
+    for (const side of [-1, 1]) {
+      const eavePt = sPt(side * (gSpan * 1.18), 8.6 * scaleK, gateF);
+      const rearPoleTop = sPt(side * (halfW - 0.6), 5.3, 2.2);
+      const fwdPoleTop = sPt(side * (tipHw - 0.5), 5.3, sLen - 5.5);
+      addGarland(eavePt, rearPoleTop, 1.45, 7);
+      addGarland(eavePt, fwdPoleTop, 1.25, 6);
+    }
+
+    // 8. Rear Guardian Stele / Welcoming Arch crowning the back of the Sanctuary Dais!
+    if (openSide === 0) {
+      // Rear stair arrival (Everest 630m): twin ornate golden-alabaster guardian obelisks flanking stair entrance!
+      for (const side of [-1, 1]) {
+        const ob = sPt(side * 3.15, 0.02, -0.25);
+        mb.addPrism(ob[0], ob[1], ob[2], 0.65, 0.44, 4.4, 8, seedBase + 70, 14, 0.0, 0.97);
+        mb.addPrism(ob[0], ob[1] + 4.35, ob[2], 0.52, 0.05, 0.95, 8, 2, 18, 0.30, 1.0);
+        mb.addBox(ob[0], ob[1] + 3.2, ob[2], 0.46, 0.55, 0.46, seedBase + 71, 13, 1.0, 1.0);
+      }
+    } else {
+      // Solid rear parapet (Edge Deck 285m): grand Sacred Edge Wind Monument (天际凌云碑)!
+      const mP = sPt(0, 0.02, -0.35);
+      mb.addPrism(mP[0], mP[1], mP[2], 1.45, 1.15, 0.72, 8, seedBase + 72, 12, 0.0, 0.95);
+      mb.addPrism(mP[0], mP[1] + 0.70, mP[2], 0.88, 0.52, 4.8, 8, seedBase + 73, 14, 0.0, 0.98);
+      mb.addPrism(mP[0], mP[1] + 5.45, mP[2], 0.62, 0.06, 1.15, 8, 2, 18, 0.32, 1.0);
+      for (const side of [-1, 1]) {
+        addTaperedLimb(mb, sPt(side * 0.95, 1.1, -0.35), sPt(side * 2.8, 4.2, -0.35), 0.26, 0.07, 6, 18, 1.0, 2);
+      }
+    }
   };
 
   // Build 10x South World-Edge Panoramic Sanctuary (天际边缘高台, y = 285.0m, openSide = -1 East stair entry!)
@@ -1500,6 +1594,28 @@ export function buildWorldLandmarksMesh() {
   addStoneLantern(mb, evBcX + 3.2, EVEREST_PEAK_Y, evBcZ + 2.8, 4291);
   addBannerFlag(evBcX - 4.4, evBcZ + 1.8, 0.45, EVEREST_PEAK_Y, false);
   addBannerFlag(evBcX + 4.4, evBcZ - 1.2, -1.15, EVEREST_PEAK_Y, false);
+  // Sculpted Everest 540m Summit Crimson-Gold Memorial Torii Arch flanking the balcony edge!
+  addLandingTorii(evBcX + 0.4, EVEREST_PEAK_Y, evBcZ + 4.1, 0.62, 4294);
+
+  // 8 Monumental Jueyun-Karst Stone Spires (绝云间巨型喀斯特峰林) dotting the 10x continent vista!
+  const karstSpires = [
+    [-280, 180, 18, 6.5, 108],
+    [340, -290, 22, 8.0, 128],
+    [420, 240, 20, 7.2, 118],
+    [-360, 440, 21, 7.5, 122],
+    [160, -520, 24, 8.5, 138],
+    [-140, 560, 19, 6.8, 104],
+    [560, -80, 23, 8.2, 134],
+    [-580, 140, 22, 7.8, 126],
+  ];
+  karstSpires.forEach(([kx, kz, rB, rT, h], idx) => {
+    const ky = sampleTerrainHeight(kx, kz) - 12.0;
+    mb.addPrism(kx, ky, kz, rB, rT, h, 7, 4350 + idx, 10, 0.0, 0.90);
+    mb.addPrism(kx + rB * 0.55, ky, kz - rB * 0.35, rB * 0.62, rT * 0.55, h * 0.68, 7, 4360 + idx, 10, 0.0, 0.88);
+    // Gleaming antique-gold sky-pavilion finial atop tallest karst spires!
+    mb.addPrism(kx, ky + h - 0.5, kz, rT * 0.65, 0.35, 4.8, 8, 4370 + idx, 15, 0.0, 0.96);
+    mb.addPrism(kx, ky + h + 4.1, kz, 0.55, 0.05, 1.8, 6, 2, 18, 0.28, 1.0);
+  });
 
   // (i) Floating Genshin Golden-Anemo Aerial Boost Rings (50m Lakeside + 220m Edge Deck + 630m Mount Everest!)
   for (const ring of ANEMO_BOOST_RINGS) {
@@ -2803,15 +2919,14 @@ export function buildRainbowAndShaftsMesh() {
     { x: -34, y: 29.5, z: -60, rx: 20, rz: 13, tilt: 0.28 },
     { x: 8,   y: 38.5, z: -92, rx: 19, rz: 12, tilt: -0.08 },
     { x: 32,  y: 43.0, z: -98, rx: 21, rz: 14, tilt: 0.20 },
-    // Colossal Himalayan Cloud-Sea swirling below Mount Everest's 540m/630m summit (y = 260..495m)!
-    { x: -320, y: 470, z: -480, rx: 140, rz: 95, tilt: 0.22 },
-    { x: -520, y: 440, z: -510, rx: 150, rz: 100, tilt: -0.30 },
-    { x: -390, y: 390, z: -680, rx: 160, rz: 105, tilt: 0.15 },
-    { x: -250, y: 340, z: -380, rx: 165, rz: 110, tilt: -0.25 },
-    { x: -540, y: 310, z: -340, rx: 155, rz: 100, tilt: 0.38 },
-    { x: -160, y: 270, z: -260, rx: 170, rz: 115, tilt: 0.10 },
-    { x: -460, y: 495, z: -430, rx: 120, rz: 85, tilt: -0.18 },
-    { x: -310, y: 420, z: -610, rx: 135, rz: 90, tilt: 0.42 },
+    // Colossal Himalayan Cloud-Sea flanking Mount Everest's snow ridges (leaving a crystal-clear SE corridor to the glacial lake & Starfell Lake!)
+    { x: -240, y: 455, z: -610, rx: 125, rz: 85, tilt: 0.22 },
+    { x: -555, y: 445, z: -495, rx: 135, rz: 90, tilt: -0.30 },
+    { x: -395, y: 395, z: -710, rx: 150, rz: 95, tilt: 0.15 },
+    { x: -560, y: 315, z: -330, rx: 145, rz: 95, tilt: 0.38 },
+    { x: -120, y: 380, z: -520, rx: 120, rz: 82, tilt: -0.20 },
+    { x: -495, y: 495, z: -405, rx: 110, rz: 78, tilt: -0.18 },
+    { x: -305, y: 425, z: -640, rx: 125, rz: 84, tilt: 0.42 },
     // Sweeping Cloud-Sea billowing beneath the 285m South World-Edge Panoramic Sanctuary!
     { x: -110, y: 210, z: 820, rx: 145, rz: 95, tilt: 0.18 },
     { x: 120,  y: 220, z: 810, rx: 150, rz: 95, tilt: -0.22 },

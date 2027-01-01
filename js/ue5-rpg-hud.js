@@ -15,6 +15,23 @@ import {
 
 const STAMINA_ARC_LEN = 100.53; // 240 deg of r=24 SVG circle
 
+const HIGHLAND_REGIONS = {
+  6: {
+    id: 6,
+    name: '珠穆朗玛雪峰',
+    shortName: '珠峰雪巅',
+    sub: '540m 雪顶（300倍身高） · 630m 云巅天台（350倍身高）',
+    color: '#bae6fd',
+  },
+  7: {
+    id: 7,
+    name: '天际边缘云岭',
+    shortName: '天际云岭',
+    sub: '10倍大世界南端绝壁 · 285m 凌云全景滑翔圣殿',
+    color: '#fbbf24',
+  },
+};
+
 export class RpgHud {
   constructor({ rpg, sound, onExit, onOpenPost, onCycleTod }) {
     this.rpg = rpg;
@@ -69,7 +86,7 @@ export class RpgHud {
     this._landmarksMeta = [
       { name: '珠峰350层云巅 (630m)', x: -412.0, z: -551.0, pinX: -390.0, pinZ: -640.0, showPin: true, tpX: -417.0, tpZ: -557.8, lookX: 0.0, lookZ: 0.0, col: '#e0f2fe' },
       { name: '珠穆朗玛峰顶 (540m)', x: -429.0, z: -545.5, pinX: -460.0, pinZ: -440.0, showPin: true, tpX: -429.0, tpZ: -545.5, lookX: 0.0, lookZ: 0.0, col: '#bae6fd' },
-      { name: '天际边缘高台 (285m)', x: 0.0, z: 946.0, pinX: 0.0, pinZ: 930.0, showPin: true, tpX: 0.0, tpZ: 954.8, lookX: 0.0, lookZ: 0.0, col: '#fbbf24' },
+      { name: '天际边缘高台 (285m)', x: 0.0, z: 946.0, pinX: 0.0, pinZ: 930.0, showPin: true, tpX: 0.0, tpZ: 952.2, lookX: 0.0, lookZ: 0.0, col: '#fbbf24' },
       { name: '摘星滑翔台 (50m)', x: 8.5, z: -94.5, pinX: 0.0, pinZ: 0.0, pinLabel: '星落湖心区 · 50m高台', showPin: true, tpX: 10.6, tpZ: -101.2, lookX: 4.0, lookZ: -80.0, col: '#38bdf8' },
       { name: '蒙德风车', x: 84.0, z: -34.0, tpX: 74.0, tpZ: -27.0, col: '#f87171' },
       { name: '湖畔木屋', x: -46.5, z: -6.0, tpX: -31.5, tpZ: -11.0, col: '#fb923c' },
@@ -212,12 +229,18 @@ export class RpgHud {
     }
     octx.putImageData(img, 0, 0);
 
-    // Draw Highland Plunge Pool at (-9, -86)
+    // Draw Highland Plunge Pool at (-9, -86) + Two 10x Outer-Continent Glacial Alpine Lakes!
     const scale = maxR / PLAYABLE_RADIUS;
     octx.fillStyle = 'rgba(56, 206, 212, 0.86)';
     octx.beginPath();
-    octx.arc(cx + -9.0 * scale, cy + -86.0 * scale, 10.5 * scale, 0, Math.PI * 2);
+    octx.arc(cx + -9.0 * scale, cy + -86.0 * scale, Math.max(2.2, 10.5 * scale), 0, Math.PI * 2);
     octx.fill();
+    octx.fillStyle = 'rgba(42, 198, 214, 0.88)';
+    for (const [lx, lz, rx, rz] of [[-210, -250, 68, 49], [230, 440, 82, 57]]) {
+      octx.beginPath();
+      octx.ellipse(cx + lx * scale, cy + lz * scale, rx * scale, rz * scale, 0, 0, Math.PI * 2);
+      octx.fill();
+    }
 
     // Draw 3 Arched Bridges & NW Pier cleanly in warm ivory-sandstone
     octx.strokeStyle = 'rgba(244, 232, 200, 0.88)';
@@ -605,7 +628,7 @@ export class RpgHud {
   }
 
   _syncZoneBanner(rpg) {
-    const z = RPG_ZONES[rpg.currentZoneId] || RPG_ZONES[0];
+    const z = HIGHLAND_REGIONS[rpg.currentZoneId] || RPG_ZONES[rpg.currentZoneId] || RPG_ZONES[0];
     if (rpg.currentZoneId !== this._lastZoneId) {
       this._lastZoneId = rpg.currentZoneId;
       if (this.elZoneName) this.elZoneName.textContent = z.shortName;
