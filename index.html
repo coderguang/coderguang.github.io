@@ -166,7 +166,7 @@
       </div>
     </div>
 
-    <!-- Top-Right: Compact Open-World Quick Actions (Time-of-Day + Refresh Crystals) -->
+    <!-- Top-Right: Compact Open-World Quick Actions (Time-of-Day + Refresh Crystals + Photo Mode) -->
     <div class="rpg-quick-actions" aria-label="大世界快捷控制">
       <button type="button" class="rpg-quick-pill" id="rpg-tod-btn" title="切换天色光照（晴昼 / 落日 / 星夜 / 晨曦）">
         <span class="qp-icon" aria-hidden="true">☀</span>
@@ -176,7 +176,16 @@
         <span class="qp-icon" aria-hidden="true">✦</span>
         <span>换一批</span>
       </button>
+      <button type="button" class="rpg-quick-pill" id="rpg-photo-btn" title="隐藏界面进入纯享拍照模式 (H)">
+        <span class="qp-icon" aria-hidden="true">◎</span>
+        <span>拍照</span>
+      </button>
     </div>
+
+    <!-- Photo Mode Exit Pill (visible only in Photo Mode) -->
+    <button type="button" id="rpg-photo-exit" class="rpg-photo-exit" aria-hidden="true" title="退出拍照模式 (H)">
+      <kbd>H</kbd> 退出拍照
+    </button>
 
     <!-- Auto-Hiding Genshin Stamina Crescent Arc (visible only while sprinting / jumping) -->
     <div id="rpg-stamina-arc" class="rpg-stamina-arc is-full" aria-hidden="true">
@@ -208,11 +217,13 @@
       <span class="ctrl-sep">·</span>
       <span class="ctrl-item"><kbd>Shift</kbd> 冲刺</span>
       <span class="ctrl-sep">·</span>
-      <span class="ctrl-item"><kbd>Space</kbd> 跳跃</span>
+      <span class="ctrl-item"><kbd>Space</kbd> 跳跃/滑翔</span>
       <span class="ctrl-sep">·</span>
       <span class="ctrl-item">拖拽旋转视角</span>
       <span class="ctrl-sep">·</span>
       <span class="ctrl-item"><kbd>E</kbd> 阅读</span>
+      <span class="ctrl-sep">·</span>
+      <span class="ctrl-item"><kbd>H</kbd> 拍照</span>
       <span class="ctrl-sep">·</span>
       <button type="button" class="rpg-exit-pill" id="rpg-refresh-btn" title="刷新全图 72 座文章水晶"><kbd>R</kbd> 换一批</button>
       <span class="ctrl-sep">·</span>
