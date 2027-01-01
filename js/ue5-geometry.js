@@ -1131,9 +1131,10 @@ export function buildWorldLandmarksMesh() {
     else mb.addFlatTriangle(a, b, c, 3602, 14, 0.0, 0.95);
   }
   cotBox(0, 7.72, 0, 8.35, 0.28, 0.32, 11, 0.0, 0.96); // roof ridge timber
-  // Stone hearth chimney on left roof slope
+  // Stone hearth chimney on left roof slope (with solid walkable chimney cap physics!)
   const chP = cotP(-2.2, 5.4, -1.35);
   mb.addPrism(chP[0], chP[1], chP[2], 0.62, 0.50, 3.4, 8, 3603, 12, 0.0, 0.93);
+  WORLD_ROOFS.push({ kind: 'cone', cx: chP[0], cz: chP[2], r: 0.64, baseY: chP[1] + 3.4, peakY: chP[1] + 3.4, flatTopR: 0.64, surface: 'stone' });
   // Arched dark-wood front door + porch steps + 4 warm amber Mondstadt windows!
   cotBox(0, 2.05, 2.66, 1.32, 2.10, 0.20, 11, 0.0, 0.95);
   cotBox(0, 0.82, 3.32, 2.05, 0.42, 1.20, 12, 0.0, 0.94);
@@ -1635,7 +1636,7 @@ export function buildWorldLandmarksMesh() {
       addBannerFlag(bR[0], bR[2], sYaw + (side > 0 ? Math.PI : 0), deckY, false);
       const bF = sPt(side * (tipHw - 0.5), 0.02, sLen - 5.5);
       addBannerFlag(bF[0], bF[2], sYaw + (side > 0 ? Math.PI : 0), deckY, false);
-      // Warm embedded gilded deck floor lanterns lining both timber walkways + massive under-prow corbel trusses!
+      // Warm embedded gilded deck floor lanterns lining both timber walkways + pier-anchored under-prow corbel trusses!
       for (const flFwd of [11.5, 16.5, 21.5]) {
         if (flFwd < sLen - 2.5) {
           const flP = sPt(side * 2.75, 0.04, flFwd);
@@ -1643,9 +1644,23 @@ export function buildWorldLandmarksMesh() {
           mb.addPrism(flP[0], flP[1] + 0.06, flP[2], 0.24, 0.22, 0.07, 6, seedBase + 52, 13, 1.0, 1.0);
         }
       }
-      addTaperedLimb(mb, sPt(side * (halfW * 0.68), -9.5, sLen * 0.52), sPt(side * (tipHw * 0.72), -1.05, sLen - 1.6), 0.56, 0.34, 6, 11, 0.88, seedBase + 53);
-      addTaperedLimb(mb, sPt(side * (halfW * 0.72), -5.8, sLen * 0.55), sPt(side * (tipHw * 0.76), -1.05, sLen * 0.78), 0.44, 0.28, 6, 11, 0.90, seedBase + 54);
+      // Exact stone pier #10 coordinate (i=10 of segs=16 => t=0.625) so diagonal corbels anchor 100% INSIDE the solid stone pier!
+      const pierF = sLen * 0.625;
+      const pierHw = halfW * (1.0 - (0.625 - 0.42) * 0.24) - 0.35;
+      addTaperedLimb(mb, sPt(side * pierHw, -9.2, pierF), sPt(side * (tipHw - 0.55), -0.95, sLen - 1.2), 0.52, 0.30, 6, 11, 0.88, seedBase + 53);
+      addTaperedLimb(mb, sPt(side * pierHw, -5.2, pierF), sPt(side * (tipHw - 0.50), -0.95, sLen * 0.82), 0.42, 0.26, 6, 11, 0.90, seedBase + 54);
+      // Secondary mid-span pier #5 (t=0.3125) bracing forward toward pier #10!
+      const midPierF = sLen * 0.3125;
+      const midPierHw = halfW - 0.35;
+      addTaperedLimb(mb, sPt(side * midPierHw, -7.8, midPierF), sPt(side * pierHw, -1.0, pierF), 0.46, 0.30, 6, 11, 0.88, seedBase + 55);
     }
+    // Horizontal carved timber & stone cross-tie beams uniting left/right piers underneath the 285m & 630m decks!
+    const p10F = sLen * 0.625;
+    const p10Span = (halfW * (1.0 - (0.625 - 0.42) * 0.24) - 0.35) * 2.0;
+    sBox(0, -1.05, sLen - 1.2, tipHw * 1.85, 0.44, 0.58, 11, 0.0, seedBase + 56, 0.86);
+    sBox(0, -5.2, p10F, p10Span + 0.6, 0.55, 0.65, 12, 0.0, seedBase + 57, 0.88);
+    sBox(0, -9.2, p10F, p10Span + 0.8, 0.62, 0.72, 12, 0.0, seedBase + 58, 0.86);
+    sBox(0, -7.8, sLen * 0.3125, (halfW - 0.35) * 2.0 + 0.6, 0.58, 0.68, 12, 0.0, seedBase + 59, 0.86);
     sBox(0, 8.2 * scaleK, gateF, gSpan * 2.45, 0.68, 0.88, 11, 0.0, seedBase + 45, 0.96);
     sBox(0, 8.45 * scaleK, gateF + 0.48, 4.2, 0.85, 0.20, 18, 0.30, 2, 1.0);
     sBox(0, 8.45 * scaleK, gateF - 0.48, 4.2, 0.85, 0.20, 18, 0.30, 2, 1.0);
