@@ -1,32 +1,37 @@
 /**
- * UE5 Third-Person RPG Overlay HUD
- * - Zone Banner + Explored Articles Progress (X / 537)
- * - Tactical 2D Canvas Radar Minimap (168x168, DPR-scaled) + Fast-Travel Dock (M)
- * - 6 Pooled 3D-to-2D Projected World Labels (GPU transform3d)
- * - Bottom-Center [E] Proximity Interaction Prompt (Articles & Shrines)
- * - Mobile Virtual Thumbstick + Sprint / Jump / Interact Buttons
+ * Genshin Impact x UE5 Third-Person RPG Overlay HUD
+ * - Top-Left Circular Ecological Terrain Minimap (pre-baked terrain/lake/forest/road base + live Waypoints, Crystals & FOV)
+ * - Center-Top Auto-Fading Cinematic Region Discovery Banner with Golden Filigree Hairline
+ * - Right-of-Center (Desktop) / Bottom-Center (Mobile) Genshin-Style Ivory-Gold [E] Interaction Card
+ * - Auto-Hiding SVG Stamina Crescent Arc beside character shoulder while sprinting/jumping
+ * - Top-Right Quick Actions (Time-of-Day Cycle & Refresh Crystals) + Mobile Virtual Thumbstick
  */
 
 import { RPG_ZONES } from './ue5-rpg.js';
-import { PLAYABLE_RADIUS } from './ue5-geometry.js';
+import {
+  PLAYABLE_RADIUS, WATER_Y, BRIDGE_DEFS,
+  sampleTerrainHeight, sampleRoadAndPlazaMask, getBiomeIdAt,
+} from './ue5-geometry.js';
+
+const STAMINA_ARC_LEN = 100.53; // 240 deg of r=24 SVG circle
 
 export class RpgHud {
-  constructor({ rpg, sound, onExit, onOpenPost }) {
+  constructor({ rpg, sound, onExit, onOpenPost, onCycleTod }) {
     this.rpg = rpg;
     this.sound = sound;
     this.onExit = onExit;
     this.onOpenPost = onOpenPost;
+    this.onCycleTod = onCycleTod;
 
     this.elRoot = document.getElementById('rpg-hud');
-    this.elZoneBanner = document.getElementById('rpg-zone-banner');
+
+    // Top-Left Minimap + Compact Biome Meta + Waypoint Drawer
     this.elZoneAccent = document.getElementById('rpg-zone-accent');
     this.elZoneName = document.getElementById('rpg-zone-name');
-    this.elZoneSub = document.getElementById('rpg-zone-sub');
     this.elExplored = document.getElementById('rpg-explored-count');
     this.elTotal = document.getElementById('rpg-total-count');
     this.elPct = document.getElementById('rpg-explore-pct');
     this.elFill = document.getElementById('rpg-explore-fill');
-
     this.elMinimap = document.getElementById('rpg-minimap');
     this.ctx = this.elMinimap?.getContext('2d') || null;
     this.elCoords = document.getElementById('rpg-radar-coords');
@@ -34,6 +39,23 @@ export class RpgHud {
     this.elFtList = document.getElementById('rpg-ft-list');
     this.ftOpen = false;
 
+    // Center-Top Auto-Fading Region Discovery Banner
+    this.elDiscovery = document.getElementById('rpg-zone-discovery');
+    this.elZdTitle = document.getElementById('rpg-zd-title');
+    this.elZdSub = document.getElementById('rpg-zd-sub');
+    this._discoveryTimer = null;
+
+    // Auto-Hiding Stamina Arc
+    this.elStaminaWrap = document.getElementById('rpg-stamina-arc');
+    this.elStaminaFill = document.getElementById('rpg-stamina-fill');
+    this._lastStamina = 1.0;
+
+    // Top-Right Quick Action Pills
+    this.elTodBtn = document.getElementById('rpg-tod-btn');
+    this.elTodLabel = document.getElementById('rpg-tod-label');
+    this.elQuickRefreshBtn = document.getElementById('rpg-quick-refresh-btn');
+
+    // Proximity [E] Prompt
     this.elPrompt = document.getElementById('rpg-interact-prompt');
     this.elPromptBtn = document.getElementById('rpg-interact-btn');
     this.elPromptCat = document.getElementById('rpg-prompt-cat');
@@ -57,14 +79,27 @@ export class RpgHud {
 
     this.labelPool = [];
     this._lastZoneId = -1;
+    this._lastDiscoverySeq = -1;
     this._lastTargetKey = '';
     this._lastExplored = -1;
     this._radarTick = 0;
+    this._baseMapCanvas = null;
+    this._treeMapPoints = [];
 
     this._initMinimapDpr();
+    this._bakeBaseTerrainMap();
     this._initLabelPool();
     this._renderFastTravel();
     this._bindEvents();
+  }
+
+  setTreeMapPoints(points) {
+    this._treeMapPoints = points || [];
+    this._bakeBaseTerrainMap();
+  }
+
+  setTodLabel(label) {
+    if (this.elTodLabel) this.elTodLabel.textContent = label;
   }
 
   _initMinimapDpr() {
@@ -74,6 +109,121 @@ export class RpgHud {
     this.elMinimap.width = this.mapCssSize * dpr;
     this.elMinimap.height = this.mapCssSize * dpr;
     this.ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  }
+
+  /**
+   * Pre-bake high-detail Genshin-style ecological terrain/water/forest/road map once onto an offscreen canvas
+   */
+  _bakeBaseTerrainMap() {
+    const S = this.mapCssSize || 168;
+    const off = document.createElement('canvas');
+    off.width = S;
+    off.height = S;
+    const octx = off.getContext('2d');
+    if (!octx) return;
+
+    const img = octx.createImageData(S, S);
+    const data = img.data;
+    const cx = S * 0.5;
+    const cy = S * 0.5;
+    const maxR = S * 0.48;
+    const worldPerPx = PLAYABLE_RADIUS / maxR;
+
+    for (let py = 0; py < S; py++) {
+      for (let px = 0; px < S; px++) {
+        const dx = px - cx;
+        const dy = py - cy;
+        const distPx = Math.hypot(dx, dy);
+        const idx = (py * S + px) * 4;
+        if (distPx > S * 0.5) {
+          data[idx + 3] = 0;
+          continue;
+        }
+        const wx = dx * worldPerPx;
+        const wz = dy * worldPerPx;
+        const h = sampleTerrainHeight(wx, wz);
+        const { roadMask } = sampleRoadAndPlazaMask(wx, wz);
+
+        let r, g, b;
+        if (h < WATER_Y) {
+          // Starfell Emerald Lake depth gradient
+          const depth = Math.min(1, (WATER_Y - h) / 2.6);
+          r = Math.round(44 - depth * 28);
+          g = Math.round(182 - depth * 72);
+          b = Math.round(196 - depth * 36);
+        } else if (h < WATER_Y + 0.42) {
+          // Warm sandy shoreline
+          r = 178; g = 160; b = 114;
+        } else {
+          // Multi-biome lush hills with gentle elevation contour shading
+          const biome = getBiomeIdAt(wx, wz);
+          const elevShade = Math.max(0.76, Math.min(1.22, 0.88 + h * 0.025));
+          const contour = Math.abs((h % 3.2) - 1.6) < 0.14 ? 0.90 : 1.0;
+          if (biome === 1) { r = 34; g = 86; b = 62; }      // Pine
+          else if (biome === 3) { r = 128; g = 96; b = 46; } // Autumn Maple/Ginkgo
+          else if (biome === 4) { r = 48; g = 104; b = 74; } // Jade Bamboo/Karst
+          else { r = 56; g = 118; b = 64; }                  // Sunlit Emerald Meadow
+          r = Math.min(255, Math.round(r * elevShade * contour));
+          g = Math.min(255, Math.round(g * elevShade * contour));
+          b = Math.min(255, Math.round(b * elevShade * contour));
+
+          if (roadMask > 0.35) {
+            const t = Math.min(1, (roadMask - 0.35) / 0.45) * 0.72;
+            r = Math.round(r + (206 - r) * t);
+            g = Math.round(g + (182 - g) * t);
+            b = Math.round(b + (130 - b) * t);
+          }
+        }
+        data[idx + 0] = r;
+        data[idx + 1] = g;
+        data[idx + 2] = b;
+        data[idx + 3] = 242;
+      }
+    }
+    octx.putImageData(img, 0, 0);
+
+    // Draw Highland Plunge Pool at (-9, -86)
+    const scale = maxR / PLAYABLE_RADIUS;
+    octx.fillStyle = 'rgba(56, 206, 212, 0.86)';
+    octx.beginPath();
+    octx.arc(cx + -9.0 * scale, cy + -86.0 * scale, 10.5 * scale, 0, Math.PI * 2);
+    octx.fill();
+
+    // Draw 3 Arched Bridges & NW Pier cleanly in warm ivory-sandstone
+    octx.strokeStyle = 'rgba(244, 232, 200, 0.88)';
+    octx.lineWidth = 2.6;
+    octx.lineCap = 'round';
+    for (const b of BRIDGE_DEFS) {
+      octx.beginPath();
+      octx.moveTo(cx + b.ax * scale, cy + b.az * scale);
+      octx.lineTo(cx + b.bx * scale, cy + b.bz * scale);
+      octx.stroke();
+    }
+
+    // Draw Forest Canopy Clusters (emerald / maple / ginkgo / sakura / pine)
+    const treeCols = [
+      'rgba(34, 114, 58, 0.56)',  // 0 Emerald
+      'rgba(222, 166, 38, 0.62)', // 1 Ginkgo Gold
+      'rgba(210, 72, 54, 0.62)',  // 2 Crimson Maple
+      'rgba(242, 152, 184, 0.68)',// 3 Sakura Pink
+      'rgba(22, 74, 54, 0.60)',   // 4 Pine
+      'rgba(40, 128, 86, 0.58)',  // 5 Jade Bamboo
+    ];
+    for (const t of this._treeMapPoints) {
+      octx.fillStyle = treeCols[t.species] || treeCols[0];
+      octx.beginPath();
+      octx.arc(cx + t.x * scale, cy + t.z * scale, Math.max(1.8, t.r * scale), 0, Math.PI * 2);
+      octx.fill();
+    }
+
+    // Subtle circular edge vignette
+    const vg = octx.createRadialGradient(cx, cy, maxR * 0.72, cx, cy, S * 0.5);
+    vg.addColorStop(0, 'rgba(6, 12, 18, 0)');
+    vg.addColorStop(1, 'rgba(6, 12, 18, 0.55)');
+    octx.fillStyle = vg;
+    octx.fillRect(0, 0, S, S);
+
+    this._baseMapCanvas = off;
   }
 
   _initLabelPool() {
@@ -123,6 +273,8 @@ export class RpgHud {
   _bindEvents() {
     this.elExitBtn?.addEventListener('click', () => this.onExit?.());
     this.elRefreshBtn?.addEventListener('click', () => this.rpg.cycleAllBatches());
+    this.elQuickRefreshBtn?.addEventListener('click', () => this.rpg.cycleAllBatches());
+    this.elTodBtn?.addEventListener('click', () => this.onCycleTod?.());
     this.elPromptBtn?.addEventListener('click', () => this.rpg.triggerInteract());
 
     this.elFtToggle?.addEventListener('click', () => {
@@ -136,11 +288,9 @@ export class RpgHud {
       const btn = e.target.closest('[data-ft-zone]');
       if (!btn) return;
       this.rpg.teleportToZone(Number(btn.dataset.ftZone));
-      if (window.innerWidth <= 820) {
-        this.ftOpen = false;
-        this.elFtList.classList.remove('open');
-        this.elFtToggle?.setAttribute('aria-expanded', 'false');
-      }
+      this.ftOpen = false;
+      this.elFtList.classList.remove('open');
+      this.elFtToggle?.setAttribute('aria-expanded', 'false');
     });
 
     window.addEventListener('keydown', (e) => {
@@ -155,7 +305,6 @@ export class RpgHud {
       }
     });
 
-    // Mobile Virtual Thumbstick
     if (this.elJoystick && this.elJoyNub) {
       let joyPid = null;
       const maxR = 38;
@@ -224,6 +373,9 @@ export class RpgHud {
   setVisible(visible) {
     if (!visible) {
       this.resetTouch();
+      clearTimeout(this._discoveryTimer);
+      this.elDiscovery?.classList.remove('is-showing');
+      this.elDiscovery?.setAttribute('aria-hidden', 'true');
       if (this.elRoot?.contains(document.activeElement)) {
         document.getElementById('hud-rpg-btn')?.focus();
       }
@@ -231,15 +383,32 @@ export class RpgHud {
     this.elRoot?.setAttribute('aria-hidden', String(!visible));
     this.elTouchControls?.setAttribute('aria-hidden', String(!visible));
     if (visible) {
-      this.ftOpen = window.innerWidth > 820;
-      this.elFtList?.classList.toggle('open', this.ftOpen);
-      this.elFtToggle?.setAttribute('aria-expanded', String(this.ftOpen));
+      this.ftOpen = false;
+      this.elFtList?.classList.remove('open');
+      this.elFtToggle?.setAttribute('aria-expanded', 'false');
     }
+  }
+
+  _showDiscoveryBanner(zone) {
+    if (!this.elDiscovery || !zone) return;
+    if (this.elZdTitle) this.elZdTitle.textContent = zone.name;
+    if (this.elZdSub) this.elZdSub.textContent = zone.sub;
+    this.elDiscovery.classList.remove('is-showing');
+    // Force reflow so rapid zone transitions replay the filigree animation
+    void this.elDiscovery.offsetWidth;
+    this.elDiscovery.classList.add('is-showing');
+    this.elDiscovery.setAttribute('aria-hidden', 'false');
+    clearTimeout(this._discoveryTimer);
+    this._discoveryTimer = setTimeout(() => {
+      this.elDiscovery?.classList.remove('is-showing');
+      this.elDiscovery?.setAttribute('aria-hidden', 'true');
+    }, 2600);
   }
 
   renderFrame(rpg) {
     this._syncZoneBanner(rpg);
     this._syncExploreProgress(rpg);
+    this._syncStamina(rpg);
     this._syncInteractPrompt(rpg);
     this._syncWorldLabels(rpg);
 
@@ -250,15 +419,33 @@ export class RpgHud {
   }
 
   _syncZoneBanner(rpg) {
-    if (rpg.currentZoneId === this._lastZoneId) return;
-    this._lastZoneId = rpg.currentZoneId;
     const z = RPG_ZONES[rpg.currentZoneId] || RPG_ZONES[0];
-    if (this.elZoneName) this.elZoneName.textContent = z.name;
-    if (this.elZoneSub) this.elZoneSub.textContent = z.sub;
-    if (this.elZoneAccent) this.elZoneAccent.style.background = z.color;
-    this.elFtList?.querySelectorAll('[data-ft-zone]').forEach((b) => {
-      b.classList.toggle('is-current', Number(b.dataset.ftZone) === z.id);
-    });
+    if (rpg.currentZoneId !== this._lastZoneId) {
+      this._lastZoneId = rpg.currentZoneId;
+      if (this.elZoneName) this.elZoneName.textContent = z.shortName;
+      if (this.elZoneAccent) this.elZoneAccent.style.background = z.color;
+      this.elFtList?.querySelectorAll('[data-ft-zone]').forEach((b) => {
+        b.classList.toggle('is-current', Number(b.dataset.ftZone) === z.id);
+      });
+    }
+    if (rpg.zoneDiscoverySeq !== this._lastDiscoverySeq) {
+      this._lastDiscoverySeq = rpg.zoneDiscoverySeq;
+      this._showDiscoveryBanner(z);
+    }
+  }
+
+  _syncStamina(rpg) {
+    if (!this.elStaminaWrap || !this.elStaminaFill) return;
+    const s = Math.max(0, Math.min(1, rpg.player.stamina));
+    if (Math.abs(s - this._lastStamina) < 0.004 && s > 0.995) {
+      this.elStaminaWrap.classList.add('is-full');
+      return;
+    }
+    this._lastStamina = s;
+    const full = s >= 0.995;
+    this.elStaminaWrap.classList.toggle('is-full', full);
+    this.elStaminaWrap.classList.toggle('is-low', s < 0.22 || rpg.player.staminaExhausted);
+    this.elStaminaFill.style.strokeDashoffset = ((1 - s) * STAMINA_ARC_LEN).toFixed(2);
   }
 
   _syncExploreProgress(rpg) {
@@ -300,7 +487,7 @@ export class RpgHud {
         this.elPromptStatus.classList.toggle('is-read', read);
       }
       if (this.elPromptTitle) this.elPromptTitle.textContent = p.title;
-      if (this.elPromptCta) this.elPromptCta.textContent = '打开文章';
+      if (this.elPromptCta) this.elPromptCta.textContent = '打开文章 ↵';
     } else if (t.type === 'shrine') {
       const z = t.zone;
       const bucket = rpg.zonePosts[z.id] || [];
@@ -309,11 +496,11 @@ export class RpgHud {
       if (this.elPromptCat) this.elPromptCat.textContent = z.shortName;
       if (this.elPromptDate) this.elPromptDate.textContent = `批次 ${curB} / ${totalB}`;
       if (this.elPromptStatus) {
-        this.elPromptStatus.textContent = '共鸣祭坛';
+        this.elPromptStatus.textContent = '传送锚点';
         this.elPromptStatus.classList.remove('is-read');
       }
-      if (this.elPromptTitle) this.elPromptTitle.textContent = `切换 ${z.name} 的下一批文章`;
-      if (this.elPromptCta) this.elPromptCta.textContent = '换一批文章';
+      if (this.elPromptTitle) this.elPromptTitle.textContent = `共鸣 ${z.name} 的下一批文章`;
+      if (this.elPromptCta) this.elPromptCta.textContent = '换一批 ↵';
     }
 
     this.elPrompt?.classList.add('visible');
@@ -344,7 +531,7 @@ export class RpgHud {
       }
       const m = item.monolith;
       const z = RPG_ZONES[m.zoneId] || RPG_ZONES[0];
-      const fade = item.dist < 28 ? 1.0 : Math.max(0, 1.0 - (item.dist - 28) / 14.0);
+      const fade = item.dist < 28 ? 1.0 : Math.max(0, 1.0 - (item.dist - 28) / 16.0);
       const scale = item.isTarget ? 1.02 : 0.88 + fade * 0.10;
 
       slot.el.hidden = false;
@@ -367,91 +554,85 @@ export class RpgHud {
     const ctx = this.ctx;
     if (!ctx) return;
     const S = this.mapCssSize;
-    const cx = S * 0.5, cy = S * 0.5;
-    const maxR = S * 0.45;
-    const worldScale = maxR / PLAYABLE_RADIUS;
+    const cx = S * 0.5;
+    const cy = S * 0.5;
+    const maxR = S * 0.48;
+    const scale = maxR / PLAYABLE_RADIUS;
 
     ctx.clearRect(0, 0, S, S);
-
-    // Subtle radar grid & range rings
-    ctx.strokeStyle = 'rgba(56, 189, 248, 0.13)';
-    ctx.lineWidth = 1;
-    for (const frac of [0.33, 0.66, 1.0]) {
-      ctx.beginPath();
-      ctx.arc(cx, cy, maxR * frac, 0, Math.PI * 2);
-      ctx.stroke();
+    if (this._baseMapCanvas) {
+      ctx.drawImage(this._baseMapCanvas, 0, 0, S, S);
     }
 
-    // 5 Radial Spokes & Ring Road
-    ctx.strokeStyle = 'rgba(56, 189, 248, 0.16)';
-    ctx.beginPath();
-    ctx.arc(cx, cy, 68 * worldScale, 0, Math.PI * 2);
-    ctx.stroke();
-
-    for (let z = 1; z < RPG_ZONES.length; z++) {
-      const zn = RPG_ZONES[z];
-      ctx.beginPath();
-      ctx.moveTo(cx, cy);
-      ctx.lineTo(cx + zn.x * worldScale, cy + zn.z * worldScale);
-      ctx.stroke();
+    // 5 Genshin Teleport Waypoint Diamond Icons
+    for (let i = 1; i < RPG_ZONES.length; i++) {
+      const z = RPG_ZONES[i];
+      const wx = cx + z.x * scale;
+      const wy = cy + z.z * scale;
+      const isCur = rpg.currentZoneId === z.id;
+      ctx.save();
+      ctx.translate(wx, wy);
+      ctx.rotate(Math.PI * 0.25);
+      ctx.fillStyle = isCur ? '#facc15' : '#38bdf8';
+      ctx.strokeStyle = '#f6efe0';
+      ctx.lineWidth = 1.1;
+      const sz = isCur ? 4.4 : 3.5;
+      ctx.fillRect(-sz * 0.5, -sz * 0.5, sz, sz);
+      ctx.strokeRect(-sz * 0.5, -sz * 0.5, sz, sz);
+      ctx.restore();
     }
 
-    // Center Obsidian Mirror Pool
-    ctx.fillStyle = 'rgba(56, 189, 248, 0.18)';
-    ctx.beginPath();
-    ctx.arc(cx, cy, 10.6 * worldScale, 0, Math.PI * 2);
-    ctx.fill();
-
-    // 72 Article Monoliths
+    // 72 Article Crystal Markers
     const targetId = rpg.activeTarget?.type === 'post' ? rpg.activeTarget.monolith.id : -1;
     for (const m of rpg.monoliths) {
-      const mx = cx + m.x * worldScale;
-      const my = cy + m.z * worldScale;
+      const mx = cx + m.x * scale;
+      const my = cy + m.z * scale;
       const z = RPG_ZONES[m.zoneId] || RPG_ZONES[0];
       const read = m.post && rpg.exploredSlugs.has(m.post.slug);
 
       if (m.id === targetId) {
-        ctx.strokeStyle = '#ffffff';
+        ctx.strokeStyle = '#f6efe0';
         ctx.lineWidth = 1.6;
         ctx.beginPath();
-        ctx.arc(mx, my, 5.2, 0, Math.PI * 2);
+        ctx.arc(mx, my, 5.0, 0, Math.PI * 2);
         ctx.stroke();
       }
-      ctx.fillStyle = read ? 'rgba(245, 198, 72, 0.55)' : z.color;
+      ctx.fillStyle = read ? 'rgba(230, 194, 122, 0.72)' : z.color;
       ctx.beginPath();
-      ctx.arc(mx, my, m.id === targetId ? 3.2 : 2.1, 0, Math.PI * 2);
+      ctx.arc(mx, my, m.id === targetId ? 2.9 : 1.9, 0, Math.PI * 2);
       ctx.fill();
     }
 
-    // Player Position + Camera FOV Cone + Heading Arrow
-    const px = cx + rpg.player.x * worldScale;
-    const py = cy + rpg.player.z * worldScale;
-    // Camera looks toward (-sin(cam.yaw), -cos(cam.yaw))
+    // Player Position + Camera FOV Wedge + Ivory Direction Arrow
+    const px = cx + rpg.player.x * scale;
+    const py = cy + rpg.player.z * scale;
     const camDirAng = Math.atan2(-Math.cos(rpg.cam.yaw), -Math.sin(rpg.cam.yaw));
-    ctx.fillStyle = 'rgba(56, 189, 248, 0.16)';
+    ctx.fillStyle = 'rgba(246, 239, 224, 0.22)';
     ctx.beginPath();
     ctx.moveTo(px, py);
-    ctx.arc(px, py, 22, camDirAng - 0.45, camDirAng + 0.45);
+    ctx.arc(px, py, 20, camDirAng - 0.45, camDirAng + 0.45);
     ctx.closePath();
     ctx.fill();
 
-    // Player facing arrow (player forward is (sin(yaw), cos(yaw)))
     const pAng = Math.atan2(Math.cos(rpg.player.yaw), Math.sin(rpg.player.yaw));
     ctx.save();
     ctx.translate(px, py);
     ctx.rotate(pAng);
-    ctx.fillStyle = '#ffffff';
+    ctx.fillStyle = '#f6efe0';
+    ctx.strokeStyle = 'rgba(12, 20, 30, 0.85)';
+    ctx.lineWidth = 1.0;
     ctx.beginPath();
-    ctx.moveTo(6.2, 0);
-    ctx.lineTo(-4.2, -3.8);
-    ctx.lineTo(-2.2, 0);
-    ctx.lineTo(-4.2, 3.8);
+    ctx.moveTo(6.4, 0);
+    ctx.lineTo(-4.4, -3.9);
+    ctx.lineTo(-2.1, 0);
+    ctx.lineTo(-4.4, 3.9);
     ctx.closePath();
     ctx.fill();
+    ctx.stroke();
     ctx.restore();
 
     if (this.elCoords) {
-      this.elCoords.textContent = `X ${Math.round(rpg.player.x)} · Z ${Math.round(rpg.player.z)}`;
+      this.elCoords.textContent = `${Math.round(rpg.player.x)}, ${Math.round(rpg.player.z)}`;
     }
   }
 }

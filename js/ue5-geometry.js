@@ -1,27 +1,56 @@
 /**
- * Procedural UE5 Open-World 3D Geometry Generators (Full-Lit Pipeline)
- * Vertex layout across all static/character/monolith meshes:
+ * Procedural Genshin-Inspired UE5 Open-World 3D Geometry Generators (260m x 260m)
+ * Zero external assets; deterministic heightfield, Starfell Lake, waterfall, 3 arched bridges,
+ * wooden pier, pavilion, windmill, ruin arches, stone lanterns, 240 instanced trees,
+ * 72 mossy boulders & karst pillars, and 8,400 wind-swaying grass & wildflower tufts.
+ *
+ * Vertex layout across static/character/monolith meshes:
  *   loc 0: positions (vec3)
  *   loc 1: normals   (vec3)
  *   loc 2: uvs       (vec2)
  *   loc 3: meta      (vec4: x=partId/seed, y=materialId, z=emissiveMask/t, w=cavityAO)
  *
  * Material IDs:
- *  0 = Open-World Basalt Canyon Terrain (240m x 240m)
- *  1 = Floating Obsidian Armor Shards & Satellite Nodes
- *  2 = Brushed Titanium Gyroscope Rings
- *  3 = Central Incandescent Server Core
- *  4 = Monumental Brutalist Monolith Pylons & District Shrine Rings
- *  5 = Lumen Reflective Obsidian Mirror Pool
- *  6 = Live 3D RPC Energy Conduits
- *  7 = Playable RPG Character Armor (Obsidian-Titanium + Glowing Cyan Reactor/Visor)
- *  8 = Playable RPG Character GPU-Simulated Energy Cape
+ *   0 = Multi-Biome Open-World Terrain (grass/sand/cliffs/flagstone roads)
+ *   1 = Floating Obsidian Armor Shards & Satellite Nodes
+ *   2 = Brushed Titanium / Gold Gyroscope Rings
+ *   3 = Central Incandescent Server Core
+ *   4 = District Waypoint Shrines & Carved Stone
+ *   7 = Playable RPG Character Armor
+ *   8 = Playable RPG Character Energy Cape
+ *   9 = Article Monolith Pedestals & Crystals
+ *  10 = Mossy Boulders & Liyue Karst Pillars (instanced)
+ *  11 = Warm Weathered Wood (Bridges, Pier, Windmill Blades)
+ *  12 = Carved Pale Mondstadt Stone & Pavilion Roofs
+ *  13 = Warm Amber Stone Lantern Core (emissive)
  */
 
-export const WORLD_SIZE = 240;
-export const PLAYABLE_RADIUS = 104.0;
-export const POOL_Y = -2.85;
-export const POOL_RADIUS = 10.6;
+export const WORLD_SIZE = 260.0;
+export const PLAYABLE_RADIUS = 114.0;
+export const WATER_Y = -0.80;
+export const POND_Y = 3.80;
+export const WADE_FLOOR_Y = -1.62;
+export const SPAWN_POS = { x: 0.0, z: 33.5 };
+
+export const BRIDGE_DEFS = [
+  // Bridge 0: South Stone Arch Bridge (Spawn overlook -> Central Blossom Island)
+  { id: 0, name: '南岸石拱桥', ax: 0.0, az: 11.4, bx: 0.0, bz: 36.2, halfW: 2.35, arch: 2.35, mat: 'stone', flatY: null },
+  // Bridge 1: NE Timber Arch Footbridge -> Qinglan Meadow
+  { id: 1, name: '青岚木栈桥', ax: 11.0, az: -3.55, bx: 35.4, bz: -11.5, halfW: 2.05, arch: 1.45, mat: 'wood', flatY: null },
+  // Bridge 2: NW Timber Arch Footbridge -> Lakeside Cove
+  { id: 2, name: '碧波曲木桥', ax: -9.3, az: -6.75, bx: -32.2, bz: -23.4, halfW: 2.05, arch: 1.45, mat: 'wood', flatY: null },
+  // Pier 3: NW Flat Wooden Pier jutting over Starfell Lake
+  { id: 3, name: '碧波木栈码头', ax: -39.2, az: -13.5, bx: -26.2, bz: -9.6, halfW: 1.85, arch: 0.0, mat: 'wood', flatY: WATER_Y + 0.56 },
+];
+
+export const DISTRICT_ANCHORS = [
+  { id: 0, x: 0.0, z: 0.0 },
+  { id: 1, x: 0.0, z: -76.0 },
+  { id: 2, x: 72.28, z: -23.48 },
+  { id: 3, x: 44.67, z: 61.49 },
+  { id: 4, x: -44.67, z: 61.49 },
+  { id: 5, x: -72.28, z: -23.48 },
+];
 
 function smoothstep(e0, e1, v) {
   const t = Math.max(0, Math.min(1, (v - e0) / (e1 - e0)));
@@ -64,67 +93,191 @@ function ridgedFbm(x, y) {
   return val;
 }
 
-/**
- * Road-carved, slope-capped 240m x 240m Open-World heightfield
- * Ensures smooth walkable roads & plazas across all 6 districts with outer UE5 cliffs
- */
-export function sampleTerrainHeight(x, z) {
+export function sampleRoadAndPlazaMask(x, z) {
   const r = Math.hypot(x, z);
   const ang = Math.atan2(z, x);
 
-  // Macro elevation: -2.85m mirror pool -> +0.95m district ring -> +2.1m outer hills
-  const hMacro = -2.85 + 3.80 * smoothstep(10.5, 68.0, r) + 1.15 * smoothstep(68.0, 98.0, r);
-  const altarLip = Math.exp(-Math.pow((r - 10.2) * 0.72, 2)) * 0.52;
+  const islandR = 14.2 + 1.6 * Math.cos(ang * 3.0 + 0.4) + 0.9 * Math.sin(ang * 5.0);
+  const lakeR = 31.2 + 6.5 * Math.cos(ang * 2.0 + 0.75) + 4.2 * Math.sin(ang * 3.0 - 0.35) + 4.6 * (fbm(x * 0.042, z * 0.042) - 0.5);
+  const islandMask = 1.0 - smoothstep(islandR - 3.2, islandR + 2.6, r);
+  const outerShoreMask = smoothstep(lakeR - 4.2, lakeR + 5.2, r);
 
-  // 5 radial spokes aligned to the 5 outer district anchors (theta_k = -PI/2 + k*2PI/5)
-  let spokeMask = 0.0;
+  // 5 Winding radial trails leading to outer District Shrines
+  let trailMask = 0.0;
   for (let k = 0; k < 5; k++) {
     const tk = -Math.PI * 0.5 + k * ((Math.PI * 2) / 5);
-    const dAng = Math.abs(Math.atan2(Math.sin(ang - tk), Math.cos(ang - tk)));
-    const perpDist = r * Math.sin(Math.min(dAng, Math.PI * 0.5));
-    const m = (1.0 - smoothstep(3.6, 7.2, perpDist)) * smoothstep(10.0, 14.0, r) * (1.0 - smoothstep(72.0, 82.0, r));
-    if (m > spokeMask) spokeMask = m;
+    const sway = Math.sin(r * 0.11 + k * 1.7) * 0.072 * smoothstep(38.0, 76.0, r);
+    const dAng = Math.abs(Math.atan2(Math.sin(ang - (tk + sway)), Math.cos(ang - (tk + sway))));
+    const perp = r * Math.sin(Math.min(dAng, Math.PI * 0.5));
+    const m = (1.0 - smoothstep(2.4, 5.1, perp)) * smoothstep(34.0, 42.0, r) * (1.0 - smoothstep(82.0, 92.0, r));
+    if (m > trailMask) trailMask = m;
   }
 
-  // South Spawn Promenade (+Z)
-  const spawnMask = (1.0 - smoothstep(3.8, 7.5, Math.abs(x))) * smoothstep(9.5, 13.0, z) * (1.0 - smoothstep(22.0, 28.0, z));
+  // South Spawn Promenade connecting Bridge 0 to the South Ring Road
+  const spawnProm = (1.0 - smoothstep(2.5, 5.4, Math.abs(x))) * smoothstep(33.0, 38.0, z) * (1.0 - smoothstep(68.0, 82.0, z));
+  if (spawnProm > trailMask) trailMask = spawnProm;
 
-  // Circumferential Ring Road at r = 68m + 6 District Plazas
-  const ringMask = 1.0 - smoothstep(4.2, 8.2, Math.abs(r - 68.0));
-  let plazaMask = 1.0 - smoothstep(12.0, 21.0, r);
-  for (let k = 0; k < 5; k++) {
-    const tk = -Math.PI * 0.5 + k * ((Math.PI * 2) / 5);
-    const dZone = Math.hypot(x - Math.cos(tk) * 68.0, z - Math.sin(tk) * 68.0);
-    const pm = 1.0 - smoothstep(12.5, 18.5, dZone);
+  // Scenic circumferential ring trail at r ~ 76m
+  const ringR = 76.0 + 3.8 * Math.sin(ang * 5.0);
+  const ringTrail = (1.0 - smoothstep(2.7, 5.8, Math.abs(r - ringR))) * outerShoreMask;
+  if (ringTrail > trailMask) trailMask = ringTrail;
+
+  // 6 Biome Plazas
+  let plazaMask = islandMask * 0.92;
+  for (let k = 1; k < DISTRICT_ANCHORS.length; k++) {
+    const a = DISTRICT_ANCHORS[k];
+    const dZ = Math.hypot(x - a.x, z - a.z);
+    const pm = 1.0 - smoothstep(9.5, 16.5, dZ);
     if (pm > plazaMask) plazaMask = pm;
   }
 
-  const flatMask = Math.min(1.0, Math.max(spokeMask, spawnMask, ringMask, plazaMask));
+  return {
+    roadMask: Math.min(1.0, Math.max(trailMask, plazaMask * 0.72)),
+    flatMask: Math.min(1.0, Math.max(trailMask, plazaMask)),
+    islandMask,
+    outerShoreMask,
+    islandR,
+    lakeR,
+  };
+}
 
-  // Gentle off-road basalt rolling hills (worst-case slope <= 26 deg inside playable basin)
-  const warpX = fbm(x * 0.032 + 11.2, z * 0.032 - 4.7) * 4.5;
-  const warpZ = fbm(x * 0.032 - 7.3, z * 0.032 + 9.1) * 4.5;
-  const ridge = ridgedFbm((x + warpX) * 0.024, (z + warpZ) * 0.024);
-  const detail = fbm(x * 0.12, z * 0.12) * 0.45;
-  const offRoadRelief = (ridge * 4.5 + detail) * smoothstep(12.0, 28.0, r) * (1.0 - 0.92 * flatMask);
+/**
+ * Natural Genshin-style Open-World heightfield:
+ * - Central Blossom Island surrounded by organic Starfell Emerald Lake
+ * - Rolling sunlit meadows, wooded hills, Northern Waterfall Cliff & Plunge Pool
+ * - Layered Liyue-inspired terraced karst mountain perimeter
+ */
+export function sampleTerrainHeight(x, z) {
+  const r = Math.hypot(x, z);
+  const { flatMask, islandMask, outerShoreMask, islandR, lakeR } = sampleRoadAndPlazaMask(x, z);
+  const inLakeChannel = Math.max(0.0, 1.0 - islandMask) * (1.0 - outerShoreMask);
 
-  // Outer UE5 terraced framing cliffs (r = 95m..120m) — smooth continuous terracing with no jump at threshold
-  const rim = smoothstep(95.0, 118.0, r);
-  let rimH = rim * (22.0 + ridge * 10.0);
+  // Lakebed: gentle sandy shallows near shores -> -3.45m deep turquoise basin
+  const channelMid = smoothstep(islandR, islandR + 6.0, r) * (1.0 - smoothstep(lakeR - 6.5, lakeR, r));
+  const lakeBedY = -0.58 - 1.12 * inLakeChannel - 1.75 * channelMid;
+  const islandY = 0.82 * islandMask * (1.0 - smoothstep(islandR - 4.8, islandR, r) * 0.62);
+
+  // Basin rolling hills (+0.42m .. +12.5m, walkable slopes <= 23 deg inside r <= 94m)
+  const hillBase = outerShoreMask * (0.42 + 4.4 * smoothstep(36.0, 92.0, r));
+  const warpX = fbm(x * 0.028 + 5.1, z * 0.028 - 3.4) * 5.0;
+  const warpZ = fbm(x * 0.028 - 8.2, z * 0.028 + 6.7) * 5.0;
+  const hills =
+    (fbm((x + warpX) * 0.026, (z + warpZ) * 0.026) * 8.8 + ridgedFbm(x * 0.022, z * 0.022) * 3.4) *
+    outerShoreMask *
+    (1.0 - 0.86 * flatMask);
+
+  // Northern Highland Plunge Pool (-8, -86) & winding creek feeding Starfell Lake + Waterfall Cliff
+  const dPool = Math.hypot(x + 9.0, z + 86.0);
+  const poolCarve = (1.0 - smoothstep(5.5, 12.5, dPool)) * 2.8;
+  let creekCarve = 0.0;
+  if (z < -30.0 && z > -86.0) {
+    const cx = -9.0 * ((z + 31.0) / -55.0) + 4.8 * Math.sin((z + 31.0) * 0.095);
+    creekCarve = (1.0 - smoothstep(1.6, 4.5, Math.abs(x - cx))) * 1.15 * (1.0 - flatMask * 0.75);
+  }
+  const wfCliff = Math.exp(-Math.pow(Math.hypot((x + 9.5) * 0.072, (z + 106.0) * 0.11), 2)) * 17.5;
+
+  // Outer terraced mountain ranges & Liyue karst cliffs (r = 92..130m)
+  const rim = smoothstep(92.0, 126.0, r);
+  let rimH = rim * (17.5 + ridgedFbm(x * 0.03, z * 0.03) * 21.0);
   if (rim > 0.0) {
-    const step = 2.2;
-    const t = rimH / step, fl = Math.floor(t), fr = t - fl;
-    const ss = fr < 0.28 ? (fr / 0.28) * 0.16 : fr > 0.78 ? 0.84 + ((fr - 0.78) / 0.22) * 0.16 : 0.16 + ((fr - 0.28) / 0.50) * 0.68;
+    const step = 3.2;
+    const t = rimH / step;
+    const fl = Math.floor(t);
+    const fr = t - fl;
+    const ss =
+      fr < 0.28
+        ? (fr / 0.28) * 0.16
+        : fr > 0.78
+          ? 0.84 + ((fr - 0.78) / 0.22) * 0.16
+          : 0.16 + ((fr - 0.28) / 0.50) * 0.68;
     rimH = (fl + ss) * step;
   }
 
-  return hMacro + altarLip + offRoadRelief + rimH;
+  const landY = hillBase + hills + wfCliff + rimH - poolCarve - creekCarve;
+  return islandY + inLakeChannel * lakeBedY + outerShoreMask * landY;
+}
+
+export function sampleStructureDeck(x, z) {
+  let bestY = null;
+  let surface = null;
+  let bridgeRef = null;
+  let tVal = 0;
+  let perpSigned = 0;
+
+  for (const b of BRIDGE_DEFS) {
+    const dx = b.bx - b.ax;
+    const dz = b.bz - b.az;
+    const len = Math.hypot(dx, dz) || 1;
+    const ux = dx / len;
+    const uz = dz / len;
+    const relX = x - b.ax;
+    const relZ = z - b.az;
+    const t = (relX * ux + relZ * uz) / len;
+    const signedPerp = relX * -uz + relZ * ux;
+    const dPerp = Math.abs(signedPerp);
+    if (t >= -0.03 && t <= 1.03 && dPerp <= b.halfW + 0.18) {
+      const tc = Math.max(0, Math.min(1, t));
+      const yA = b.flatY ?? Math.max(sampleTerrainHeight(b.ax, b.az), WATER_Y + 0.56);
+      const yB = b.flatY ?? Math.max(sampleTerrainHeight(b.bx, b.bz), WATER_Y + 0.56);
+      const deckY = yA + (yB - yA) * smoothstep(0, 1, tc) + b.arch * Math.sin(tc * Math.PI);
+      if (bestY === null || deckY > bestY) {
+        bestY = deckY;
+        surface = b.mat;
+        bridgeRef = b;
+        tVal = tc;
+        perpSigned = signedPerp;
+      }
+    }
+  }
+  return { deckY: bestY, surface, bridge: bridgeRef, t: tVal, perpSigned };
 }
 
 export function sampleWalkableHeight(x, z) {
-  const r = Math.hypot(x, z);
   const h = sampleTerrainHeight(x, z);
-  return r <= POOL_RADIUS ? Math.max(h, POOL_Y) : h;
+  const { deckY } = sampleStructureDeck(x, z);
+  if (deckY !== null) return Math.max(h, deckY);
+  // Gentle waist-deep buoyancy floor in Starfell Lake so explorer never drowns or gets stuck
+  const r = Math.hypot(x, z);
+  return r < 46.0 ? Math.max(h, WADE_FLOOR_Y) : h;
+}
+
+export function getBiomeIdAt(x, z) {
+  const r = Math.hypot(x, z);
+  if (r < 22.0) return 0;
+  let best = 1;
+  let bestD = Infinity;
+  for (let i = 1; i < DISTRICT_ANCHORS.length; i++) {
+    const d = Math.hypot(x - DISTRICT_ANCHORS[i].x, z - DISTRICT_ANCHORS[i].z);
+    if (d < bestD) {
+      bestD = d;
+      best = i;
+    }
+  }
+  return best;
+}
+
+export function getSurfaceType(x, z, y) {
+  const { deckY, surface } = sampleStructureDeck(x, z);
+  if (deckY !== null && Math.abs(y - deckY) < 0.34) return surface;
+  if (y <= WATER_Y + 0.08) return 'water';
+  const { roadMask, islandMask } = sampleRoadAndPlazaMask(x, z);
+  if (roadMask > 0.56 || islandMask > 0.78) return 'stone';
+  return 'grass';
+}
+
+export function isNearBridgeOrPier(x, z, margin = 4.2) {
+  for (const b of BRIDGE_DEFS) {
+    const dx = b.bx - b.ax;
+    const dz = b.bz - b.az;
+    const len = Math.hypot(dx, dz) || 1;
+    const ux = dx / len;
+    const uz = dz / len;
+    const t = ((x - b.ax) * ux + (z - b.az) * uz) / len;
+    if (t < -0.08 || t > 1.08) continue;
+    const dPerp = Math.abs((x - b.ax) * -uz + (z - b.az) * ux);
+    if (dPerp <= b.halfW + margin) return true;
+  }
+  return false;
 }
 
 class MeshBuilder {
@@ -175,6 +328,26 @@ class MeshBuilder {
     q(0, 1, 5, 4); // -Y bottom
   }
 
+  addRotatedBox(cx, cy, cz, sx, sy, sz, yaw, partId, matId, em = 0, ao = 0.95) {
+    const hx = sx * 0.5, hy = sy * 0.5, hz = sz * 0.5;
+    const c = Math.cos(yaw), s = Math.sin(yaw);
+    const xf = (lx, ly, lz) => [cx + lx * c - lz * s, cy + ly, cz + lx * s + lz * c];
+    const v = [
+      xf(-hx, -hy, -hz), xf(hx, -hy, -hz), xf(hx, hy, -hz), xf(-hx, hy, -hz),
+      xf(-hx, -hy, hz), xf(hx, -hy, hz), xf(hx, hy, hz), xf(-hx, hy, hz),
+    ];
+    const q = (a, b, cI, d) => {
+      this.addFlatTriangle(v[a], v[b], v[cI], partId, matId, em, ao);
+      this.addFlatTriangle(v[a], v[cI], v[d], partId, matId, em, ao);
+    };
+    q(4, 5, 6, 7);
+    q(1, 0, 3, 2);
+    q(0, 4, 7, 3);
+    q(5, 1, 2, 6);
+    q(7, 6, 2, 3);
+    q(0, 1, 5, 4);
+  }
+
   addPrism(cx, by, cz, rBot, rTop, h, sides, partId, matId, em = 0, ao = 0.95) {
     for (let i = 0; i < sides; i++) {
       const a0 = (i / sides) * Math.PI * 2;
@@ -184,7 +357,6 @@ class MeshBuilder {
       const t0 = [cx + Math.cos(a0) * rTop, by + h, cz + Math.sin(a0) * rTop];
       const t1 = [cx + Math.cos(a1) * rTop, by + h, cz + Math.sin(a1) * rTop];
       const u0 = i / sides, u1 = (i + 1) / sides;
-      // Outward-facing CCW winding for +X->+Z sweep around +Y
       this.addFlatTriangle(b0, t1, b1, partId, matId, em, ao, [u0, 0], [u1, 1], [u1, 0]);
       this.addFlatTriangle(b0, t0, t1, partId, matId, em, ao, [u0, 0], [u0, 1], [u1, 1]);
       if (rTop > 0.001) {
@@ -193,6 +365,48 @@ class MeshBuilder {
       if (rBot > 0.001) {
         this.addFlatTriangle([cx, by, cz], b0, b1, partId, matId, 0, ao * 0.8);
       }
+    }
+  }
+
+  addSphereCluster(cx, cy, cz, rx, ry, rz, partId, matId, windWeight, ao = 0.95, sub = 1) {
+    // Subdivided octahedron blob with smooth radial normals for fluffy Genshin canopy shading
+    let faces = [
+      [[0, 1, 0], [0, 0, 1], [1, 0, 0]],
+      [[0, 1, 0], [1, 0, 0], [0, 0, -1]],
+      [[0, 1, 0], [0, 0, -1], [-1, 0, 0]],
+      [[0, 1, 0], [-1, 0, 0], [0, 0, 1]],
+      [[0, -1, 0], [1, 0, 0], [0, 0, 1]],
+      [[0, -1, 0], [0, 0, -1], [1, 0, 0]],
+      [[0, -1, 0], [-1, 0, 0], [0, 0, -1]],
+      [[0, -1, 0], [0, 0, 1], [-1, 0, 0]],
+    ];
+    for (let s = 0; s < sub; s++) {
+      const next = [];
+      for (const [a, b, c] of faces) {
+        const ab = normalizeVec([(a[0] + b[0]) * 0.5, (a[1] + b[1]) * 0.5, (a[2] + b[2]) * 0.5]);
+        const bc = normalizeVec([(b[0] + c[0]) * 0.5, (b[1] + c[1]) * 0.5, (b[2] + c[2]) * 0.5]);
+        const ca = normalizeVec([(c[0] + a[0]) * 0.5, (c[1] + a[1]) * 0.5, (c[2] + a[2]) * 0.5]);
+        next.push([a, ab, ca], [b, bc, ab], [c, ca, bc], [ab, bc, ca]);
+      }
+      faces = next;
+    }
+    for (const [a, b, c] of faces) {
+      const toW = (v) => {
+        const j = 1.0 + 0.10 * Math.sin(v[0] * 5.2 + v[2] * 4.3 + cx);
+        return [cx + v[0] * rx * j, cy + v[1] * ry * j, cz + v[2] * rz * j];
+      };
+      const pa = toW(a), pb = toW(b), pc = toW(c);
+      // Soft upward-biased fluffy normals so anime lighting wraps smoothly across foliage
+      const softN = (v) => normalizeVec([v[0] * 0.78, v[1] * 0.82 + 0.34, v[2] * 0.78]);
+      const shadeA = Math.max(0.22, Math.min(1.0, 0.58 + a[1] * 0.42));
+      const shadeB = Math.max(0.22, Math.min(1.0, 0.58 + b[1] * 0.42));
+      const shadeC = Math.max(0.22, Math.min(1.0, 0.58 + c[1] * 0.42));
+      this.addTriangle(
+        pa, pb, pc,
+        softN(a), softN(b), softN(c),
+        [shadeA, windWeight], [shadeB, windWeight], [shadeC, windWeight],
+        partId, matId, windWeight, windWeight, windWeight, ao * shadeA, ao * shadeB, ao * shadeC
+      );
     }
   }
 
@@ -208,15 +422,19 @@ class MeshBuilder {
   }
 }
 
-export function buildCanyonWorld(gridRes = 152, size = WORLD_SIZE) {
+/**
+ * 260m x 260m Multi-Biome Terrain + 5 District Teleport Waypoint Shrines
+ */
+export function buildCanyonWorld(gridRes = 176, size = WORLD_SIZE) {
   const mb = new MeshBuilder();
   const half = size * 0.5;
   const step = size / gridRes;
   const stride = gridRes + 1;
 
   const heights = new Float32Array(stride * stride);
+  const roadMasks = new Float32Array(stride * stride);
+  const biomeSeeds = new Float32Array(stride * stride);
   const normals = new Array(stride * stride);
-  const emissives = new Float32Array(stride * stride);
   const aos = new Float32Array(stride * stride);
   const idx = (ix, iz) => iz * stride + ix;
 
@@ -224,25 +442,11 @@ export function buildCanyonWorld(gridRes = 152, size = WORLD_SIZE) {
     const z = -half + iz * step;
     for (let ix = 0; ix <= gridRes; ix++) {
       const x = -half + ix * step;
-      const h = sampleTerrainHeight(x, z);
-      heights[idx(ix, iz)] = h;
-
-      const r = Math.hypot(x, z);
-      const ang = Math.atan2(z, x);
-
-      // Luminous guiding energy veins along the 5 radial causeway spokes & r = 68m ring road
-      const altarGlow = Math.exp(-Math.pow((r - 10.2) * 1.1, 2)) * 0.95;
-      const ringGlow = Math.exp(-Math.pow((r - 68.0) * 0.85, 2)) * 0.55;
-      let spokeGlow = 0.0;
-      for (let k = 0; k < 5; k++) {
-        const tk = -Math.PI * 0.5 + k * ((Math.PI * 2) / 5);
-        const dAng = Math.abs(Math.atan2(Math.sin(ang - tk), Math.cos(ang - tk)));
-        const perp = r * Math.sin(Math.min(dAng, Math.PI * 0.5));
-        if (r > 10.5 && r < 72.0) {
-          spokeGlow = Math.max(spokeGlow, Math.exp(-Math.pow(perp * 1.35, 2)) * 0.72);
-        }
-      }
-      emissives[idx(ix, iz)] = Math.min(1.0, altarGlow + ringGlow + spokeGlow);
+      const i = idx(ix, iz);
+      heights[i] = sampleTerrainHeight(x, z);
+      const { roadMask } = sampleRoadAndPlazaMask(x, z);
+      roadMasks[i] = roadMask;
+      biomeSeeds[i] = getBiomeIdAt(x, z) / 5.0;
     }
   }
 
@@ -259,11 +463,10 @@ export function buildCanyonWorld(gridRes = 152, size = WORLD_SIZE) {
       normals[idx(ix, iz)] = [nx / len, ny / len, nz / len];
 
       const avg = (hL + hR + hD + hU) * 0.25;
-      aos[idx(ix, iz)] = Math.max(0.32, Math.min(1.0, 0.74 + Math.max(-1, Math.min(1, (hC - avg) * 1.4)) * 0.30));
+      aos[idx(ix, iz)] = Math.max(0.45, Math.min(1.0, 0.80 + Math.max(-1, Math.min(1, (hC - avg) * 1.15)) * 0.24));
     }
   }
 
-  const zUv = [0, 0];
   for (let iz = 0; iz < gridRes; iz++) {
     const z0 = -half + iz * step, z1 = z0 + step;
     for (let ix = 0; ix < gridRes; ix++) {
@@ -271,93 +474,715 @@ export function buildCanyonWorld(gridRes = 152, size = WORLD_SIZE) {
       const i00 = idx(ix, iz), i10 = idx(ix + 1, iz), i01 = idx(ix, iz + 1), i11 = idx(ix + 1, iz + 1);
       const p00 = [x0, heights[i00], z0], p10 = [x1, heights[i10], z0];
       const p01 = [x0, heights[i01], z1], p11 = [x1, heights[i11], z1];
-      mb.addTriangle(p00, p01, p10, normals[i00], normals[i01], normals[i10], zUv, zUv, zUv, 0, 0, emissives[i00], emissives[i01], emissives[i10], aos[i00], aos[i01], aos[i10]);
-      mb.addTriangle(p10, p01, p11, normals[i10], normals[i01], normals[i11], zUv, zUv, zUv, 0, 0, emissives[i10], emissives[i01], emissives[i11], aos[i10], aos[i01], aos[i11]);
+      const uv00 = [roadMasks[i00], biomeSeeds[i00]];
+      const uv10 = [roadMasks[i10], biomeSeeds[i10]];
+      const uv01 = [roadMasks[i01], biomeSeeds[i01]];
+      const uv11 = [roadMasks[i11], biomeSeeds[i11]];
+      mb.addTriangle(p00, p01, p10, normals[i00], normals[i01], normals[i10], uv00, uv01, uv10, 0, 0, 0, 0, 0, aos[i00], aos[i01], aos[i10]);
+      mb.addTriangle(p10, p01, p11, normals[i10], normals[i01], normals[i11], uv10, uv01, uv11, 0, 0, 0, 0, 0, aos[i10], aos[i01], aos[i11]);
     }
   }
 
-  // 15 Monumental Perimeter Pylons framing the 240m open world (placed cleanly off roads)
-  const pylons = [];
-  for (let k = 0; k < 15; k++) {
-    const angle = -Math.PI * 0.5 + (k / 15) * Math.PI * 2 + 0.21;
-    const radius = k % 3 === 0 ? 34.0 + hash2(k, 1.3) * 6.0 : 84.0 + hash2(k, 3.1) * 14.0;
-    const px = Math.cos(angle) * radius, pz = Math.sin(angle) * radius;
-    const baseY = sampleTerrainHeight(px, pz) - 1.8;
-    const h = 11.5 + hash2(k, 8.7) * 14.5;
-    const w = 1.45 + hash2(k, 2.2) * 0.95;
-    addMonolithPylon(mb, px, baseY, pz, w, h, angle + Math.PI * 0.5, (hash2(k, 5.5) - 0.5) * 0.16, 1200 + k * 17);
-    pylons.push({ x: px, z: pz, r: w + 0.7 });
-  }
-
-  // 5 District Shrine Resonance Pedestals at outer anchors (r = 68m)
-  for (let k = 0; k < 5; k++) {
-    const tk = -Math.PI * 0.5 + k * ((Math.PI * 2) / 5);
-    const sx = Math.cos(tk) * 68.0, sz = Math.sin(tk) * 68.0;
-    const sy = sampleTerrainHeight(sx, sz);
-    mb.addPrism(sx, sy - 0.3, sz, 2.9, 2.2, 0.7, 8, 2000 + k, 4, 0.35, 0.95);
-    mb.addPrism(sx, sy + 0.36, sz, 1.25, 0.85, 0.49, 8, 2010 + k, 4, 0.95, 1.0);
-  }
-
-  // Lumen Reflective Obsidian Mirror Pool filling the sunken central altar (materialId = 5)
-  const poolRings = 10, poolSegs = 48, upN = [0, 1, 0];
-  for (let ri = 0; ri < poolRings; ri++) {
-    const r0 = (ri / poolRings) * POOL_RADIUS;
-    const r1 = ((ri + 1) / poolRings) * POOL_RADIUS;
-    for (let si = 0; si < poolSegs; si++) {
-      const a0 = (si / poolSegs) * Math.PI * 2;
-      const a1 = ((si + 1) / poolSegs) * Math.PI * 2;
-      const p00 = [Math.cos(a0) * r0, POOL_Y, Math.sin(a0) * r0];
-      const p10 = [Math.cos(a0) * r1, POOL_Y, Math.sin(a0) * r1];
-      const p11 = [Math.cos(a1) * r1, POOL_Y, Math.sin(a1) * r1];
-      const p01 = [Math.cos(a1) * r0, POOL_Y, Math.sin(a1) * r0];
-      if (ri > 0) {
-        mb.addTriangle(p00, p11, p10, upN, upN, upN, zUv, zUv, zUv, 0, 5, 0, 0, 0, 1, 1, 1);
-        mb.addTriangle(p00, p01, p11, upN, upN, upN, zUv, zUv, zUv, 0, 5, 0, 0, 0, 1, 1, 1);
-      } else {
-        mb.addTriangle(p00, p11, p10, upN, upN, upN, zUv, zUv, zUv, 0, 5, 0, 0, 0, 1, 1, 1);
-      }
+  // 5 Genshin Teleport Waypoint / Statue-style District Shrines at outer anchors (r = 76m)
+  for (let k = 1; k < DISTRICT_ANCHORS.length; k++) {
+    const a = DISTRICT_ANCHORS[k];
+    const sy = sampleTerrainHeight(a.x, a.z);
+    // Stepped pale stone circular dais (embedded smoothly with no coplanar z-fighting)
+    mb.addPrism(a.x, sy - 0.45, a.z, 3.2, 2.7, 0.72, 8, 2000 + k, 12, 0.0, 0.94);
+    mb.addPrism(a.x, sy + 0.22, a.z, 2.1, 1.8, 0.44, 8, 2010 + k, 12, 0.0, 0.96);
+    // Central Waypoint Spire + Glowing Cyan-Gold Resonance Core
+    mb.addPrism(a.x, sy + 0.60, a.z, 0.65, 0.34, 3.2, 6, 2020 + k, 4, 0.15, 0.98);
+    mb.addPrism(a.x, sy + 3.72, a.z, 0.48, 0.02, 1.15, 6, 2030 + k, 4, 1.0, 1.0);
+    // 4 low ceremonial corner obelisks
+    for (let c = 0; c < 4; c++) {
+      const ca = (c / 4) * Math.PI * 2 + Math.PI * 0.25;
+      mb.addPrism(a.x + Math.cos(ca) * 2.25, sy + 0.20, a.z + Math.sin(ca) * 2.25, 0.22, 0.14, 1.15, 4, 2040 + k, 12, 0.25, 0.95);
     }
   }
 
   const mesh = mb.build();
-  mesh.pylons = pylons;
+  mesh.pylons = [];
   return mesh;
 }
 
-function addMonolithPylon(mb, cx, by, cz, w, h, yaw, tilt, seed) {
-  const cosY = Math.cos(yaw), sinY = Math.sin(yaw);
-  const topScale = 0.62;
-  const leanX = Math.sin(tilt) * h * 0.4;
-  const xform = (lx, ly, lz) => {
-    const sx = lx + (ly / h) * leanX;
-    return [cx + sx * cosY - lz * sinY, by + ly, cz + sx * sinY + lz * cosY];
-  };
-  const b0 = xform(-w, 0, -w * 0.65), b1 = xform(w, 0, -w * 0.65);
-  const b2 = xform(w, 0, w * 0.65), b3 = xform(-w, 0, w * 0.65);
-  const t0 = xform(-w * topScale, h, -w * 0.65 * topScale), t1 = xform(w * topScale, h * 1.08, -w * 0.65 * topScale);
-  const t2 = xform(w * topScale, h * 1.08, w * 0.65 * topScale), t3 = xform(-w * topScale, h, w * 0.65 * topScale);
+/**
+ * Transparent Crystal Lake, Highland Plunge Pool & Northern Waterfall Mesh
+ * Vertex attributes:
+ *   loc 0: positions (vec3)
+ *   loc 1: uvs (vec2)
+ *   loc 2: waterData (vec2: x = waterDepth, y = foamMask / waterfallFlow)
+ */
+export function buildWaterMesh() {
+  const positions = [];
+  const uvs = [];
+  const waterData = [];
 
-  const addQuad = (a, b, c, d, em = 0) => {
-    mb.addFlatTriangle(a, c, b, seed, 4, em, 0.92);
-    mb.addFlatTriangle(a, d, c, seed, 4, em, 0.92);
+  const pushVert = (x, y, z, u, v, depth, foam) => {
+    positions.push(x, y, z);
+    uvs.push(u, v);
+    waterData.push(depth, foam);
   };
-  addQuad(b0, b1, t1, t0, 0);
-  addQuad(b1, b2, t2, t1, 0);
-  addQuad(b2, b3, t3, t2, 0);
-  addQuad(b3, b0, t0, t3, 0);
-  addQuad(t0, t1, t2, t3, 0.18);
 
-  const sw = w * 0.12;
-  addQuad(
-    xform(-sw, h * 0.16, -w * 0.68),
-    xform(sw, h * 0.16, -w * 0.68),
-    xform(sw * topScale, h * 0.94, -w * 0.68 * topScale),
-    xform(-sw * topScale, h * 0.94, -w * 0.68 * topScale),
-    1.0
-  );
+  // 1. Starfell Emerald Lake Grid (covering -48..+48, skipping completely dry cells)
+  const lakeExtent = 48.0;
+  const cells = 76;
+  const step = (lakeExtent * 2) / cells;
+  for (let iz = 0; iz < cells; iz++) {
+    const z0 = -lakeExtent + iz * step;
+    const z1 = z0 + step;
+    for (let ix = 0; ix < cells; ix++) {
+      const x0 = -lakeExtent + ix * step;
+      const x1 = x0 + step;
+      const d00 = WATER_Y - sampleTerrainHeight(x0, z0);
+      const d10 = WATER_Y - sampleTerrainHeight(x1, z0);
+      const d01 = WATER_Y - sampleTerrainHeight(x0, z1);
+      const d11 = WATER_Y - sampleTerrainHeight(x1, z1);
+      if (Math.max(d00, d10, d01, d11) < -0.15) continue;
+
+      const c00 = Math.max(0.0, d00);
+      const c10 = Math.max(0.0, d10);
+      const c01 = Math.max(0.0, d01);
+      const c11 = Math.max(0.0, d11);
+      const f00 = 0.0, f10 = 0.0, f01 = 0.0, f11 = 0.0;
+
+      pushVert(x0, WATER_Y, z0, x0 * 0.08, z0 * 0.08, c00, f00);
+      pushVert(x0, WATER_Y, z1, x0 * 0.08, z1 * 0.08, c01, f01);
+      pushVert(x1, WATER_Y, z0, x1 * 0.08, z0 * 0.08, c10, f10);
+
+      pushVert(x1, WATER_Y, z0, x1 * 0.08, z0 * 0.08, c10, f10);
+      pushVert(x0, WATER_Y, z1, x0 * 0.08, z1 * 0.08, c01, f01);
+      pushVert(x1, WATER_Y, z1, x1 * 0.08, z1 * 0.08, c11, f11);
+    }
+  }
+
+  // 2. Highland Plunge Pool at (-9, -86)
+  const poolCx = -9.0, poolCz = -86.0, poolR = 11.5;
+  const pSegs = 28, pRings = 6;
+  for (let ri = 0; ri < pRings; ri++) {
+    const r0 = (ri / pRings) * poolR;
+    const r1 = ((ri + 1) / pRings) * poolR;
+    for (let si = 0; si < pSegs; si++) {
+      const a0 = (si / pSegs) * Math.PI * 2;
+      const a1 = ((si + 1) / pSegs) * Math.PI * 2;
+      const x00 = poolCx + Math.cos(a0) * r0, z00 = poolCz + Math.sin(a0) * r0;
+      const x10 = poolCx + Math.cos(a0) * r1, z10 = poolCz + Math.sin(a0) * r1;
+      const x11 = poolCx + Math.cos(a1) * r1, z11 = poolCz + Math.sin(a1) * r1;
+      const x01 = poolCx + Math.cos(a1) * r0, z01 = poolCz + Math.sin(a1) * r0;
+      const d00 = Math.max(0.05, POND_Y - sampleTerrainHeight(x00, z00));
+      const d10 = Math.max(0.05, POND_Y - sampleTerrainHeight(x10, z10));
+      const d11 = Math.max(0.05, POND_Y - sampleTerrainHeight(x11, z11));
+      const d01 = Math.max(0.05, POND_Y - sampleTerrainHeight(x01, z01));
+      const fSplash = ri === 0 ? 0.65 : 0.0;
+
+      pushVert(x00, POND_Y, z00, x00 * 0.1, z00 * 0.1, d00, fSplash);
+      pushVert(x11, POND_Y, z11, x11 * 0.1, z11 * 0.1, d11, 0.0);
+      pushVert(x10, POND_Y, z10, x10 * 0.1, z10 * 0.1, d10, 0.0);
+      if (ri > 0) {
+        pushVert(x00, POND_Y, z00, x00 * 0.1, z00 * 0.1, d00, 0.0);
+        pushVert(x01, POND_Y, z01, x01 * 0.1, z01 * 0.1, d01, 0.0);
+        pushVert(x11, POND_Y, z11, x11 * 0.1, z11 * 0.1, d11, 0.0);
+      }
+    }
+  }
+
+  // 3. Northern Waterfall Cascade Ribbon dropping from cliff (-9.5, -101) into Plunge Pool
+  const wfSegs = 12;
+  const wfW = 3.2;
+  for (let i = 0; i < wfSegs; i++) {
+    const v0 = i / wfSegs;
+    const v1 = (i + 1) / wfSegs;
+    const y0 = 18.8 - v0 * (18.8 - POND_Y + 0.3);
+    const y1 = 18.8 - v1 * (18.8 - POND_Y + 0.3);
+    const z0 = -100.8 + v0 * v0 * 7.8;
+    const z1 = -100.8 + v1 * v1 * 7.8;
+    const w0 = wfW * (0.75 + v0 * 0.45);
+    const w1 = wfW * (0.75 + v1 * 0.45);
+    // foam > 1.0 signals waterfall mode in WATER_FRAG
+    pushVert(-9.5 - w0, y0, z0, 0, v0 * 3.0, 0.2, 2.0);
+    pushVert(-9.5 - w1, y1, z1, 0, v1 * 3.0, 0.2, 2.0);
+    pushVert(-9.5 + w0, y0, z0, 1, v0 * 3.0, 0.2, 2.0);
+
+    pushVert(-9.5 + w0, y0, z0, 1, v0 * 3.0, 0.2, 2.0);
+    pushVert(-9.5 - w1, y1, z1, 0, v1 * 3.0, 0.2, 2.0);
+    pushVert(-9.5 + w1, y1, z1, 1, v1 * 3.0, 0.2, 2.0);
+  }
+
+  return {
+    positions: new Float32Array(positions),
+    uvs: new Float32Array(uvs),
+    waterData: new Float32Array(waterData),
+    vertexCount: positions.length / 3,
+    triangleCount: positions.length / 9,
+  };
 }
 
-export function buildServerCore(radius = 2.15, subdivisions = 3) {
+/**
+ * Batched Architectural Landmarks:
+ * - 3 Arched Bridges + NW Wooden Pier (exact deck height synced with sampleStructureDeck)
+ * - Central Blossom Island Stone Pavilion (open 4-pillar sanctuary framing the Server Core)
+ * - Mondstadt Windmill Tower in Qinglan Meadow
+ * - 4 Mossy Ruined Stone Arches along trails
+ * - 18 Glowing Stone Lanterns lining South Bridge & Maple Path
+ */
+export function buildWorldLandmarksMesh() {
+  const mb = new MeshBuilder();
+  const colliders = [];
+
+  // 1. Bridges & Pier (smooth continuous extruded arch decks & railings — zero stair-stepping!)
+  for (const b of BRIDGE_DEFS) {
+    const dx = b.bx - b.ax;
+    const dz = b.bz - b.az;
+    const len = Math.hypot(dx, dz) || 1;
+    const ux = dx / len, uz = dz / len;
+    const rx = -uz, rz = ux; // perpendicular right
+    const yA = b.flatY ?? Math.max(sampleTerrainHeight(b.ax, b.az), WATER_Y + 0.56);
+    const yB = b.flatY ?? Math.max(sampleTerrainHeight(b.bx, b.bz), WATER_Y + 0.56);
+    const deckMat = b.mat === 'stone' ? 12 : 11;
+    const segs = b.arch > 0 ? 20 : 10;
+    const deckThick = 0.34;
+    const deckYAt = (t) => yA + (yB - yA) * smoothstep(0, 1, t) + b.arch * Math.sin(t * Math.PI);
+
+    const addExtrudedQuad = (a, bPt, c, d, partId, matId, ao = 0.94) => {
+      mb.addFlatTriangle(a, bPt, c, partId, matId, 0.0, ao);
+      mb.addFlatTriangle(a, c, d, partId, matId, 0.0, ao);
+    };
+
+    for (let i = 0; i < segs; i++) {
+      const t0 = i / segs;
+      const t1 = (i + 1) / segs;
+      const x0 = b.ax + dx * t0, z0 = b.az + dz * t0, y0 = deckYAt(t0);
+      const x1 = b.ax + dx * t1, z1 = b.az + dz * t1, y1 = deckYAt(t1);
+      const hw = b.halfW;
+
+      // Top & side deck faces extruded smoothly along arch tangent
+      const tl0 = [x0 - rx * hw, y0, z0 - rz * hw];
+      const tr0 = [x0 + rx * hw, y0, z0 + rz * hw];
+      const tl1 = [x1 - rx * hw, y1, z1 - rz * hw];
+      const tr1 = [x1 + rx * hw, y1, z1 + rz * hw];
+      const bl0 = [tl0[0], y0 - deckThick, tl0[2]];
+      const br0 = [tr0[0], y0 - deckThick, tr0[2]];
+      const bl1 = [tl1[0], y1 - deckThick, tl1[2]];
+      const br1 = [tr1[0], y1 - deckThick, tr1[2]];
+
+      addExtrudedQuad(tl0, tl1, tr1, tr0, 3000 + b.id, deckMat, 0.95); // top deck
+      addExtrudedQuad(bl0, br0, br1, bl1, 3000 + b.id, deckMat, 0.78); // underside
+      addExtrudedQuad(bl0, bl1, tl1, tl0, 3000 + b.id, deckMat, 0.88); // left apron
+      addExtrudedQuad(br0, tr0, tr1, br1, 3000 + b.id, deckMat, 0.88); // right apron
+
+      // Continuous arched handrails & posts (leave pier open at tip)
+      if (b.arch > 0 || i < segs - 1) {
+        for (const side of [-1, 1]) {
+          const off = side * (hw - 0.12);
+          const p0x = x0 + rx * off, p0z = z0 + rz * off;
+          const p1x = x1 + rx * off, p1z = z1 + rz * off;
+          const rw = 0.08, rh = 0.12, ry = 0.74;
+          const rL0 = [p0x - rx * rw, y0 + ry, p0z - rz * rw];
+          const rR0 = [p0x + rx * rw, y0 + ry, p0z + rz * rw];
+          const rL1 = [p1x - rx * rw, y1 + ry, p1z - rz * rw];
+          const rR1 = [p1x + rx * rw, y1 + ry, p1z + rz * rw];
+          addExtrudedQuad(rL0, rL1, rR1, rR0, 3010 + b.id, deckMat, 0.96);
+          addExtrudedQuad([rL0[0], rL0[1] - rh, rL0[2]], [rL1[0], rL1[1] - rh, rL1[2]], rL1, rL0, 3010 + b.id, deckMat, 0.90);
+          addExtrudedQuad([rR0[0], rR0[1] - rh, rR0[2]], rR0, rR1, [rR1[0], rR1[1] - rh, rR1[2]], 3010 + b.id, deckMat, 0.90);
+          if (i % 2 === 0) {
+            mb.addPrism(p0x, y0 - 0.05, p0z, 0.11, 0.09, 0.88, 6, 3020 + b.id, deckMat, 0.0, 0.96);
+          }
+        }
+      }
+
+      // Support pilings / stone piers descending into lakebed
+      if (i === 3 || i === Math.floor(segs / 2) || i === segs - 4) {
+        for (const side of [-1, 1]) {
+          const px = x0 + rx * side * (hw - 0.25);
+          const pz = z0 + rz * side * (hw - 0.25);
+          const bedY = Math.min(sampleTerrainHeight(px, pz) - 0.6, WATER_Y - 2.4);
+          const ph = Math.max(0.8, y0 - 0.22 - bedY);
+          mb.addPrism(px, bedY, pz, b.mat === 'stone' ? 0.42 : 0.22, b.mat === 'stone' ? 0.34 : 0.18, ph, 6, 3030 + b.id, deckMat, 0.0, 0.85);
+        }
+      }
+    }
+
+    // Bridge entrance lanterns on South Stone Bridge
+    if (b.id === 0) {
+      for (const endT of [0.06, 0.94]) {
+        const ex = b.ax + dx * endT, ez = b.az + dz * endT;
+        const ey = yA + (yB - yA) * smoothstep(0, 1, endT) + b.arch * Math.sin(endT * Math.PI);
+        for (const side of [-1, 1]) {
+          addStoneLantern(mb, ex + rx * side * (b.halfW + 0.18), ey - 0.05, ez + rz * side * (b.halfW + 0.18), 3100);
+        }
+      }
+    }
+  }
+
+  // 2. Central Blossom Island Sanctuary Pavilion (4 ornate pillars at r = 5.4m framing the Server Core)
+  const islY = sampleTerrainHeight(0, 0);
+  mb.addPrism(0, islY - 0.35, 0, 7.6, 7.1, 0.50, 12, 3200, 12, 0.0, 0.93);
+  for (let i = 0; i < 4; i++) {
+    const a = (i / 4) * Math.PI * 2 + Math.PI * 0.25;
+    const px = Math.cos(a) * 5.6;
+    const pz = Math.sin(a) * 5.6;
+    mb.addPrism(px, islY + 0.10, pz, 0.52, 0.42, 0.55, 8, 3210 + i, 12, 0.0, 0.95);
+    mb.addPrism(px, islY + 0.60, pz, 0.34, 0.28, 6.2, 8, 3220 + i, 12, 0.0, 0.96);
+    mb.addPrism(px, islY + 6.75, pz, 0.52, 0.38, 0.40, 8, 3230 + i, 4, 0.35, 1.0);
+    colliders.push({ x: px, z: pz, r: 0.62 });
+  }
+  // Open-top octagonal sanctuary ring beam above pillars so the glowing Core & Gyro Rings remain prominently visible!
+  for (let i = 0; i < 8; i++) {
+    const a0 = (i / 8) * Math.PI * 2;
+    const a1 = ((i + 1) / 8) * Math.PI * 2;
+    const mx = (Math.cos(a0) + Math.cos(a1)) * 2.85;
+    const mz = (Math.sin(a0) + Math.sin(a1)) * 2.85;
+    mb.addRotatedBox(mx, islY + 7.15, mz, 4.55, 0.42, 0.58, -a0 - Math.PI * 0.125, 3240 + i, 12, 0.10, 0.96);
+  }
+
+  // 3. Mondstadt Windmill Tower overlooking Qinglan Meadow (84.0, -34.0)
+  const wmX = 84.0, wmZ = -34.0;
+  const wmY = sampleTerrainHeight(wmX, wmZ);
+  mb.addPrism(wmX, wmY - 0.8, wmZ, 3.8, 3.0, 3.4, 10, 3300, 12, 0.0, 0.92);
+  mb.addPrism(wmX, wmY + 2.5, wmZ, 2.95, 2.25, 9.6, 10, 3301, 12, 0.0, 0.96);
+  mb.addPrism(wmX, wmY + 12.0, wmZ, 2.75, 0.25, 4.2, 10, 3302, 11, 0.0, 0.94); // timber conical roof
+  // Windmill warm glowing window & 4 angled timber sails facing the central lake
+  const wmYaw = Math.atan2(-wmX, -wmZ);
+  const hubX = wmX + Math.sin(wmYaw) * 2.75;
+  const hubZ = wmZ + Math.cos(wmYaw) * 2.75;
+  const hubY = wmY + 10.6;
+  mb.addBox(hubX, hubY, hubZ, 0.85, 0.85, 0.85, 3303, 11, 0.0, 0.95);
+  for (let b = 0; b < 4; b++) {
+    const ba = b * Math.PI * 0.5 + 0.35;
+    const bx = Math.cos(ba) * 4.4;
+    const by = Math.sin(ba) * 4.4;
+    // Sail spar offset perpendicular to hub normal
+    const rightX = Math.cos(wmYaw), rightZ = -Math.sin(wmYaw);
+    for (let s = 1; s <= 4; s++) {
+      const f = s / 4.2;
+      mb.addRotatedBox(
+        hubX + rightX * bx * f,
+        hubY + by * f,
+        hubZ + rightZ * bx * f,
+        1.15,
+        1.55,
+        0.16,
+        wmYaw,
+        3310 + b,
+        s % 2 === 0 ? 12 : 11,
+        0.0,
+        0.96
+      );
+    }
+  }
+  colliders.push({ x: wmX, z: wmZ, r: 3.9 });
+
+  // 4. 4 Mossy Ruined Stone Arches framing scenic trail entries (walk cleanly underneath!)
+  const archAngles = [-Math.PI * 0.5, -Math.PI * 0.1, Math.PI * 0.3, Math.PI * 0.7];
+  archAngles.forEach((ang, idx) => {
+    const r = 51.0;
+    const ax = Math.cos(ang) * r;
+    const az = Math.sin(ang) * r;
+    const ay = sampleTerrainHeight(ax, az);
+    const rx = -Math.sin(ang), rz = Math.cos(ang);
+    const halfSpan = 3.2;
+    for (const side of [-1, 1]) {
+      const px = ax + rx * side * halfSpan;
+      const pz = az + rz * side * halfSpan;
+      mb.addPrism(px, ay - 0.5, pz, 0.72, 0.56, 5.4, 6, 3400 + idx, 12, 0.0, 0.90);
+      colliders.push({ x: px, z: pz, r: 0.78 });
+    }
+    mb.addRotatedBox(ax, ay + 5.05, az, halfSpan * 2.35, 0.72, 0.95, -ang + Math.PI * 0.5, 3410 + idx, 12, 0.0, 0.94);
+    mb.addRotatedBox(ax, ay + 5.65, az, halfSpan * 1.65, 0.42, 0.68, -ang + Math.PI * 0.5, 3420 + idx, 4, 0.32, 0.98);
+  });
+
+  // 5. 14 Trailside Stone Lanterns (lining South Promenade & Autumn Maple Path)
+  const lanternSpots = [
+    [-3.8, 43.0], [3.8, 43.0], [-4.2, 54.0], [4.2, 54.0],
+    [28.0, 44.0], [36.0, 52.0], [52.0, 58.0], [58.0, 48.0],
+    [48.0, -14.0], [60.0, -20.0],
+    [-44.0, -18.0], [-58.0, -22.0],
+    [-26.0, 46.0], [-36.0, 54.0],
+  ];
+  lanternSpots.forEach(([lx, lz], idx) => {
+    const ly = sampleTerrainHeight(lx, lz);
+    if (ly < WATER_Y + 0.3) return;
+    addStoneLantern(mb, lx, ly - 0.15, lz, 3500 + idx);
+    colliders.push({ x: lx, z: lz, r: 0.46 });
+  });
+
+  return { mesh: mb.build(), colliders };
+}
+
+function addStoneLantern(mb, x, y, z, seed) {
+  mb.addPrism(x, y, z, 0.38, 0.28, 0.35, 6, seed, 12, 0.0, 0.92);
+  mb.addPrism(x, y + 0.30, z, 0.16, 0.14, 1.05, 6, seed, 12, 0.0, 0.94);
+  mb.addBox(x, y + 1.55, z, 0.34, 0.38, 0.34, seed, 13, 1.0, 1.0); // warm glowing amber lantern core
+  mb.addPrism(x, y + 1.72, z, 0.50, 0.06, 0.38, 6, seed, 12, 0.0, 0.95);
+}
+
+/**
+ * Instanced Broadleaf / Maple / Ginkgo / Sakura Tree Mesh (trunk + 5 lush canopy clusters)
+ * Vertex layout:
+ *   loc 0: aPosition (vec3)
+ *   loc 1: aNormal   (vec3)
+ *   loc 2: aUv       (vec2: x=shade, y=windWeight)
+ *   loc 3: aMeta     (vec4: x=isFoliage [0 trunk, 1 canopy], y=shade, z=windWeight, w=ao)
+ */
+export function buildBroadleafTreeMesh() {
+  const mb = new MeshBuilder();
+  // Grounded tapered organic trunk + flared root base reaching deep into canopy (isFoliage = 0)
+  mb.addPrism(0, -0.85, 0, 0.48, 0.25, 2.85, 7, 0, 11, 0.0, 0.88);
+  mb.addPrism(0.06, 1.85, -0.04, 0.24, 0.14, 1.85, 6, 0, 11, 0.0, 0.92);
+
+  // 5 layered fluffy Genshin canopy clusters (isFoliage = 1)
+  mb.addSphereCluster(0.0, 4.45, 0.0, 2.25, 1.55, 2.20, 1, 11, 1.0, 0.98, 1);
+  mb.addSphereCluster(-1.35, 3.65, 0.72, 1.48, 1.15, 1.42, 1, 11, 0.82, 0.92, 1);
+  mb.addSphereCluster(1.40, 3.85, -0.58, 1.52, 1.18, 1.45, 1, 11, 0.88, 0.94, 1);
+  mb.addSphereCluster(0.28, 3.55, 1.38, 1.32, 1.02, 1.28, 1, 11, 0.75, 0.90, 1);
+  mb.addSphereCluster(-0.42, 5.25, -0.35, 1.45, 1.05, 1.40, 1, 11, 1.15, 1.0, 1);
+  return mb.build();
+}
+
+/**
+ * Instanced Alpine Pine / Highland Cypress Tree Mesh (3 ruffled foliage tiers)
+ */
+export function buildPineTreeMesh() {
+  const mb = new MeshBuilder();
+  mb.addPrism(0, -0.35, 0, 0.34, 0.14, 3.2, 6, 0, 11, 0.0, 0.86);
+  // 4 layered evergreen tiers (isFoliage = 1)
+  const tiers = [
+    { y: 1.55, rBot: 2.15, rTop: 0.45, h: 2.15, w: 0.45, ao: 0.82 },
+    { y: 3.05, rBot: 1.78, rTop: 0.36, h: 2.05, w: 0.72, ao: 0.90 },
+    { y: 4.55, rBot: 1.32, rTop: 0.24, h: 1.90, w: 0.95, ao: 0.96 },
+    { y: 5.95, rBot: 0.84, rTop: 0.02, h: 1.65, w: 1.20, ao: 1.00 },
+  ];
+  for (const t of tiers) {
+    mb.addPrism(0, t.y, 0, t.rBot, t.rTop, t.h, 7, 1, 11, t.w, t.ao);
+  }
+  return mb.build();
+}
+
+/**
+ * Deterministic placement for 240 Multi-Species Trees across all 6 Biomes
+ * Returns { broadleafData, broadleafCount, pineData, pineCount, colliders, mapPoints }
+ * Per-instance layout (8 floats = 2 vec4s):
+ *   aInstPosScale  (x, y, z, scale)
+ *   aInstTreeStyle (yaw, speciesId [0=Emerald, 1=Ginkgo Gold, 2=Crimson Maple, 3=Sakura Pink, 4=Pine, 5=Jade Bamboo], hueJitter, seed)
+ */
+export function buildTreeInstances(landmarkColliders = []) {
+  const broadleaf = [];
+  const pine = [];
+  const colliders = [];
+  const mapPoints = [];
+
+  const isValid = (x, z, minClear = 3.2) => {
+    const r = Math.hypot(x, z);
+    if (r > PLAYABLE_RADIUS - 4.0) return false;
+    const y = sampleTerrainHeight(x, z);
+    if (y < WATER_Y + 0.42) return false;
+    const { flatMask } = sampleRoadAndPlazaMask(x, z);
+    if (r > 15.0 && flatMask > 0.44) return false;
+    if (r <= 15.0 && r < 6.8) return false; // keep central pavilion clear
+    if (isNearBridgeOrPier(x, z, 3.8)) return false;
+    if (Math.hypot(x - SPAWN_POS.x, z - SPAWN_POS.z) < 9.5) return false;
+    // Keep Hero camera foreground sightline (south-east shore) open for an unobstructed lake vista
+    if (z > 32.0 && z < 56.0 && x > -8.0 && x < 24.0) return false;
+    for (let k = 1; k < DISTRICT_ANCHORS.length; k++) {
+      if (Math.hypot(x - DISTRICT_ANCHORS[k].x, z - DISTRICT_ANCHORS[k].z) < 8.5) return false;
+    }
+    for (const c of landmarkColliders) {
+      if (Math.hypot(x - c.x, z - c.z) < c.r + minClear) return false;
+    }
+    for (const c of colliders) {
+      if (Math.hypot(x - c.x, z - c.z) < c.r + minClear) return false;
+    }
+    return true;
+  };
+
+  // 1. Hand-curated 7 Sakura & Golden Osmanthus trees framing Starfell Blossom Island!
+  for (let i = 0; i < 7; i++) {
+    const a = (i / 7) * Math.PI * 2 + 0.42;
+    const rr = 8.4 + hash2(i, 7.1) * 3.0;
+    const x = Math.cos(a) * rr;
+    const z = Math.sin(a) * rr;
+    if (!isValid(x, z, 2.2)) continue;
+    const y = sampleTerrainHeight(x, z);
+    const sc = 0.78 + hash2(i, 3.3) * 0.30;
+    const species = i % 3 === 0 ? 1 : 3; // Golden Osmanthus + Sakura Blossom
+    broadleaf.push(x, y, z, sc, hash2(i, 9.2) * Math.PI * 2, species, hash2(i, 1.4), hash2(i, 4.9));
+    colliders.push({ x, z, r: 0.56 * sc });
+    mapPoints.push({ x, z, r: 2.8 * sc, species });
+  }
+
+  // 2. Scatter ~235 Biome-Themed Trees across the 5 outer realms
+  let attempts = 0;
+  while (broadleaf.length / 8 + pine.length / 8 < 242 && attempts < 2800) {
+    attempts++;
+    const ang = hash2(attempts * 1.37, 2.91) * Math.PI * 2;
+    const rad = 35.0 + Math.pow(hash2(attempts * 2.13, 8.47), 0.72) * 74.0;
+    const x = Math.cos(ang) * rad;
+    const z = Math.sin(ang) * rad;
+    if (!isValid(x, z, 3.5)) continue;
+
+    const y = sampleTerrainHeight(x, z);
+    const biome = getBiomeIdAt(x, z);
+    const hRand = hash2(attempts * 3.1, 6.2);
+    const yaw = hash2(attempts * 5.7, 1.9) * Math.PI * 2;
+    const jitter = hash2(attempts * 7.3, 4.1);
+    const seed = hash2(attempts * 9.1, 3.7);
+
+    let usePine = false;
+    let species = 0; // Emerald Broadleaf
+    let sc = 0.90 + hRand * 0.55;
+
+    if (biome === 1) {
+      // Zone 1: Highland Pine & Waterfall Ridge
+      usePine = hRand < 0.78;
+      species = usePine ? 4 : 0;
+      sc = usePine ? 0.95 + hRand * 0.65 : 0.85 + hRand * 0.45;
+    } else if (biome === 2) {
+      // Zone 2: Qinglan Sunlit Meadow (Emerald Oaks + sparse Blossom/Pine)
+      usePine = hRand > 0.84;
+      species = usePine ? 4 : hRand < 0.14 ? 3 : 0;
+    } else if (biome === 3) {
+      // Zone 3: Danfeng Autumn Maple & Golden Ginkgo Hills
+      usePine = false;
+      species = hRand < 0.52 ? 2 : hRand < 0.88 ? 1 : 0; // Crimson Maple + Golden Ginkgo
+      sc = 0.92 + hRand * 0.58;
+    } else if (biome === 4) {
+      // Zone 4: Cangzhu Karst & Jade Bamboo / Cliff Pines
+      usePine = hRand < 0.68;
+      species = usePine ? 5 : hRand < 0.85 ? 0 : 1; // Jade Pine/Bamboo + Emerald
+      sc = usePine ? 0.90 + hRand * 0.62 : 0.88 + hRand * 0.42;
+    } else {
+      // Zone 5: Lakeside Willows, Broadleafs & Sakura
+      usePine = hRand > 0.82;
+      species = usePine ? 4 : hRand < 0.22 ? 3 : 0;
+    }
+
+    if (usePine) {
+      pine.push(x, y, z, sc, yaw, species, jitter, seed);
+    } else {
+      broadleaf.push(x, y, z, sc, yaw, species, jitter, seed);
+    }
+    colliders.push({ x, z, r: 0.58 * sc });
+    mapPoints.push({ x, z, r: 2.9 * sc, species });
+  }
+
+  return {
+    broadleafData: new Float32Array(broadleaf),
+    broadleafCount: broadleaf.length / 8,
+    pineData: new Float32Array(pine),
+    pineCount: pine.length / 8,
+    colliders,
+    mapPoints,
+  };
+}
+
+/**
+ * Instanced Mossy Boulder / Liyue Karst Rock Mesh (faceted polyhedron with flat top terrace)
+ */
+export function buildBoulderMesh() {
+  const mb = new MeshBuilder();
+  // Faceted irregular boulder (radius ~1.0, height ~1.0) scaled non-uniformly per instance
+  mb.addPrism(0, -0.35, 0, 1.05, 0.86, 0.68, 7, 0, 10, 0.0, 0.88);
+  mb.addPrism(0.06, 0.28, -0.05, 0.84, 0.52, 0.48, 7, 0, 10, 0.0, 0.96);
+  return mb.build();
+}
+
+/**
+ * 72 Mossy Shoreline Boulders & Towering Liyue Karst Stone Spires
+ * Per-instance layout (8 floats):
+ *   aInstPosScale (x, y, z, scaleXZ)
+ *   aInstStyle    (scaleY, yaw, isKarstPillar, seed)
+ */
+export function buildBoulderInstances(existingColliders = []) {
+  const data = [];
+  const colliders = [];
+
+  const fits = (x, z, rad) => {
+    const r = Math.hypot(x, z);
+    if (r > PLAYABLE_RADIUS + 4.0) return false;
+    const { flatMask } = sampleRoadAndPlazaMask(x, z);
+    if (flatMask > 0.48) return false;
+    if (isNearBridgeOrPier(x, z, 3.6)) return false;
+    if (Math.hypot(x - SPAWN_POS.x, z - SPAWN_POS.z) < 9.5) return false;
+    // Keep Hero camera foreground sightline (south-east shore) open for an unobstructed lake vista
+    if (z > 32.0 && z < 56.0 && x > -8.0 && x < 24.0) return false;
+    for (let k = 0; k < DISTRICT_ANCHORS.length; k++) {
+      if (Math.hypot(x - DISTRICT_ANCHORS[k].x, z - DISTRICT_ANCHORS[k].z) < (k === 0 ? 13.0 : 9.0)) return false;
+    }
+    for (const c of existingColliders) {
+      if (Math.hypot(x - c.x, z - c.z) < c.r + rad + 1.2) return false;
+    }
+    for (const c of colliders) {
+      if (Math.hypot(x - c.x, z - c.z) < c.r + rad + 1.2) return false;
+    }
+    return true;
+  };
+
+  // 1. 18 Dramatic Liyue Karst Stone Spires framing Zone 4 & outer cliffs
+  for (let i = 0; i < 40 && colliders.length < 18; i++) {
+    const ang = i < 18
+      ? Math.PI * 0.56 + (hash2(i, 4.1) - 0.5) * 0.95 // Concentrated in Zone 4 Karst Realm
+      : hash2(i, 8.7) * Math.PI * 2;
+    const dist = 80.0 + hash2(i, 2.3) * 32.0;
+    const x = Math.cos(ang) * dist;
+    const z = Math.sin(ang) * dist;
+    const scXZ = 2.4 + hash2(i, 5.5) * 2.1;
+    if (!fits(x, z, scXZ)) continue;
+    const y = sampleTerrainHeight(x, z) - 0.6;
+    const scY = 10.0 + hash2(i, 9.1) * 14.0;
+    data.push(x, y, z, scXZ, scY, hash2(i, 6.6) * Math.PI * 2, 1.0, hash2(i, 1.2));
+    colliders.push({ x, z, r: scXZ * 0.88 });
+  }
+
+  // 2. 54 Mossy Shoreline & Meadow Boulders
+  for (let i = 0; i < 360 && data.length / 8 < 72; i++) {
+    const isShore = i % 2 === 0;
+    const ang = hash2(i * 1.9, 3.4) * Math.PI * 2;
+    const dist = isShore ? 27.0 + hash2(i * 2.7, 7.2) * 17.0 : 42.0 + hash2(i * 3.1, 5.8) * 58.0;
+    const x = Math.cos(ang) * dist;
+    const z = Math.sin(ang) * dist;
+    const scXZ = 1.1 + hash2(i, 8.3) * 1.65;
+    if (!fits(x, z, scXZ)) continue;
+    const y = sampleTerrainHeight(x, z) - 0.15;
+    if (y < WATER_Y - 0.65) continue;
+    const scY = scXZ * (0.65 + hash2(i, 4.9) * 0.55);
+    data.push(x, y, z, scXZ, scY, hash2(i, 2.1) * Math.PI * 2, 0.0, hash2(i, 9.4));
+    colliders.push({ x, z, r: scXZ * 0.84 });
+  }
+
+  return {
+    instanceData: new Float32Array(data),
+    count: data.length / 8,
+    colliders,
+  };
+}
+
+/**
+ * GPU-Instanced Wind-Swaying Grass & Wildflower Clump Mesh (3 crossed tapered blades + wildflower head)
+ * Per-vertex layout:
+ *   loc 0: aPosition (vec3)
+ *   loc 1: aUv       (vec2: x=side, y=0 root .. 1 tip)
+ *   loc 2: aMeta     (vec2: x=isFlower [0 grass, 1 flower], y=bladePhase)
+ */
+export function buildGrassMesh() {
+  const positions = [];
+  const uvs = [];
+  const meta = [];
+
+  const pushTri = (p0, p1, p2, uv0, uv1, uv2, isFlower, phase) => {
+    positions.push(...p0, ...p1, ...p2);
+    uvs.push(...uv0, ...uv1, ...uv2);
+    meta.push(isFlower, phase, isFlower, phase, isFlower, phase);
+  };
+
+  // 5 lush fuller angled grass blades per tuft (vibrant Genshin meadow silhouette)
+  const blades = [
+    { ang: 0.0, ox: 0.0, oz: 0.0, w: 0.13, h: 0.84, lean: 0.18, ph: 0.0 },
+    { ang: 1.05, ox: 0.14, oz: 0.08, w: 0.12, h: 0.74, lean: 0.20, ph: 1.4 },
+    { ang: 2.18, ox: -0.13, oz: 0.11, w: 0.125, h: 0.78, lean: 0.19, ph: 2.9 },
+    { ang: 3.45, ox: 0.04, oz: -0.14, w: 0.115, h: 0.68, lean: 0.16, ph: 4.5 },
+    { ang: 4.95, ox: -0.11, oz: -0.09, w: 0.11, h: 0.64, lean: 0.15, ph: 5.7 },
+  ];
+  for (const b of blades) {
+    const c = Math.cos(b.ang), s = Math.sin(b.ang);
+    const lx = (u, y, bend) => [
+      b.ox + u * c - bend * s,
+      y,
+      b.oz + u * s + bend * c,
+    ];
+    const bL = lx(-b.w, 0.0, 0.0), bR = lx(b.w, 0.0, 0.0);
+    const mL = lx(-b.w * 0.60, b.h * 0.54, b.lean * 0.36), mR = lx(b.w * 0.60, b.h * 0.54, b.lean * 0.36);
+    const tip = lx(0.0, b.h, b.lean);
+
+    pushTri(bL, bR, mR, [0, 0], [1, 0], [1, 0.55], 0.0, b.ph);
+    pushTri(bL, mR, mL, [0, 0], [1, 0.55], [0, 0.55], 0.0, b.ph);
+    pushTri(mL, mR, tip, [0, 0.55], [1, 0.55], [0.5, 1.0], 0.0, b.ph);
+  }
+
+  // Optional crossed wildflower blossom quad atop center stem (collapsed in VS when flowerType == 0)
+  const fy = 0.86, fr = 0.16;
+  pushTri([-fr, fy - fr * 0.6, 0], [fr, fy - fr * 0.6, 0], [0, fy + fr, 0.04], [0, 0.85], [1, 0.85], [0.5, 1.0], 1.0, 0.5);
+  pushTri([0, fy - fr * 0.6, -fr], [0, fy - fr * 0.6, fr], [0.04, fy + fr, 0], [0, 0.85], [1, 0.85], [0.5, 1.0], 1.0, 0.5);
+
+  return {
+    positions: new Float32Array(positions),
+    uvs: new Float32Array(uvs),
+    meta: new Float32Array(meta),
+    vertexCount: positions.length / 3,
+    triangleCount: positions.length / 9,
+  };
+}
+
+/**
+ * 8,400 GPU-Instanced Grass & Wildflower Tufts across all sunlit meadows, shores & Blossom Island
+ * Per-instance layout (8 floats):
+ *   aInstPosScale  (x, y, z, scale)
+ *   aInstGrassStyle (yaw, biomeId, flowerType [0 none, 1 white daisy, 2 gold sweetflower, 3 azure mint, 4 sakura], seed)
+ */
+export function buildGrassInstances(maxCount = 12000) {
+  const data = new Float32Array(maxCount * 8);
+  let count = 0;
+  let iter = 0;
+
+  while (count < maxCount && iter < maxCount * 5) {
+    iter++;
+    // Stratified scenic distribution: extra dense around Blossom Island, South Lakefront & District Meadows!
+    const u = hash2(iter * 1.17, 4.31);
+    const ang = hash2(iter * 2.53, 9.17) * Math.PI * 2;
+    let x, z;
+    if (u < 0.10) {
+      const rad = 6.2 + hash2(iter, 1.7) * 7.6;
+      x = Math.cos(ang) * rad;
+      z = Math.sin(ang) * rad;
+    } else if (u < 0.32) {
+      // Lush foreground lakefront & spawn meadow banks
+      const rad = 28.0 + hash2(iter * 1.9, 5.3) * 26.0;
+      x = Math.cos(ang) * rad;
+      z = Math.sin(ang) * rad;
+    } else {
+      const rad = 32.0 + Math.pow(hash2(iter * 3.11, 2.71), 0.72) * 72.0;
+      x = Math.cos(ang) * rad;
+      z = Math.sin(ang) * rad;
+    }
+
+    const y = sampleTerrainHeight(x, z);
+    if (y < WATER_Y + 0.18) continue;
+
+    // Skip paved road centers & steep cliffs (allow grass right up to road edges!)
+    const { roadMask } = sampleRoadAndPlazaMask(x, z);
+    if (roadMask > 0.56) continue;
+    const hR = sampleTerrainHeight(x + 0.8, z);
+    const hU = sampleTerrainHeight(x, z + 0.8);
+    if (Math.hypot(hR - y, hU - y) > 0.48) continue;
+    if (isNearBridgeOrPier(x, z, 1.1)) continue;
+
+    const biome = getBiomeIdAt(x, z);
+    const sc = 0.88 + hash2(iter * 4.7, 6.1) * 0.82;
+    const yaw = hash2(iter * 5.9, 1.3) * Math.PI * 2;
+    const flRand = hash2(iter * 7.1, 8.9);
+    let flowerType = 0;
+    if (flRand < 0.24) {
+      if (biome === 0) flowerType = flRand < 0.12 ? 4 : 2;
+      else if (biome === 2) flowerType = flRand < 0.12 ? 1 : 3;
+      else if (biome === 3) flowerType = 2;
+      else if (biome === 4) flowerType = 4;
+      else flowerType = flRand < 0.12 ? 1 : 3;
+    }
+
+    const base = count * 8;
+    data[base + 0] = x;
+    data[base + 1] = y - 0.04;
+    data[base + 2] = z;
+    data[base + 3] = sc;
+    data[base + 4] = yaw;
+    data[base + 5] = biome;
+    data[base + 6] = flowerType;
+    data[base + 7] = hash2(iter * 8.3, 2.9);
+    count++;
+  }
+
+  return { instanceData: data.subarray(0, count * 8), count };
+}
+
+export function buildServerCore(radius = 2.05, subdivisions = 3) {
   const t = (1 + Math.sqrt(5)) / 2;
   let verts = [
     [-1, t, 0], [1, t, 0], [-1, -t, 0], [1, -t, 0],
@@ -406,7 +1231,7 @@ export function buildServerCore(radius = 2.15, subdivisions = 3) {
   return mb.build();
 }
 
-export function buildGyroRing(majorR = 4.2, minorR = 0.14, majorSegs = 72, minorSegs = 6) {
+export function buildGyroRing(majorR = 4.0, minorR = 0.13, majorSegs = 72, minorSegs = 6) {
   const mb = new MeshBuilder();
   const pts = [];
   for (let i = 0; i <= majorSegs; i++) {
@@ -432,136 +1257,105 @@ export function buildGyroRing(majorR = 4.2, minorR = 0.14, majorSegs = 72, minor
   return mb.build();
 }
 
-export function buildOrbitalShards(count = 16, orbitR = 3.35) {
+export function buildOrbitalShards(count = 14, orbitR = 3.25) {
   const mb = new MeshBuilder();
   for (let i = 0; i < count; i++) {
     const angle = (i / count) * Math.PI * 2;
     const layer = i % 2 === 0 ? 1 : -1;
-    const r = orbitR + (i % 3) * 0.42;
-    const yOff = layer * (0.65 + (i % 4) * 0.28);
-    const sx = 0.26 + (i % 3) * 0.08, sy = 0.95 + (i % 4) * 0.34, sz = 0.22 + (i % 2) * 0.09;
+    const r = orbitR + (i % 3) * 0.40;
+    const yOff = layer * (0.65 + (i % 4) * 0.25);
+    const sx = 0.24 + (i % 3) * 0.07, sy = 0.88 + (i % 4) * 0.30, sz = 0.20 + (i % 2) * 0.08;
     const cx = Math.cos(angle) * r, cz = Math.sin(angle) * r;
     const rotY = -angle + Math.PI * 0.5;
     const cosY = Math.cos(rotY), sinY = Math.sin(rotY);
-    const pitch = layer * 0.36;
+    const pitch = layer * 0.34;
     const cosP = Math.cos(pitch), sinP = Math.sin(pitch);
 
     const xform = (lx, ly, lz) => {
       const py = ly * cosP - lz * sinP, pz = ly * sinP + lz * cosP;
       return [cx + lx * cosY - pz * sinY, yOff + py, cz + lx * sinY + pz * cosY];
     };
-    const top = xform(0, sy, 0), bot = xform(0, -sy * 0.72, 0);
-    const m0 = xform(-sx, 0.12, 0), m1 = xform(0, 0.18, sz), m2 = xform(sx, 0.12, 0), m3 = xform(0, 0.05, -sz);
-    const emInner = i % 3 === 0 ? 0.85 : 0.15;
-
-    mb.addFlatTriangle(top, m0, m1, i, 1, 0, 0.95);
-    mb.addFlatTriangle(top, m1, m2, i, 1, 0, 0.95);
-    mb.addFlatTriangle(top, m2, m3, i, 1, emInner, 0.95);
-    mb.addFlatTriangle(top, m3, m0, i, 1, emInner, 0.95);
-    mb.addFlatTriangle(bot, m1, m0, i, 1, 0, 0.85);
-    mb.addFlatTriangle(bot, m2, m1, i, 1, 0, 0.85);
-    mb.addFlatTriangle(bot, m3, m2, i, 1, emInner, 0.85);
-    mb.addFlatTriangle(bot, m0, m3, i, 1, emInner, 0.85);
+    const top = xform(0, sy, 0), bot = xform(0, -sy * 0.85, 0);
+    const p0 = xform(-sx, 0, -sz), p1 = xform(sx, 0, -sz), p2 = xform(sx, 0, sz), p3 = xform(-sx, 0, sz);
+    const em = i % 3 === 0 ? 0.95 : 0.15;
+    mb.addFlatTriangle(top, p1, p0, 0, 1, em, 1);
+    mb.addFlatTriangle(top, p2, p1, 0, 1, 0, 0.95);
+    mb.addFlatTriangle(top, p3, p2, 0, 1, 0, 0.9);
+    mb.addFlatTriangle(top, p0, p3, 0, 1, em * 0.6, 0.95);
+    mb.addFlatTriangle(bot, p0, p1, 0, 1, 0, 0.8);
+    mb.addFlatTriangle(bot, p1, p2, 0, 1, 0, 0.8);
+    mb.addFlatTriangle(bot, p2, p3, 0, 1, 0, 0.8);
+    mb.addFlatTriangle(bot, p3, p0, 0, 1, 0, 0.8);
   }
   return mb.build();
 }
 
-export function buildClusterSatellites(nodeCount = 5) {
+export function buildClusterSatellites(count = 5, orbitR = 9.2) {
   const mb = new MeshBuilder();
-  for (let k = 0; k < nodeCount; k++) {
-    // Aligned to the 5 district radial spokes
-    const ang = -Math.PI * 0.5 + k * ((Math.PI * 2) / nodeCount);
-    const r = 8.4 + (k % 2) * 1.4;
-    const y = k % 2 === 0 ? 1.35 : -0.95;
-    const cx = Math.cos(ang) * r, cz = Math.sin(ang) * r;
-    const s = 0.58;
-    const top = [cx, y + s * 1.35, cz], bot = [cx, y - s * 1.35, cz];
-    const p0 = [cx + s, y, cz], p1 = [cx, y, cz + s], p2 = [cx - s, y, cz], p3 = [cx, y, cz - s];
-
-    mb.addFlatTriangle(top, p1, p0, k, 1, 0.75, 1);
-    mb.addFlatTriangle(top, p2, p1, k, 1, 0.75, 1);
-    mb.addFlatTriangle(top, p3, p2, k, 1, 0.75, 1);
-    mb.addFlatTriangle(top, p0, p3, k, 1, 0.75, 1);
-    mb.addFlatTriangle(bot, p0, p1, k, 1, 0.45, 0.9);
-    mb.addFlatTriangle(bot, p1, p2, k, 1, 0.45, 0.9);
-    mb.addFlatTriangle(bot, p2, p3, k, 1, 0.45, 0.9);
-    mb.addFlatTriangle(bot, p3, p0, k, 1, 0.45, 0.9);
-
-    const segs = 18;
-    const perpX = -Math.sin(ang) * 0.05, perpZ = Math.cos(ang) * 0.05;
-    const arcLift = k % 2 === 0 ? 1.5 : -1.1;
-    const n = [0, 1, 0], zUv = [0, 0];
-    for (let sIdx = 0; sIdx < segs; sIdx++) {
-      const t0 = sIdx / segs, t1 = (sIdx + 1) / segs;
-      const pt = (t) => [cx * t, y * t + Math.sin(t * Math.PI) * arcLift, cz * t];
-      const a = pt(t0), b = pt(t1);
-      const aL = [a[0] - perpX, a[1], a[2] - perpZ], aR = [a[0] + perpX, a[1], a[2] + perpZ];
-      const bL = [b[0] - perpX, b[1], b[2] - perpZ], bR = [b[0] + perpX, b[1], b[2] + perpZ];
-      mb.addTriangle(aL, bL, bR, n, n, n, zUv, zUv, zUv, k * 13 + sIdx, 6, t0, t1, t1, 1, 1, 1);
-      mb.addTriangle(aL, bR, aR, n, n, n, zUv, zUv, zUv, k * 13 + sIdx, 6, t0, t1, t0, 1, 1, 1);
-      mb.addTriangle(aL, bR, bL, n, n, n, zUv, zUv, zUv, k * 13 + sIdx, 6, t0, t1, t1, 1, 1, 1);
-      mb.addTriangle(aL, aR, bR, n, n, n, zUv, zUv, zUv, k * 13 + sIdx, 6, t0, t1, t0, 1, 1, 1);
-    }
+  for (let i = 0; i < count; i++) {
+    const a = (i / count) * Math.PI * 2 + 0.35;
+    const cx = Math.cos(a) * orbitR, cz = Math.sin(a) * orbitR;
+    const cy = Math.sin(i * 1.9) * 1.35 + 1.0;
+    const s = 0.50;
+    const top = [cx, cy + s * 1.5, cz], bot = [cx, cy - s * 1.3, cz];
+    const m0 = [cx - s, cy, cz], m1 = [cx, cy, cz + s], m2 = [cx + s, cy, cz], m3 = [cx, cy, cz - s];
+    mb.addFlatTriangle(top, m0, m1, 0, 1, 0.95, 1);
+    mb.addFlatTriangle(top, m1, m2, 0, 1, 0.25, 0.95);
+    mb.addFlatTriangle(top, m2, m3, 0, 1, 0.95, 1);
+    mb.addFlatTriangle(top, m3, m0, 0, 1, 0.25, 0.95);
+    mb.addFlatTriangle(bot, m1, m0, 0, 1, 0.2, 0.85);
+    mb.addFlatTriangle(bot, m2, m1, 0, 1, 0.2, 0.85);
+    mb.addFlatTriangle(bot, m3, m2, 0, 1, 0.2, 0.85);
+    mb.addFlatTriangle(bot, m0, m3, 0, 1, 0.2, 0.85);
   }
   return mb.build();
 }
 
-/**
- * Articulated Third-Person Playable Character (~650 tris total across 1 shared VAO)
- * Parts stored with vertex ranges: torso, head, armL, armR, legL, legR, cape
- */
 export function buildCharacterRig() {
   const mb = new MeshBuilder();
   const ranges = {};
   const record = (name, fn) => {
     const start = mb.positions.length / 3;
     fn();
-    ranges[name] = { offset: start, count: mb.positions.length / 3 - start };
+    ranges[name] = { start, count: mb.positions.length / 3 - start };
   };
 
-  // 1. Torso + Pauldrons + Glowing Chest Reactor & Spine Strip (origin at hips/chest pivot)
   record('torso', () => {
-    mb.addPrism(0, -0.08, 0, 0.21, 0.28, 0.56, 8, 0, 7, 0.0, 0.95);
-    mb.addBox(0, -0.14, 0, 0.34, 0.16, 0.24, 0, 7, 0.0, 0.9);
-    // Pauldrons (left & right shoulder armor)
-    mb.addBox(-0.34, 0.38, 0, 0.22, 0.16, 0.26, 0, 7, 0.12, 1.0);
-    mb.addBox(0.34, 0.38, 0, 0.22, 0.16, 0.26, 0, 7, 0.12, 1.0);
-    // Glowing front reactor diamond + back spine strip (faces +Z forward)
-    mb.addBox(0, 0.24, 0.24, 0.13, 0.15, 0.06, 0, 7, 1.0, 1.0);
-    mb.addBox(0, 0.18, -0.23, 0.07, 0.36, 0.05, 0, 7, 0.95, 1.0);
+    mb.addPrism(0, -0.04, 0, 0.20, 0.30, 0.56, 8, 0, 7, 0.0, 0.96);
+    mb.addBox(0, 0.28, 0.22, 0.28, 0.24, 0.14, 0, 7, 0.0, 0.95);
+    mb.addBox(0, 0.29, 0.30, 0.16, 0.14, 0.04, 0, 7, 1.0, 1.0);
+    mb.addBox(0, 0.22, -0.22, 0.30, 0.36, 0.14, 0, 7, 0.25, 0.9);
+    mb.addBox(0, 0.24, -0.30, 0.10, 0.24, 0.04, 0, 7, 0.95, 1.0);
+    mb.addBox(-0.34, 0.44, 0.0, 0.24, 0.18, 0.28, 0, 7, 0.15, 0.98);
+    mb.addBox(0.34, 0.44, 0.0, 0.24, 0.18, 0.28, 0, 7, 0.15, 0.98);
+    mb.addPrism(0, -0.14, 0, 0.22, 0.20, 0.12, 8, 0, 7, 0.35, 0.95);
   });
 
-  // 2. Stylized Sci-Fi Helmet + Glowing Cyan Visor + Swept Fins
   record('head', () => {
-    mb.addPrism(0, 0.0, 0, 0.14, 0.17, 0.28, 8, 0, 7, 0.0, 1.0);
-    mb.addPrism(0, 0.28, 0, 0.17, 0.08, 0.09, 8, 0, 7, 0.0, 1.0);
-    // Glowing visor band (+Z)
-    mb.addBox(0, 0.17, 0.145, 0.23, 0.075, 0.07, 0, 7, 1.0, 1.0);
-    // Side ear-fins
-    mb.addBox(-0.17, 0.20, -0.02, 0.04, 0.12, 0.18, 0, 7, 0.65, 1.0);
-    mb.addBox(0.17, 0.20, -0.02, 0.04, 0.12, 0.18, 0, 7, 0.65, 1.0);
+    mb.addPrism(0, 0.0, 0, 0.10, 0.10, 0.10, 6, 0, 7, 0.0, 0.9);
+    mb.addPrism(0, 0.08, 0, 0.20, 0.18, 0.30, 8, 0, 7, 0.0, 0.98);
+    mb.addPrism(0, 0.36, 0, 0.18, 0.09, 0.08, 8, 0, 7, 0.0, 1.0);
+    mb.addBox(0, 0.24, 0.17, 0.26, 0.08, 0.06, 0, 7, 1.0, 1.0);
+    mb.addBox(0, 0.42, -0.02, 0.05, 0.10, 0.26, 0, 7, 0.55, 1.0);
   });
 
-  // 3. Arms (pivot at shoulder, hanging downward along -Y)
   const buildArm = () => {
-    mb.addPrism(0, -0.34, 0, 0.065, 0.085, 0.34, 6, 0, 7, 0.0, 0.95);
-    mb.addPrism(0, -0.66, 0, 0.06, 0.085, 0.32, 6, 0, 7, 0.0, 0.95);
-    mb.addBox(0, -0.58, 0, 0.12, 0.06, 0.12, 0, 7, 0.9, 1.0); // glowing gauntlet cuff
+    mb.addPrism(0, -0.32, 0, 0.075, 0.095, 0.32, 6, 0, 7, 0.0, 0.95);
+    mb.addPrism(0, -0.60, 0, 0.068, 0.082, 0.28, 6, 0, 7, 0.22, 0.96);
+    mb.addBox(0, -0.58, 0.05, 0.09, 0.12, 0.06, 0, 7, 0.85, 1.0);
   };
   record('armL', buildArm);
   record('armR', buildArm);
 
-  // 4. Legs (pivot at hip, extending downward along -Y to foot at -0.78)
   const buildLeg = () => {
     mb.addPrism(0, -0.38, 0, 0.085, 0.105, 0.38, 6, 0, 7, 0.0, 0.95);
     mb.addPrism(0, -0.72, 0, 0.075, 0.095, 0.34, 6, 0, 7, 0.0, 0.95);
-    mb.addBox(0, -0.38, 0.075, 0.11, 0.10, 0.06, 0, 7, 0.75, 1.0); // knee accent
-    mb.addBox(0, -0.74, 0.05, 0.14, 0.10, 0.24, 0, 7, 0.15, 0.95); // boot
+    mb.addBox(0, -0.38, 0.075, 0.11, 0.10, 0.06, 0, 7, 0.75, 1.0);
+    mb.addBox(0, -0.74, 0.05, 0.14, 0.10, 0.24, 0, 7, 0.15, 0.95);
   };
   record('legL', buildLeg);
   record('legR', buildLeg);
 
-  // 5. GPU-Simulated Flowing Energy Cape (5x10 grid ribbon pinned at shoulders, drapes along -Z/-Y)
   record('cape', () => {
     const cols = 4, rows = 9;
     const widthTop = 0.44, widthBot = 0.74, length = 1.18;
@@ -587,18 +1381,12 @@ export function buildCharacterRig() {
   return mesh;
 }
 
-/**
- * Shared Instanced Article Monolith Mesh (Pedestal + Floating Crystal Obelisk + Already-Read Halo)
- * partId in aMeta.x: 0 = Pedestal, 1 = Floating Crystal, 2 = Already-Read Golden Halo
- */
 export function buildMonolithMesh() {
   const mb = new MeshBuilder();
-
-  // Part 0: Stepped Basalt Pedestal + Glowing Rune Band
-  mb.addPrism(0, -0.25, 0, 1.05, 0.85, 0.55, 8, 0, 9, 0.0, 0.92);
+  // Deep grounded pedestal skirt (-1.15) so steep hillsides never expose a floating edge
+  mb.addPrism(0, -1.15, 0, 1.15, 0.85, 1.45, 8, 0, 9, 0.0, 0.92);
   mb.addPrism(0, 0.27, 0, 0.72, 0.62, 0.21, 8, 0, 9, 0.95, 1.0);
 
-  // Part 1: Double-Terminated Faceted Floating Crystal Obelisk (centered at local origin -> lifted in VS)
   const sides = 6, rMid = 0.42, hTop = 1.05, hBot = -0.82;
   const topPt = [0, hTop, 0], botPt = [0, hBot, 0];
   for (let i = 0; i < sides; i++) {
@@ -609,7 +1397,6 @@ export function buildMonolithMesh() {
     mb.addFlatTriangle(topPt, m1, m0, 1, 9, 0.95, 1.0, [i / sides, 1], [(i + 1) / sides, 0.5], [i / sides, 0.5]);
     mb.addFlatTriangle(botPt, m0, m1, 1, 9, 0.65, 0.95, [i / sides, 0], [i / sides, 0.5], [(i + 1) / sides, 0.5]);
   }
-  // 2 small flanking orbiting crystal slivers
   for (const sign of [-1, 1]) {
     const ox = sign * 0.72;
     const st = [ox, 0.42, 0], sb = [ox, -0.35, 0];
@@ -624,7 +1411,6 @@ export function buildMonolithMesh() {
     mb.addFlatTriangle(sb, p0, p3, 1, 9, 0.55, 0.9);
   }
 
-  // Part 2: Already-Read Golden Halo Ring (collapsed in VS when readState < 0.5)
   const hSegs = 16, rMaj = 0.78, rMin = 0.055;
   for (let i = 0; i < hSegs; i++) {
     const u0 = (i / hSegs) * Math.PI * 2, u1 = ((i + 1) / hSegs) * Math.PI * 2;
@@ -641,16 +1427,12 @@ export function buildMonolithMesh() {
     mb.addFlatTriangle(top0, in0, in1, 2, 9, 1.0, 1.0);
     mb.addFlatTriangle(top0, in1, top1, 2, 9, 1.0, 1.0);
   }
-
   return mb.build();
 }
 
-/**
- * Shared Instanced Sky-Beam Mesh (6-sided hollow tapered cylinder, height 0..1 scaled in VS)
- */
 export function buildSkyBeamMesh() {
   const mb = new MeshBuilder();
-  const sides = 6, rBot = 0.20, rTop = 0.58;
+  const sides = 6, rBot = 0.20, rTop = 0.56;
   for (let i = 0; i < sides; i++) {
     const a0 = (i / sides) * Math.PI * 2;
     const a1 = ((i + 1) / sides) * Math.PI * 2;
@@ -675,10 +1457,10 @@ export function buildContactShadowMesh() {
 export function buildNiagaraParticles(count = 3600) {
   const seeds = new Float32Array(count * 4);
   for (let i = 0; i < count; i++) {
-    const isCoreSwarm = i < count * 0.30;
-    seeds[i * 4 + 0] = isCoreSwarm ? 2.4 + Math.random() * 8.0 : 8.0 + Math.random() * 88.0;
+    const isIsland = i < count * 0.22;
+    seeds[i * 4 + 0] = isIsland ? 2.8 + Math.random() * 14.0 : 16.0 + Math.random() * 88.0;
     seeds[i * 4 + 1] = Math.random() * Math.PI * 2;
-    seeds[i * 4 + 2] = isCoreSwarm ? 1.5 + Math.random() * 10.5 : -2.2 + Math.random() * 20.0;
+    seeds[i * 4 + 2] = isIsland ? 1.5 + Math.random() * 9.5 : 0.4 + Math.random() * 18.0;
     seeds[i * 4 + 3] = Math.random();
   }
   return { seeds, count };

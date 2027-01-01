@@ -224,6 +224,7 @@ function bootstrap() {
       sound,
       onExit: () => hud?.toggleRpgMode(false),
       onOpenPost: (slug) => codex?.openPost(slug),
+      onCycleTod: () => hud?.cycleTimeOfDay(),
     });
     engine.attachRpg(rpg, rpgHud);
     engine.start();

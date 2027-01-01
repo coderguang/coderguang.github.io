@@ -1,9 +1,11 @@
 /**
- * Simplified UE5 Full-Lit Topbar HUD
- * - Single pure Full Lit mode (debug view modes removed)
+ * Simplified UE5 x Genshin Full-Lit Topbar HUD
+ * - Single pure Full-Lit mode + 4-mode Time-of-Day presets (Dawn / Noon / Golden Hour / Starlight)
  * - Prominent 3D RPG Mode toggle + FX Post-Process Inspector + SFX toggle + Live Telemetry
  */
-import { QUALITY_PRESETS } from './ue5-engine.js';
+import { QUALITY_PRESETS, TOD_PRESETS } from './ue5-engine.js';
+
+const TOD_ORDER = ['noon', 'golden', 'starlight', 'dawn'];
 
 export class ViewportHUD {
   constructor({ engine, rpg, rpgHud, sound }) {
@@ -18,6 +20,7 @@ export class ViewportHUD {
     this.elFxBtn = document.getElementById('hud-fx-btn');
     this.elFxPanel = document.getElementById('hud-fx-panel');
     this.elAudioBtn = document.getElementById('hud-audio-btn');
+    this.elTodVal = document.getElementById('fx-tod-val');
 
     this.elFps = document.getElementById('tel-fps');
     this.elMs = document.getElementById('tel-ms');
@@ -26,6 +29,7 @@ export class ViewportHUD {
     this.elFov = document.getElementById('tel-fov');
 
     this._bindControls();
+    this._syncTodControls(this.engine?.todKey || 'noon');
   }
 
   _setFxOpen(open) {
@@ -44,6 +48,40 @@ export class ViewportHUD {
       return true;
     }
     return false;
+  }
+
+  _syncTodControls(key) {
+    const preset = TOD_PRESETS[key];
+    if (!preset) return;
+    if (this.elTodVal) this.elTodVal.textContent = preset.label;
+    this.rpgHud?.setTodLabel?.(preset.label);
+    document.querySelectorAll('[data-tod]').forEach((b) => {
+      const act = b.dataset.tod === key;
+      b.classList.toggle('active', act);
+      b.setAttribute('aria-pressed', String(act));
+    });
+    const setSlider = (id, valId, val, fmt) => {
+      const inp = document.getElementById(id);
+      const out = document.getElementById(valId);
+      if (inp) inp.value = String(val);
+      if (out) out.textContent = fmt(val);
+    };
+    setSlider('fx-exposure', 'fx-exposure-val', preset.exposure, (v) => v.toFixed(2));
+    setSlider('fx-bloom', 'fx-bloom-val', preset.bloomIntensity, (v) => v.toFixed(2));
+    setSlider('fx-sun-elev', 'fx-sun-elev-val', preset.sunElevation, (v) => `${Math.round((v * 180) / Math.PI)}°`);
+    setSlider('fx-sun-azim', 'fx-sun-azim-val', preset.sunAzimuth, (v) => `${Math.round((v * 180) / Math.PI)}°`);
+  }
+
+  setTimeOfDay(key) {
+    if (!this.engine?.setTimeOfDay(key)) return;
+    this._syncTodControls(key);
+    this.sound?.playSelect();
+  }
+
+  cycleTimeOfDay() {
+    const cur = this.engine?.todKey || 'noon';
+    const nextIdx = (TOD_ORDER.indexOf(cur) + 1) % TOD_ORDER.length;
+    this.setTimeOfDay(TOD_ORDER[nextIdx]);
   }
 
   _bindControls() {
@@ -67,6 +105,10 @@ export class ViewportHUD {
       this.elAudioBtn.setAttribute('aria-pressed', String(!!on));
       const lbl = this.elAudioBtn.querySelector('.audio-label');
       if (lbl) lbl.textContent = on ? 'SFX ON' : 'SFX';
+    });
+
+    document.querySelectorAll('[data-tod]').forEach((btn) => {
+      btn.addEventListener('click', () => this.setTimeOfDay(btn.dataset.tod));
     });
 
     this._bindRange('fx-exposure', 'fx-exposure-val', (v) => {
@@ -96,7 +138,6 @@ export class ViewportHUD {
       });
     });
 
-    // ESC closes secondary drawers first, and exits RPG Mode ONLY when Reader, Lightbox & Command Palette are closed
     window.addEventListener('keydown', (e) => {
       if (e.key !== 'Escape') return;
       if (document.body.classList.contains('reader-open')) return;
