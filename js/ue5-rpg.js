@@ -12,7 +12,7 @@ import {
 } from './ue5-math.js';
 
 import {
-  PLAYABLE_RADIUS, WATER_Y, SPAWN_POS, DISTRICT_ANCHORS, ANEMO_UPDRAFTS,
+  PLAYABLE_RADIUS, WATER_Y, SPAWN_POS, DISTRICT_ANCHORS, ANEMO_UPDRAFTS, ANEMO_BOOST_RINGS,
   sampleTerrainHeight, sampleStructureDeck, sampleWalkableHeight,
   sampleRoadAndPlazaMask, getSurfaceType, isNearBridgeOrPier, hash2,
 } from './ue5-geometry.js';
@@ -154,8 +154,10 @@ export class UE5RpgWorld {
       staminaRegenDelay: 0,
       gliding: false,
       gliderOpen: 0,
+      boostTimer: 0,
       surface: 'stone',
     };
+    this._ringCooldowns = new Map();
 
     // Third-person orbit camera (genshin-style horizon framing showing bridge, lake, island & blue sky)
     this.cam = {
@@ -463,7 +465,9 @@ export class UE5RpgWorld {
   triggerJump() {
     if (!this.active || this.paused) return;
     const p = this.player;
-    if (p.grounded || p.coyoteTimer > 0) {
+    const groundY = sampleWalkableHeight(p.x, p.z);
+    const highDrop = p.y - groundY > 2.0;
+    if ((p.grounded || (p.coyoteTimer > 0 && !highDrop)) && !p.gliding) {
       p.vy = 9.4;
       p.grounded = false;
       p.gliding = false;
@@ -472,8 +476,9 @@ export class UE5RpgWorld {
       p.staminaRegenDelay = 0.60;
       this.sound?.playJump();
     } else if (!p.gliding && p.stamina > 0.05 && p.y > WATER_Y + 0.45) {
-      // Genshin Wind Glider deploy in mid-air!
+      // Genshin Wind Glider deploy in mid-air (single Space press works even right off a 50m cliff!)
       p.gliding = true;
+      p.coyoteTimer = 0;
       p.vy = Math.max(p.vy, -1.6);
       this._spawnResonanceBurst(p.x, p.y + 1.1, p.z, 10);
       this.sound?.playGliderOpen ? this.sound.playGliderOpen() : this.sound?.playJump();
@@ -612,20 +617,21 @@ export class UE5RpgWorld {
         p.staminaRegenDelay = 0.70;
         if (p.stamina <= 0.01) p.staminaExhausted = true;
       } else if (p.gliding) {
-        p.stamina = Math.max(0, p.stamina - dt * 0.075);
-        p.staminaRegenDelay = 0.50;
+        p.stamina = Math.max(0, p.stamina - dt * 0.042);
+        p.staminaRegenDelay = 0.45;
         if (p.stamina <= 0.01) {
           p.gliding = false;
           p.staminaExhausted = true;
         }
       } else {
         if (p.staminaRegenDelay > 0) p.staminaRegenDelay = Math.max(0, p.staminaRegenDelay - dt);
-        else if (p.grounded) p.stamina = Math.min(1.0, p.stamina + dt * 0.34);
+        else if (p.grounded) p.stamina = Math.min(1.0, p.stamina + dt * 0.36);
       }
 
+      if (p.boostTimer > 0) p.boostTimer = Math.max(0, p.boostTimer - dt);
       const inWater = p.y <= WATER_Y + 0.06;
       const targetSpeed = p.gliding
-        ? 9.2
+        ? (p.boostTimer > 0 ? 16.4 : 10.4)
         : (canSprint ? 13.4 : 7.2) * (inWater ? 0.68 : 1.0);
 
       let wishX = 0, wishZ = 0;
@@ -719,15 +725,37 @@ export class UE5RpgWorld {
           }
         }
       }
+      // Interactive Floating Anemo Aerial Boost Rings (glide through -> exhilarating speed burst + lift + stamina!)
+      for (const ring of ANEMO_BOOST_RINGS) {
+        const lastT = this._ringCooldowns.get(ring.id) ?? -99;
+        if (elapsed - lastT < 2.2) continue;
+        const dRing = Math.hypot(p.x - ring.x, (p.y + 0.9) - ring.y, p.z - ring.z);
+        if (dRing < ring.r + 1.05 && !p.grounded) {
+          this._ringCooldowns.set(ring.id, elapsed);
+          p.gliding = true;
+          p.boostTimer = 1.65;
+          p.vy = Math.max(p.vy, 1.35);
+          p.stamina = Math.min(1.0, p.stamina + 0.28);
+          p.staminaExhausted = false;
+          const bDirX = Math.sin(p.yaw), bDirZ = Math.cos(p.yaw);
+          p.vx = bDirX * 16.2;
+          p.vz = bDirZ * 16.2;
+          this._spawnResonanceBurst(ring.x, ring.y, ring.z, 18);
+          this.sound?.playGliderOpen ? this.sound.playGliderOpen() : this.sound?.playJump();
+          this.onNotify?.('风环加速 · 乘风破云！');
+        }
+      }
+
       if (!inUpdraft) {
         if (p.gliding) {
-          p.vy = Math.max(-2.35, p.vy - 9.0 * dt);
+          p.vy = Math.max(-2.12, p.vy - 9.0 * dt);
         } else {
           p.vy -= 22.0 * dt;
         }
       }
       p.y += p.vy * dt;
 
+      const snapTol = deckInfo.bridge?.linear ? 0.56 : 0.36;
       if (p.y <= groundY) {
         if (!wasGrounded && p.vy < -4.0) {
           p.landSquash = 0.24;
@@ -739,7 +767,7 @@ export class UE5RpgWorld {
         p.gliding = false;
         p.coyoteTimer = 0.14;
       } else {
-        if (wasGrounded && p.y - groundY < 0.36 && p.vy <= 0) {
+        if (wasGrounded && p.y - groundY < snapTol && p.vy <= 0) {
           p.y = groundY;
           p.vy = 0;
           p.grounded = true;

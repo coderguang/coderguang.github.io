@@ -41,10 +41,18 @@ export const BRIDGE_DEFS = [
   { id: 2, name: '碧波曲木桥', ax: -9.3, az: -6.75, bx: -32.2, bz: -23.4, halfW: 2.05, arch: 1.45, mat: 'wood', flatY: null },
   // Pier 3: NW Flat Wooden Pier jutting over Starfell Lake
   { id: 3, name: '碧波木栈码头', ax: -39.2, az: -13.5, bx: -26.2, bz: -9.6, halfW: 1.85, arch: 0.0, mat: 'wood', flatY: WATER_Y + 0.56 },
-  // Ramp 4: Walkable Mountain Stairway ascending from Northern Ring Trail -> Skyward Gliding Deck!
-  { id: 4, name: '摘星登山栈道', ax: 34.0, az: -72.0, bx: 30.2, bz: -101.5, halfW: 2.25, arch: 0.0, mat: 'stone', yA: 5.2, yB: 24.6, linear: true },
-  // Platform 5: High Cantilevered Mountain Gliding Deck (25.4m above Starfell Lake, open cliff launch edge!)
-  { id: 5, name: '摘星滑翔高台', ax: 29.2, az: -103.5, bx: 20.5, bz: -92.5, halfW: 3.7, arch: 0.0, mat: 'wood', flatY: 24.6, openTip: true },
+  // Flight 1 (id 4): Lower Stone Mountain Stairway (Northern Ring Trail y=5.2m -> Mid-Landing 1 y=20.0m)
+  { id: 4, name: '摘星初阶', ax: 44.0, az: -64.0, bx: 62.6, bz: -77.5, halfW: 2.35, arch: 0.0, mat: 'stone', yA: 5.2, yB: 20.0, linear: true },
+  // Mid-Landing 1 (id 5): Lakeview Stone Switchback Terrace (y=20.0m)
+  { id: 5, name: '望湖石台', ax: 65.8, az: -77.0, bx: 60.2, bz: -84.4, halfW: 3.35, arch: 0.0, mat: 'stone', flatY: 20.0, isLanding: true },
+  // Flight 2 (id 6): Mid Cloud-Mist Mountain Skyway (y=20.0m -> Mid-Landing 2 y=35.0m)
+  { id: 6, name: '云岚中阶', ax: 60.0, az: -84.2, bx: 40.2, bz: -97.2, halfW: 2.35, arch: 0.0, mat: 'stone', yA: 20.0, yB: 35.0, linear: true },
+  // Mid-Landing 2 (id 7): Cloud-Mist Overlook Switchback Terrace (y=35.0m)
+  { id: 7, name: '云岚观景台', ax: 40.8, az: -96.8, bx: 34.4, bz: -102.2, halfW: 3.35, arch: 0.0, mat: 'stone', flatY: 35.0, isLanding: true },
+  // Flight 3 (id 8): Upper Celestial Summit Stairway (y=35.0m -> Skyward Gliding Sanctuary East Edge y=50.0m)
+  { id: 8, name: '凌云天阶', ax: 34.6, az: -101.8, bx: 16.5, bz: -103.5, halfW: 2.35, arch: 0.0, mat: 'stone', yA: 35.0, yB: 50.0, linear: true },
+  // Grand Summit Sanctuary & Cantilevered Gliding Prow (id 9): DOUBLE HEIGHT y=50.0m (50.8m above Starfell Lake!)
+  { id: 9, name: '摘星凌云高台', ax: 12.0, az: -105.5, bx: 5.0, bz: -83.5, halfW: 4.75, arch: 0.0, mat: 'wood', flatY: 50.0, openTip: true, customArch: true },
 ];
 
 export const DISTRICT_ANCHORS = [
@@ -61,6 +69,14 @@ export const ANEMO_UPDRAFTS = [
   { x: 10.6, z: 4.4, radius: 2.5, height: 12.5 },   // Blossom Island SE overlook
   { x: 69.5, z: -24.5, radius: 2.6, height: 13.5 }, // Qinglan Windmill Hill
   { x: -14.5, z: -75.0, radius: 2.5, height: 13.5 },// Northern Waterfall Overlook
+];
+
+// 4 Floating Genshin Aerial Anemo Boost Rings arcing down from the y=50m Skyward Gliding Sanctuary across Starfell Lake!
+export const ANEMO_BOOST_RINGS = [
+  { id: 0, x: 3.4,  y: 47.0, z: -74.0, r: 3.3, yaw: Math.atan2(-2.0, 18.0) },
+  { id: 1, x: 1.4,  y: 40.5, z: -56.0, r: 3.4, yaw: Math.atan2(-2.2, 19.0) },
+  { id: 2, x: -0.8, y: 31.8, z: -37.0, r: 3.5, yaw: Math.atan2(-1.4, 18.5) },
+  { id: 3, x: -1.8, y: 21.5, z: -18.5, r: 3.6, yaw: Math.atan2(-0.8, 18.5) },
 ];
 
 function smoothstep(e0, e1, v) {
@@ -187,9 +203,13 @@ export function sampleTerrainHeight(x, z) {
   }
   const wfCliff = Math.exp(-Math.pow(Math.hypot((x + 9.5) * 0.072, (z + 106.0) * 0.11), 2)) * 17.5;
 
+  // Towering Starsnatch Peak (摘星峰) karst spire behind the y=50m Skyward Gliding Sanctuary!
+  const dPeak = Math.hypot((x - 16.0) * 0.056, (z + 121.0) * 0.064);
+  const starsnatchPeak = Math.exp(-dPeak * dPeak) * 26.0;
+
   // Outer terraced mountain ranges & Liyue karst cliffs (r = 92..130m)
   const rim = smoothstep(92.0, 126.0, r);
-  let rimH = rim * (17.5 + ridgedFbm(x * 0.03, z * 0.03) * 21.0);
+  let rimH = rim * (17.5 + ridgedFbm(x * 0.03, z * 0.03) * 21.0) + starsnatchPeak;
   if (rim > 0.0) {
     const step = 3.2;
     const t = rimH / step;
@@ -684,8 +704,8 @@ export function buildWorldLandmarksMesh() {
     const yA = b.yA ?? b.flatY ?? Math.max(sampleTerrainHeight(b.ax, b.az), WATER_Y + 0.56);
     const yB = b.yB ?? b.flatY ?? Math.max(sampleTerrainHeight(b.bx, b.bz), WATER_Y + 0.56);
     const deckMat = b.mat === 'stone' ? 12 : 11;
-    const segs = b.arch > 0 || b.linear ? 22 : 10;
-    const deckThick = b.id === 5 ? 0.55 : 0.34;
+    const segs = b.arch > 0 || b.linear ? 22 : b.customArch ? 16 : 10;
+    const deckThick = b.customArch ? 0.78 : b.isLanding ? 0.62 : 0.34;
     const deckYAt = (t) => yA + (yB - yA) * (b.linear ? t : smoothstep(0, 1, t)) + b.arch * Math.sin(t * Math.PI);
 
     const addExtrudedQuad = (a, bPt, c, d, partId, matId, ao = 0.94) => {
@@ -698,13 +718,15 @@ export function buildWorldLandmarksMesh() {
       const t1 = (i + 1) / segs;
       const x0 = b.ax + dx * t0, z0 = b.az + dz * t0, y0 = deckYAt(t0);
       const x1 = b.ax + dx * t1, z1 = b.az + dz * t1, y1 = deckYAt(t1);
-      const hw = b.halfW;
+      // Tapered royal sky-prow width for Summit Gliding Sanctuary (wider rear plaza -> sleek runway prow!)
+      const hw0 = b.customArch ? b.halfW * (t0 > 0.42 ? 1.0 - (t0 - 0.42) * 0.24 : 1.0) : b.halfW;
+      const hw1 = b.customArch ? b.halfW * (t1 > 0.42 ? 1.0 - (t1 - 0.42) * 0.24 : 1.0) : b.halfW;
 
       // Top & side deck faces extruded smoothly along arch tangent
-      const tl0 = [x0 - rx * hw, y0, z0 - rz * hw];
-      const tr0 = [x0 + rx * hw, y0, z0 + rz * hw];
-      const tl1 = [x1 - rx * hw, y1, z1 - rz * hw];
-      const tr1 = [x1 + rx * hw, y1, z1 + rz * hw];
+      const tl0 = [x0 - rx * hw0, y0, z0 - rz * hw0];
+      const tr0 = [x0 + rx * hw0, y0, z0 + rz * hw0];
+      const tl1 = [x1 - rx * hw1, y1, z1 - rz * hw1];
+      const tr1 = [x1 + rx * hw1, y1, z1 + rz * hw1];
       const bl0 = [tl0[0], y0 - deckThick, tl0[2]];
       const br0 = [tr0[0], y0 - deckThick, tr0[2]];
       const bl1 = [tl1[0], y1 - deckThick, tl1[2]];
@@ -712,18 +734,17 @@ export function buildWorldLandmarksMesh() {
 
       addExtrudedQuad(tl0, tl1, tr1, tr0, 3000 + b.id, deckMat, 0.95); // top deck
       addExtrudedQuad(bl0, br0, br1, bl1, 3000 + b.id, deckMat, 0.78); // underside
-      addExtrudedQuad(bl0, bl1, tl1, tl0, 3000 + b.id, deckMat, 0.88); // left apron
-      addExtrudedQuad(br0, tr0, tr1, br1, 3000 + b.id, deckMat, 0.88); // right apron
+      addExtrudedQuad(bl0, bl1, tl1, tl0, 3000 + b.id, b.customArch ? 12 : deckMat, 0.88); // left stone apron
+      addExtrudedQuad(br0, tr0, tr1, br1, 3000 + b.id, b.customArch ? 12 : deckMat, 0.88); // right stone apron
 
-      // Continuous arched handrails & posts (leave pier/gliding launch deck tip & Ramp-5 entry side open!)
-      if (b.arch > 0 || b.linear || i < segs - 2) {
+      // Continuous handrails & posts (skip customArch & switchback junction tips so zero posts poke through landings!)
+      const wantsRails = !b.customArch && !b.isLanding && (b.arch > 0 || (b.linear && i >= 1 && i < segs - 1) || (!b.linear && i < segs - 2));
+      if (wantsRails) {
         for (const side of [-1, 1]) {
-          // Leave the east entry of Platform 5 (side == -1, i <= 3) open so players walk smoothly off Ramp 4!
-          if (b.id === 5 && side === -1 && i <= 4) continue;
-          const off = side * (hw - 0.12);
+          const off = side * (hw0 - 0.14);
           const p0x = x0 + rx * off, p0z = z0 + rz * off;
           const p1x = x1 + rx * off, p1z = z1 + rz * off;
-          const rw = 0.08, rh = 0.12, ry = 0.74;
+          const rw = 0.09, rh = 0.13, ry = 0.78;
           const rL0 = [p0x - rx * rw, y0 + ry, p0z - rz * rw];
           const rR0 = [p0x + rx * rw, y0 + ry, p0z + rz * rw];
           const rL1 = [p1x - rx * rw, y1 + ry, p1z - rz * rw];
@@ -732,22 +753,30 @@ export function buildWorldLandmarksMesh() {
           addExtrudedQuad([rL0[0], rL0[1] - rh, rL0[2]], [rL1[0], rL1[1] - rh, rL1[2]], rL1, rL0, 3010 + b.id, deckMat, 0.90);
           addExtrudedQuad([rR0[0], rR0[1] - rh, rR0[2]], rR0, rR1, [rR1[0], rR1[1] - rh, rR1[2]], 3010 + b.id, deckMat, 0.90);
           if (i % 2 === 0) {
-            mb.addPrism(p0x, y0 - 0.05, p0z, 0.11, 0.09, 0.88, 6, 3020 + b.id, deckMat, 0.0, 0.96);
+            mb.addPrism(p0x, y0 - 0.05, p0z, 0.12, 0.10, 0.92, 6, 3020 + b.id, deckMat, 0.0, 0.96);
+            if (b.linear && i % 4 === 0) {
+              mb.addSmoothSphere(p0x, y0 + 0.90, p0z, 0.12, 0.10, 0.12, 2, 18, 0.18, 1.0, 1); // gold rail finial
+            }
           }
         }
       }
 
-      // Support pilings / stone piers descending cleanly into lakebed or mountain rock!
-      if (i === 2 || i === Math.floor(segs / 3) || i === Math.floor((segs * 2) / 3) || i === segs - 2) {
+      // Support pilings / massive cliff-anchored stone piers descending cleanly into lakebed or mountain rock!
+      const isPierSeg = b.customArch
+        ? (i === 1 || i === 5 || i === 10)
+        : (i === 2 || i === Math.floor(segs / 3) || i === Math.floor((segs * 2) / 3) || i === segs - 2);
+      if (isPierSeg) {
         for (const side of [-1, 1]) {
-          const px = x0 + rx * side * (hw - 0.25);
-          const pz = z0 + rz * side * (hw - 0.25);
+          const px = x0 + rx * side * (hw0 - 0.35);
+          const pz = z0 + rz * side * (hw0 - 0.35);
           const bedY = b.id >= 4
-            ? sampleTerrainHeight(px, pz) - 1.8
+            ? sampleTerrainHeight(px, pz) - 2.6
             : Math.min(sampleTerrainHeight(px, pz) - 0.6, WATER_Y - 2.4);
-          const ph = Math.max(0.8, y0 - 0.22 - bedY);
+          const ph = Math.max(0.8, y0 - deckThick * 0.85 - bedY);
           const pierMat = b.id >= 4 ? 12 : deckMat;
-          mb.addPrism(px, bedY, pz, pierMat === 12 ? 0.56 : 0.22, pierMat === 12 ? 0.44 : 0.18, ph, 6, 3030 + b.id, pierMat, 0.0, 0.86);
+          const rBot = b.customArch ? 1.15 : (pierMat === 12 ? 0.62 : 0.22);
+          const rTop = b.customArch ? 0.72 : (pierMat === 12 ? 0.44 : 0.18);
+          mb.addPrism(px, bedY, pz, rBot, rTop, ph, 8, 3030 + b.id, pierMat, 0.0, 0.86);
         }
       }
     }
@@ -992,11 +1021,11 @@ export function buildWorldLandmarksMesh() {
     colliders.push({ x: bx, z: bz, r: 0.72 });
   });
 
-  // 9. South Bridge Overlook Stone Terrace Planters & 4 Wind-Animated Mondstadt Banner Flags!
-  const addBannerFlag = (fx, fz, yaw) => {
-    const fy = sampleTerrainHeight(fx, fz);
+  // 9. South Bridge Overlook Stone Terrace Planters & Wind-Animated Mondstadt Banner Flags!
+  const addBannerFlag = (fx, fz, yaw, customY = null, addCol = true) => {
+    const fy = customY !== null ? customY : sampleTerrainHeight(fx, fz);
     // Carved sandstone pedestal + tall timber flagpole + antique-gold finial
-    mb.addPrism(fx, fy - 0.55, fz, 0.58, 0.44, 0.85, 8, 3820, 12, 0.0, 0.94);
+    mb.addPrism(fx, fy - (customY !== null ? 0.08 : 0.55), fz, 0.52, 0.40, customY !== null ? 0.42 : 0.85, 8, 3820, 12, 0.0, 0.94);
     mb.addPrism(fx, fy + 0.28, fz, 0.09, 0.06, 5.4, 8, 3821, 11, 0.0, 0.95);
     mb.addSmoothSphere(fx, fy + 5.75, fz, 0.13, 0.15, 0.13, 2, 18, 0.3, 1.0, 1);
     const c = Math.cos(yaw), s = Math.sin(yaw);
@@ -1026,33 +1055,237 @@ export function buildWorldLandmarksMesh() {
         mb.addTriangle(p11, p01, p10, nB, nB, nB, [u1, v1], [u0, v1], [u1, v0], 0, 8, v1, v1, v0, 0.92, 0.92, 0.92);
       }
     }
-    colliders.push({ x: fx, z: fz, r: 0.58 });
+    if (addCol) colliders.push({ x: fx, z: fz, r: 0.58 });
   };
-  // Twin welcoming Mondstadt banners flanking South Overlook Bridge Head + Blossom Island + Skyward Gliding Deck!
+  // Twin welcoming Mondstadt banners flanking South Overlook Bridge Head + Blossom Island!
   addBannerFlag(-3.8, 35.5, 0.0);
   addBannerFlag(3.8, 35.5, Math.PI);
   addBannerFlag(-4.6, 11.2, 0.25);
   addBannerFlag(4.6, 11.2, Math.PI - 0.25);
 
-  // Skyward Gliding Deck (Platform 5) Summit Launch Beacons, Glowing Runway Strip & Twin Banners at y = 24.6m!
-  const gdYaw = Math.atan2(20.5 - 29.2, -92.5 - -103.5);
-  const gdCos = Math.cos(gdYaw), gdSin = Math.sin(gdYaw);
-  // Glowing Anemo launch runway strip guiding players straight off the cliff toward Starfell Lake
-  mb.addRotatedBox(23.5, 24.66, -96.2, 1.15, 0.08, 7.6, -gdYaw, 3840, 4, 0.92, 1.0);
-  // Twin warm glowing launch beacons flanking the open cliff jump-off edge (20.5, -92.5)
-  for (const side of [-1, 1]) {
-    const bx = 21.0 + gdCos * side * 3.15;
-    const bz = -93.1 - gdSin * side * 3.15;
-    addStoneLantern(mb, bx, 24.6, bz, 3842 + (side > 0 ? 1 : 0));
-    // Tall timber launch banner pole anchored directly on the high deck
-    const fx = 24.2 + gdCos * side * 3.25;
-    const fz = -97.0 - gdSin * side * 3.25;
-    mb.addPrism(fx, 24.6, fz, 0.10, 0.07, 4.6, 8, 3845, 11, 0.0, 0.96);
-    mb.addSmoothSphere(fx, 29.28, fz, 0.14, 0.15, 0.14, 2, 18, 0.35, 1.0, 1);
+  // =================================================================================================
+  // 9B. GRAND SKYWARD GLIDING SANCTUARY (摘星凌云高台, y = 50.0m, 50.8m above Starfell Lake!)
+  //     V19 Imperial Antique-Gold & Alabaster Craftsmanship:
+  //     - Multi-tiered Octagonal Stone-Gold Sanctuary Dais & Razor-Sharp Wind-Compass Medallion
+  //     - 4 Ornate Gilded Sanctuary Flame Braziers (鎏金火盆)
+  //     - Double-Tiered Imperial Wind-God Launch Gate (重檐飞阁风神门) w/ Brackets, Chiwen Finials & Keystone
+  //     - Recessed Stone & Gold Runway w/ 5 Glowing Anemo Directional Chevrons (> > > > >) & Prow Wing Finials
+  //     - 4 High-Altitude GPU-Wind-Animated Silk Banners + Mid-Landing Switchback Torii Gates
+  //     - 4 Floating Golden-Anemo Aerial Boost Rings (高空风环加速圈) arcing down to Starfell Lake!
+  // =================================================================================================
+  const gdAx = 12.0, gdAz = -105.5, gdBx = 5.0, gdBz = -83.5, gdY = 50.0;
+  const gdDx = gdBx - gdAx, gdDz = gdBz - gdAz;
+  const gdLen = Math.hypot(gdDx, gdDz);
+  const gdUx = gdDx / gdLen, gdUz = gdDz / gdLen; // forward along launch runway toward Starfell Lake
+  const gdRx = -gdUz, gdRz = gdUx;               // right perpendicular
+  const gdYaw = Math.atan2(gdUx, gdUz);          // yaw aligning local +Z along forward runway!
+  const gdPt = (lat, up, fwd) => [
+    gdAx + gdUx * fwd + gdRx * lat,
+    gdY + up,
+    gdAz + gdUz * fwd + gdRz * lat,
+  ];
+  const gdBox = (lat, up, fwd, sx, sy, sz, matId, em = 0.0, partId = 3840, ao = 0.96) => {
+    const p = gdPt(lat, up, fwd);
+    mb.addRotatedBox(p[0], p[1], p[2], sx, sy, sz, -gdYaw, partId, matId, em, ao);
+  };
+
+  // (a) Rear Octagonal Carved Alabaster-Gold Sanctuary Dais & Razor-Sharp Inlaid Wind-Compass (fwd = 3.2m)
+  const daisP = gdPt(0, 0, 3.2);
+  mb.addPrism(daisP[0], gdY - 1.38, daisP[2], 6.45, 5.95, 1.34, 8, 3841, 12, 0.0, 0.91); // heavy carved stone plinth
+  mb.addPrism(daisP[0], gdY - 0.10, daisP[2], 5.65, 5.55, 0.14, 8, 3842, 14, 0.0, 0.97); // alabaster sanctuary inlay
+  mb.addPrism(daisP[0], gdY + 0.02, daisP[2], 3.45, 3.42, 0.045, 16, 2, 18, 0.16, 0.99); // TRUE imperial gold outer ring
+  mb.addPrism(daisP[0], gdY + 0.04, daisP[2], 2.98, 2.96, 0.035, 16, 3844, 12, 0.0, 0.95); // recessed stone compass floor
+  mb.addPrism(daisP[0], gdY + 0.065, daisP[2], 1.24, 1.20, 0.04, 8, 2, 18, 0.22, 1.0);   // golden star collar
+  mb.addPrism(daisP[0], gdY + 0.085, daisP[2], 0.96, 0.92, 0.045, 8, 3845, 4, 0.95, 1.0); // glowing Anemo center star
+  for (let k = 0; k < 8; k++) {
+    const ca = (k / 8) * Math.PI * 2;
+    // Raised above inner stone top (gdY + 0.075) so ZERO Z-clipping!
+    mb.addRotatedBox(
+      daisP[0] + Math.cos(ca) * 2.02, gdY + 0.095, daisP[2] + Math.sin(ca) * 2.02,
+      1.68, 0.036, k % 2 === 0 ? 0.18 : 0.11, -ca, 2, 18, 0.20, 1.0
+    );
   }
-  // Base stairway entrance lanterns at Northern Ring Trail (34.0, -72.0) so players spot the climb immediately!
-  addStoneLantern(mb, 31.4, sampleTerrainHeight(31.4, -71.5) - 0.1, -71.5, 3850);
-  addStoneLantern(mb, 36.6, sampleTerrainHeight(36.6, -71.5) - 0.1, -71.5, 3851);
+
+  // (a2) 4 Ornate Gilded Sanctuary Flame Braziers (鎏金火盆) framing the Octagonal Arrival Dais!
+  for (const [bLat, bFwd] of [[-4.15, 0.65], [4.15, 0.65], [-4.35, 6.45], [4.35, 6.45]]) {
+    const bp = gdPt(bLat, 0.02, bFwd);
+    mb.addPrism(bp[0], bp[1], bp[2], 0.56, 0.42, 0.56, 8, 3846, 12, 0.0, 0.94);         // carved stone pedestal
+    mb.addPrism(bp[0], bp[1] + 0.54, bp[2], 0.36, 0.58, 0.42, 8, 2, 18, 0.20, 0.98);    // flared antique-gold lotus bowl
+    mb.addPrism(bp[0], bp[1] + 0.94, bp[2], 0.60, 0.56, 0.08, 8, 2, 18, 0.25, 1.0);     // gilded rim lip
+    mb.addPrism(bp[0], bp[1] + 0.92, bp[2], 0.36, 0.04, 0.68, 6, 3847, 13, 1.0, 1.0);   // warm glowing sacred amber flame
+    mb.addSmoothSphere(bp[0], bp[1] + 1.05, bp[2], 0.26, 0.22, 0.26, 3848, 13, 1.0, 1.0, 1);
+  }
+
+  // (b) Recessed Carved Stone & Imperial Gold Launch Runway + 5 Luminous Anemo Directional Chevrons (> > > > >)!
+  gdBox(0, 0.03, 14.5, 2.75, 0.05, 14.8, 12, 0.0, 3850, 0.94);     // dark carved stone runway track
+  gdBox(-1.44, 0.06, 14.5, 0.16, 0.08, 15.0, 18, 0.22, 2, 1.0);    // left antique-gold border trim
+  gdBox(1.44, 0.06, 14.5, 0.16, 0.08, 15.0, 18, 0.22, 2, 1.0);     // right antique-gold border trim
+  for (let ci = 0; ci < 5; ci++) {
+    const cf = 9.0 + ci * 2.85;
+    for (const side of [-1, 1]) {
+      const cp = gdPt(side * 0.48, 0.085, cf);
+      mb.addRotatedBox(cp[0], cp[1], cp[2], 1.28, 0.05, 0.24, -gdYaw + side * 0.62, 3855 + ci, 4, 0.98, 1.0);
+      const gp = gdPt(side * 0.56, 0.072, cf - 0.16);
+      mb.addRotatedBox(gp[0], gp[1], gp[2], 1.10, 0.035, 0.10, -gdYaw + side * 0.62, 2, 18, 0.24, 1.0);
+    }
+  }
+  // Full-width flush Imperial Gold & Anemo Open Cliff Takeoff Sill + Upturned Wing Prow Finials (fwd = 22.8m)
+  gdBox(0, 0.055, 22.88, 8.10, 0.11, 0.36, 18, 0.25, 2, 1.0);
+  gdBox(0, 0.045, 22.54, 7.85, 0.08, 0.18, 4, 0.98, 3862, 1.0);
+  for (const side of [-1, 1]) {
+    // Sweeping upturned golden-terracotta prow corner wing finials (飞檐翘角) framing the open sky!
+    const w0 = gdPt(side * 3.88, 0.06, 22.55);
+    const w1 = gdPt(side * 4.55, 0.72, 23.45);
+    addTaperedLimb(mb, w0, w1, 0.22, 0.06, 6, 18, 0.98, 2);
+    mb.addSmoothSphere(w1[0], w1[1] + 0.05, w1[2], 0.11, 0.11, 0.11, 3, 18, 1.0, 1.0, 1);
+  }
+
+  // (c) Ornate Carved Alabaster & Imperial Gold Balustrade + Stepped Side Curbs (leave East entry from Flight 3 open!)
+  for (const side of [-1, 1]) {
+    const startF = side === -1 ? 6.0 : 1.0;
+    const latAt = (f) => {
+      const t = f / gdLen;
+      const hw = 4.75 * (t > 0.42 ? 1.0 - (t - 0.42) * 0.24 : 1.0);
+      return side * (hw - 0.28);
+    };
+    const pStart = gdPt(latAt(startF), 0, startF);
+    const pEnd = gdPt(latAt(19.2), 0, 19.2);
+    const rYaw = Math.atan2(pEnd[0] - pStart[0], pEnd[2] - pStart[2]);
+    const rLen = Math.hypot(pEnd[0] - pStart[0], pEnd[2] - pStart[2]);
+    const rMid = [(pStart[0] + pEnd[0]) * 0.5, gdY, (pStart[2] + pEnd[2]) * 0.5];
+    mb.addRotatedBox(rMid[0], gdY + 0.18, rMid[2], 0.42, 0.36, rLen, -rYaw, 3865, 12, 0.0, 0.95);
+    mb.addRotatedBox(rMid[0], gdY + 0.92, rMid[2], 0.24, 0.14, rLen, -rYaw, 3866, 14, 0.0, 0.97);
+    mb.addRotatedBox(rMid[0], gdY + 1.02, rMid[2], 0.15, 0.075, rLen, -rYaw, 2, 18, 0.22, 0.99); // antique-gold top rail
+    mb.addRotatedBox(rMid[0], gdY + 0.56, rMid[2], 0.16, 0.10, rLen, -rYaw, 3868, 11, 0.0, 0.94);
+    for (let f = startF; f <= 19.3; f += 2.6) {
+      const pp = gdPt(latAt(f), 0, f);
+      mb.addPrism(pp[0], gdY + 0.02, pp[2], 0.26, 0.20, 1.12, 8, 3870, 14, 0.0, 0.97);
+      mb.addPrism(pp[0], gdY + 1.12, pp[2], 0.22, 0.07, 0.26, 8, 2, 18, 0.25, 1.0); // TRUE gold lotus cap
+      mb.addSmoothSphere(pp[0], gdY + 1.40, pp[2], 0.08, 0.09, 0.08, 2, 18, 0.30, 1.0, 1);
+    }
+    // Rear parapet balustrade behind the dais (fwd = -0.35) with antique-gold cap & central emblem
+    gdBox(side * 2.35, 0.54, -0.25, 4.4, 0.95, 0.34, 12, 0.0, 3872, 0.94);
+    gdBox(side * 2.35, 1.05, -0.25, 4.5, 0.12, 0.42, 18, 0.22, 2, 0.99);
+  }
+  // Central rear alabaster-gold crest pillar behind the octagonal dais
+  const rearP = gdPt(0, 0, -0.25);
+  mb.addPrism(rearP[0], gdY + 0.02, rearP[2], 0.52, 0.42, 1.55, 8, 3874, 14, 0.0, 0.97);
+  mb.addPrism(rearP[0], gdY + 1.55, rearP[2], 0.44, 0.12, 0.42, 8, 2, 18, 0.28, 1.0);
+
+  // (d) Cantilevered Timber Under-Deck Corbel Brackets (斗拱飞梁) seated cleanly BELOW deck underside (up <= -0.92)!
+  for (const side of [-1, 1]) {
+    const a1 = gdPt(side * 3.45, -6.2, 14.5);
+    const b1 = gdPt(side * 3.05, -0.98, 21.8);
+    addTaperedLimb(mb, a1, b1, 0.34, 0.22, 6, 11, 0.88, 3875);
+    const a2 = gdPt(side * 3.55, -3.9, 14.5);
+    const b2 = gdPt(side * 3.15, -0.98, 18.6);
+    addTaperedLimb(mb, a2, b2, 0.28, 0.19, 6, 11, 0.90, 3876);
+  }
+  gdBox(0, -1.04, 17.5, 6.4, 0.36, 0.46, 11, 0.0, 3877, 0.85);
+  gdBox(0, -1.04, 21.6, 6.0, 0.34, 0.44, 11, 0.0, 3878, 0.85);
+
+  // (e) Double-Tiered Imperial Wind-God Launch Gate (重檐飞阁风神门, fwd = 11.4m)!
+  const gateF = 11.4;
+  for (const side of [-1, 1]) {
+    const gp = gdPt(side * 3.55, 0, gateF);
+    mb.addPrism(gp[0], gdY, gp[2], 0.76, 0.58, 0.98, 8, 3880, 12, 0.0, 0.95);        // carved sandstone plinth
+    mb.addPrism(gp[0], gdY + 0.94, gp[2], 0.54, 0.50, 0.18, 10, 2, 18, 0.22, 0.99);  // gilded base collar
+    mb.addPrism(gp[0], gdY + 1.10, gp[2], 0.45, 0.38, 5.48, 10, 3881, 14, 0.0, 0.97);// tall fluted alabaster column
+    mb.addPrism(gp[0], gdY + 2.55, gp[2], 0.48, 0.48, 0.18, 10, 2, 18, 0.24, 1.0);   // lower imperial gold ring
+    mb.addPrism(gp[0], gdY + 5.15, gp[2], 0.44, 0.44, 0.18, 10, 2, 18, 0.24, 1.0);   // upper imperial gold ring
+    mb.addPrism(gp[0], gdY + 6.50, gp[2], 0.68, 0.48, 0.46, 10, 2, 18, 0.28, 1.0);   // ornate antique-gold capital
+    // Glowing Anemo vertical rune strip inlaid on inner column face
+    gdBox(side * 3.10, 3.72, gateF, 0.10, 3.5, 0.24, 4, 0.95, 3885, 1.0);
+    // Carved Liyue-Mondstadt diagonal wooden corbel brackets (雀替) bracing column to crossbeam
+    addTaperedLimb(mb, gdPt(side * 3.18, 5.55, gateF), gdPt(side * 1.95, 6.68, gateF), 0.16, 0.12, 6, 11, 0.94, 3886);
+    // Hanging warm amber palace lantern suspended from gilded chain below eaves
+    const lp = gdPt(side * 2.18, 5.42, gateF);
+    addTaperedLimb(mb, [lp[0], gdY + 6.65, lp[2]], [lp[0], lp[1] + 0.36, lp[2]], 0.04, 0.04, 5, 18, 0.96, 2);
+    mb.addBox(lp[0], lp[1], lp[2], 0.48, 0.64, 0.48, 3887, 13, 1.0, 1.0);
+    mb.addPrism(lp[0], lp[1] + 0.32, lp[2], 0.46, 0.08, 0.24, 6, 2, 18, 0.26, 1.0);
+    mb.addPrism(lp[0], lp[1] - 0.36, lp[2], 0.22, 0.06, 0.16, 6, 2, 18, 0.26, 1.0);
+    // Sweeping upturned terracotta wing eaves + golden corner finial tips
+    const ep = gdPt(side * 4.85, 7.22, gateF);
+    mb.addRotatedBox(ep[0], ep[1], ep[2], 2.7, 0.34, 2.05, -gdYaw, 3889, 15, 0.0, 0.97);
+    const tipP = gdPt(side * 6.25, 7.52, gateF);
+    mb.addSmoothSphere(tipP[0], tipP[1], tipP[2], 0.16, 0.20, 0.16, 2, 18, 0.30, 1.0, 1);
+    // Upper tier chiwen gold finials (鸱吻) crowning the double-eave roof ridge!
+    const cwP = gdPt(side * 3.15, 9.25, gateF);
+    mb.addPrism(cwP[0], cwP[1], cwP[2], 0.24, 0.07, 0.72, 6, 2, 18, 0.32, 1.0);
+  }
+  // Lower beam, gold imperial plaque & lower wide terracotta eaves
+  gdBox(0, 6.82, gateF, 8.8, 0.56, 0.74, 11, 0.0, 3890, 0.96);
+  gdBox(0, 7.06, gateF + 0.40, 3.3, 0.68, 0.16, 18, 0.28, 2, 1.0); // glowing antique-gold imperial plaque
+  gdBox(0, 7.06, gateF - 0.40, 3.3, 0.68, 0.16, 18, 0.28, 2, 1.0); // back-side imperial gold plaque too!
+  gdBox(0, 7.42, gateF, 9.8, 0.46, 2.25, 15, 0.0, 3891, 0.97);     // Tier-1 grand terracotta eaves
+  // Tier-2 raised crimson clerestory + upper imperial pavilion roof + antique-gold ridge crest!
+  gdBox(0, 8.02, gateF, 6.0, 0.78, 1.15, 14, 0.0, 3892, 0.97);     // alabaster upper clerestory drum
+  gdBox(0, 8.68, gateF, 7.4, 0.56, 1.85, 15, 0.0, 3893, 0.98);     // Tier-2 imperial terracotta crown roof
+  gdBox(0, 9.08, gateF, 6.8, 0.28, 0.46, 18, 0.30, 2, 1.0);        // imperial antique-gold roof ridge
+  // Central floating golden-collared Anemo Diamond Keystone suspended inside the Wind Gate!
+  const ksP = gdPt(0, 5.75, gateF);
+  mb.addPrism(ksP[0], ksP[1], ksP[2], 0.46, 0.02, 0.78, 6, 3894, 4, 1.0, 1.0);
+  mb.addPrism(ksP[0], ksP[1] - 0.78, ksP[2], 0.02, 0.46, 0.78, 6, 3895, 4, 1.0, 1.0);
+  mb.addPrism(ksP[0], ksP[1] - 0.06, ksP[2], 0.54, 0.54, 0.10, 6, 2, 18, 0.28, 1.0);
+
+  // (f) 4 High-Altitude GPU-Wind-Animated Silk Banners & Twin Prow Launch Beacons!
+  for (const side of [-1, 1]) {
+    const bp = gdPt(side * 3.18, 0.02, 21.8);
+    addStoneLantern(mb, bp[0], bp[1], bp[2], 3896 + (side > 0 ? 1 : 0));
+    const bRear = gdPt(side * 4.35, 0.02, 1.6);
+    addBannerFlag(bRear[0], bRear[2], gdYaw + (side > 0 ? Math.PI : 0), gdY, false);
+    const bFwd = gdPt(side * 3.42, 0.02, 17.6);
+    addBannerFlag(bFwd[0], bFwd[2], gdYaw + (side > 0 ? Math.PI : 0), gdY, false);
+  }
+
+  // (g) Switchback Mountain Skyway Entrance, Scenic Mid-Landing Torii Gates & Lanterns!
+  addStoneLantern(mb, 41.2, sampleTerrainHeight(41.2, -65.2) - 0.1, -65.2, 3900);
+  addStoneLantern(mb, 46.8, sampleTerrainHeight(46.8, -62.5) - 0.1, -62.5, 3901);
+  const addLandingTorii = (lx, ly, lz, yaw, seed) => {
+    const c = Math.cos(yaw), s = Math.sin(yaw);
+    for (const side of [-1, 1]) {
+      const px = lx + c * side * 2.15, pz = lz + s * side * 2.15;
+      mb.addPrism(px, ly, pz, 0.34, 0.28, 0.55, 8, seed, 12, 0.0, 0.94);
+      mb.addPrism(px, ly + 0.52, pz, 0.20, 0.17, 4.15, 8, seed + 1, 15, 0.0, 0.96);
+    }
+    mb.addRotatedBox(lx, ly + 4.45, lz, 5.4, 0.36, 0.44, -yaw, seed + 2, 11, 0.0, 0.96);
+    mb.addRotatedBox(lx, ly + 4.92, lz, 6.2, 0.36, 1.25, -yaw, seed + 3, 15, 0.0, 0.97);
+    mb.addRotatedBox(lx, ly + 5.20, lz, 5.6, 0.16, 0.32, -yaw, 2, 18, 0.26, 1.0);
+  };
+  // Mid-Landing 1 (望湖石台, y=20.0m) Torii & beacons
+  addLandingTorii(63.2, 20.0, -80.4, 0.72, 3902);
+  addStoneLantern(mb, 65.5, 20.0, -80.2, 3906);
+  addStoneLantern(mb, 62.6, 20.0, -84.0, 3907);
+  // Mid-Landing 2 (云岚观景台, y=35.0m) Torii & beacons
+  addLandingTorii(37.6, 35.0, -99.4, 0.58, 3910);
+  addStoneLantern(mb, 39.8, 35.0, -99.8, 3914);
+  addStoneLantern(mb, 36.2, 35.0, -102.6, 3915);
+
+  // (h) 4 Floating Genshin Golden-Anemo Aerial Boost Rings (高空风环加速圈) arcing down from y=50m to Starfell Lake!
+  for (const ring of ANEMO_BOOST_RINGS) {
+    const segs = 20;
+    const rc = Math.cos(ring.yaw), rs = Math.sin(ring.yaw);
+    const toW = (lx, ly, lz) => [ring.x + lx * rc + lz * rs, ring.y + ly, ring.z - lx * rs + lz * rc];
+    for (let i = 0; i < segs; i++) {
+      const a0 = (i / segs) * Math.PI * 2;
+      const a1 = ((i + 1) / segs) * Math.PI * 2;
+      // Outer Imperial Antique-Gold Sculpted Torus Ring
+      const g0 = toW(Math.cos(a0) * ring.r, Math.sin(a0) * ring.r, 0);
+      const g1 = toW(Math.cos(a1) * ring.r, Math.sin(a1) * ring.r, 0);
+      addTaperedLimb(mb, g0, g1, 0.16, 0.16, 6, 18, 0.98, 2);
+      // Inner Luminous Glowing Anemo-Teal Energy Ring
+      const e0 = toW(Math.cos(a0) * (ring.r - 0.30), Math.sin(a0) * (ring.r - 0.30), 0);
+      const e1 = toW(Math.cos(a1) * (ring.r - 0.30), Math.sin(a1) * (ring.r - 0.30), 0);
+      addTaperedLimb(mb, e0, e1, 0.085, 0.085, 5, 4, 1.0, 3920 + ring.id);
+    }
+    // 4 Cardinal Antique-Gold Compass Spikes pointing radially outward on each Sky Ring!
+    for (let k = 0; k < 4; k++) {
+      const ca = k * Math.PI * 0.5;
+      const s0 = toW(Math.cos(ca) * (ring.r + 0.06), Math.sin(ca) * (ring.r + 0.06), 0);
+      const s1 = toW(Math.cos(ca) * (ring.r + 0.72), Math.sin(ca) * (ring.r + 0.72), 0);
+      addTaperedLimb(mb, s0, s1, 0.18, 0.02, 5, 18, 1.0, 2);
+    }
+  }
 
   // Wooden Trail Signpost beside South Overlook crossroad + Barrels by Windmill
   const sgX = 4.6, sgZ = 39.2;
