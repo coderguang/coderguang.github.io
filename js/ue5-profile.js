@@ -1,16 +1,23 @@
 /**
- * Authentic Author Profile, Architectural Domains, Curated Tracks & Open-Source Projects
+ * Royalchen Original Profile & GitHub Repositories (strictly preserving original copy)
  */
 
 export const PROFILE = {
   handle: 'royalchen',
   githubUser: 'coderguang',
-  title: 'ROYALCHEN',
-  tagline: '专注游戏服务器开发 · 分布式架构与引擎探索者',
-  motto: '爱游戏，爱编程，爱捣鼓，爱折腾。技术无极限，乐在其中；人力有穷尽，专注初心。勿忘初心，Just Keep Move.',
-  location: 'Guangzhou, China',
-  organization: 'NetEase · Game Server Architect',
+  title: 'royalchen',
+  subtitle: '专注游戏服务器开发',
+  description: '游戏界的一枚码农',
+  aboutLines: [
+    '爱游戏，爱编程，爱捣鼓，爱折腾',
+    '技术无极限，乐在其中',
+    '人力有穷尽，专注初心',
+    '专注于游戏服务器开发',
+    '勿忘初心，just keep move .',
+  ],
+  guestbookIntro: '你可以在这里给我留言。',
   email: 'royalchen@royalchen.com',
+  qq: 'royalchen@royalchen.com',
   qqGroup: '327124248',
   icp: '粤ICP备15021275号-2',
   icpUrl: 'https://beian.miit.gov.cn/',
@@ -25,88 +32,7 @@ export const PROFILE = {
   },
 };
 
-export const ARCHITECT_NODES = [
-  {
-    code: 'SYS_01',
-    title: '分布式游戏服务端架构',
-    subtitle: 'DISTRIBUTED GAME BACKEND',
-    accent: 'cyan',
-    summary: '高并发 MMORPG / 实时对战集群设计，涵盖网关负载均衡、Entity-Component 架构、RPC 路由、热更新与状态同步。',
-    specs: ['C++11/17', 'Go', 'Python', 'Raft / PySyncObj', 'Distributed RPC'],
-    metrics: { label: 'FOCUS', value: 'HIGH CONCURRENCY' },
-  },
-  {
-    code: 'SYS_02',
-    title: '自研引擎与实时语音通信',
-    subtitle: 'GAME ENGINE & REALTIME MEDIA',
-    accent: 'amber',
-    summary: '从零打磨轻量级游戏服务端引擎与实时游戏语音解决方案，贯通 Unity 客户端与 Linux C++ / Go 后端通信链路。',
-    specs: ['miniGameEngine', 'GameEngine_go', 'YY_go Voice', 'Unity + CentOS C++'],
-    metrics: { label: 'PIPELINE', value: 'LOW LATENCY' },
-  },
-  {
-    code: 'SYS_03',
-    title: '工程工具链与自动化平台',
-    subtitle: 'DEVOPS & CONFIG PIPELINE',
-    accent: 'cyan',
-    summary: '构建游戏策划配表编译器、崩溃全端监控上报、飞书/微信自动化运维中控，以工程自动化放大研发效能。',
-    specs: ['xlsxToJson / Lua', 'bugReport', 'wxTokenCenter', 'domainCheck_go'],
-    metrics: { label: 'EFFICIENCY', value: 'ZERO FRICTION' },
-  },
-  {
-    code: 'SYS_04',
-    title: '底层性能调优与系统内核',
-    subtitle: 'MEMORY, CONCURRENCY & OS',
-    accent: 'amber',
-    summary: '深耕 C++ STL、多线程内存模型、Go 调度与内存分配、Boost.Asio、MongoDB / MySQL 存储与 Unix 系统编程。',
-    specs: ['STL & Algorithms', 'Go Runtime / GC', 'Boost.Asio', 'Linux / MongoDB'],
-    metrics: { label: 'ARCHIVE', value: '537+ NOTES' },
-  },
-];
-
-export const CURATED_TRACKS = [
-  {
-    id: 'cpp11',
-    badge: 'CONCURRENCY',
-    title: 'C++11 并发与现代特性',
-    desc: 'std::thread、右值引用、移动语义、Lambda 与内存模型实战。',
-    filterType: 'category',
-    filterValue: 'C++11',
-  },
-  {
-    id: 'go',
-    badge: 'GOLANG',
-    title: 'Go 服务端与运行时原理',
-    desc: 'Go 内存分配、defer 避坑指南、文件遍历与微信公众平台后端。',
-    filterType: 'category',
-    filterValue: 'go',
-  },
-  {
-    id: 'stl',
-    badge: 'STL CORE',
-    title: 'STL 容器与算法源码精解',
-    desc: '140 篇系统梳理 STL 容器内存结构与核心算法原理。',
-    filterType: 'category',
-    filterValue: 'STL容器',
-  },
-  {
-    id: 'acm',
-    badge: 'ALGORITHMS',
-    title: 'ACM 竞赛与面试手撕算法',
-    desc: 'LeetCode、链表二叉树、笔试高频题与经典数据结构实现。',
-    filterType: 'category',
-    filterValue: 'ACM学习',
-  },
-  {
-    id: 'life',
-    badge: 'DEV LOGS',
-    title: '架构师成长年记与随笔',
-    desc: '2018 总结、2022 久违、迁移历程与一线游戏服务端研发心路。',
-    filterType: 'category',
-    filterValue: '一点小心情',
-  },
-];
-
+// Authentic public repositories from github.com/coderguang with original descriptions
 export const PROJECTS = [
   {
     name: 'simplecs',
@@ -114,10 +40,7 @@ export const PROJECTS = [
     stack: 'cpp',
     stars: 10,
     forks: 3,
-    badge: 'FEATURED · FPS',
-    tagline: 'Unity 客户端 + CentOS C++ 服务端多人射击原型',
-    description: '完整的跨端实时联机射击游戏架构实践：前端采用 Unity (C#) 驱动角色与战斗表现，后端采用自研 CentOS C++ 网络服处理房间同步与战斗逻辑。',
-    tags: ['Unity', 'C++ Server', 'Realtime Sync', 'Multiplayer'],
+    description: 'Unity C# client + CentOS C++ server simple CS game',
     url: 'https://github.com/coderguang/simplecs',
   },
   {
@@ -126,10 +49,7 @@ export const PROJECTS = [
     stack: 'go',
     stars: 2,
     forks: 0,
-    badge: 'ENGINE CORE',
-    tagline: '模块化 Go 后端游戏与通用服务基础引擎',
-    description: '面向游戏服务器与高并发后台服务的 Go 基础引擎框架，沉淀网络通信、日志调度、配置管理与组件化生命周期能力，支撑多项目快速孵化。',
-    tags: ['Golang', 'Game Server', 'Framework', 'Apache-2.0'],
+    description: 'GameEngine_go is a engine for other go project',
     url: 'https://github.com/coderguang/GameEngine_go',
   },
   {
@@ -138,10 +58,7 @@ export const PROJECTS = [
     stack: 'cpp',
     stars: 0,
     forks: 0,
-    badge: 'NATIVE C++',
-    tagline: '轻量级原生 C++ 游戏核心引擎',
-    description: '探索游戏引擎底层内存布局、主循环调度、网络事件派发与基础渲染抽象的原生 C++ 实验项目。',
-    tags: ['C++', 'Engine Design', 'Core Loop', 'Low-Level'],
+    description: 'just a mini game engine',
     url: 'https://github.com/coderguang/miniGameEngine',
   },
   {
@@ -150,10 +67,7 @@ export const PROJECTS = [
     stack: 'go',
     stars: 2,
     forks: 0,
-    badge: 'VOICE SERVER',
-    tagline: '实时游戏语音服务端解决方案',
-    description: '基于 Go 构建的低延迟游戏内置语音房间与频道转发服务端方案，专注稳定并发连接与轻量部署。',
-    tags: ['Golang', 'Voice Chat', 'Realtime', 'Room Server'],
+    description: '游戏语音服解决方案',
     url: 'https://github.com/coderguang/YY_go',
   },
   {
@@ -162,10 +76,7 @@ export const PROJECTS = [
     stack: 'go',
     stars: 0,
     forks: 0,
-    badge: 'CONFIG TOOL',
-    tagline: '游戏策划 Excel 配表一键编译 JSON / Lua',
-    description: '专为游戏研发管线打造的高速配表解析器，将策划维护的 .xlsx 数值表稳定导出为服务端 JSON 与客户端 Lua 数据结构。',
-    tags: ['Golang', 'Excel', 'JSON / Lua', 'Game Pipeline'],
+    description: 'parse xlsx file to json and lua ,use for game config',
     url: 'https://github.com/coderguang/xlsxToJson',
   },
   {
@@ -174,10 +85,7 @@ export const PROJECTS = [
     stack: 'go',
     stars: 0,
     forks: 0,
-    badge: 'AUTOMATION',
-    tagline: '高价值域名到期监控与自动邮件预警引擎',
-    description: '自动定时轮询检测域名注册状态与到期时间窗口，在高价值域名即将释放可抢注时第一时间发送邮件通知。',
-    tags: ['Golang', 'WHOIS', 'Alerting', 'Apache-2.0'],
+    description: 'auto check domain regist status and expiry time,notice by mail when a high value domain can be registed!',
     url: 'https://github.com/coderguang/domainCheck_go',
   },
   {
@@ -186,22 +94,16 @@ export const PROJECTS = [
     stack: 'go',
     stars: 1,
     forks: 0,
-    badge: 'DATA SERVICE',
-    tagline: '多城市车牌摇号数据采集与推送中枢',
-    description: '整合广州、深圳、杭州等多城摇号结果爬虫与小程序推送服务，将采集与通知合并重构，兼顾高可靠与极简运维。',
-    tags: ['Golang', 'Crawler', 'WeChat MiniApp', 'Notification'],
+    description: 'spider and notice merge to this，optimize code',
     url: 'https://github.com/coderguang/xcxYaohao',
   },
   {
-    name: 'PySyncObj · bugReport',
-    lang: 'Python / Go',
+    name: 'PySyncObj',
+    lang: 'Python',
     stack: 'python',
     stars: 0,
     forks: 0,
-    badge: 'INFRA & RAFT',
-    tagline: 'Raft 分布式一致性复制与全端异常上报工具集',
-    description: '围绕 Raft 共识协议（PySyncObj）、异常崩溃采集（bugReport）及微信 Token 中控（wxTokenCenter）构建的线上基础设施组件。',
-    tags: ['Python', 'Raft Consensus', 'Telemetry', 'Infra'],
+    description: 'A library for replicating your python class between multiple servers, based on raft protocol',
     url: 'https://github.com/coderguang/PySyncObj',
   },
 ];

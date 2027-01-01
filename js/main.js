@@ -1,41 +1,25 @@
 /**
- * Royalchen UE5 Personal Website — Application Bootstrap
+ * Royalchen UE5 Theme — Application Bootstrap
  */
 import { UE5Engine } from './ue5-engine.js';
 import { SoundEngine } from './ue5-audio.js';
 import { ViewportHUD } from './ue5-hud.js';
 import { CodexReader } from './ue5-codex.js';
 import { CommandPalette } from './ue5-cmd.js';
-import { ServerTopologySim } from './ue5-sim.js';
-import { PROFILE, ARCHITECT_NODES, PROJECTS } from './ue5-profile.js';
+import { PROFILE, PROJECTS } from './ue5-profile.js';
 
 function escapeHtml(s) {
   return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 }
 
-function renderArchitectNodes() {
-  const container = document.getElementById('architect-grid');
-  if (!container) return;
-  container.innerHTML = ARCHITECT_NODES.map(
-    (node) => `
-    <article class="ue-card blueprint-card accent-${node.accent}" data-tilt>
-      <div class="bp-header">
-        <span class="bp-pin left"></span>
-        <span class="bp-code">${node.code}</span>
-        <span class="bp-sub">${node.subtitle}</span>
-        <span class="bp-pin right"></span>
-      </div>
-      <h3 class="bp-title">${escapeHtml(node.title)}</h3>
-      <p class="bp-desc">${escapeHtml(node.summary)}</p>
-      <div class="bp-specs">
-        ${node.specs.map((sp) => `<span class="spec-chip">${escapeHtml(sp)}</span>`).join('')}
-      </div>
-      <div class="bp-foot">
-        <span class="bp-metric-label">${node.metrics.label}</span>
-        <span class="bp-metric-val">${node.metrics.value}</span>
-      </div>
-    </article>`
-  ).join('');
+let toastTimer = null;
+function showToast(msg) {
+  const el = document.getElementById('ue-toast');
+  if (!el) return;
+  el.textContent = msg;
+  el.classList.add('show');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => el.classList.remove('show'), 2600);
 }
 
 function renderProjects(filter = 'all') {
@@ -44,52 +28,42 @@ function renderProjects(filter = 'all') {
   const list = filter === 'all' ? PROJECTS : PROJECTS.filter((p) => p.stack === filter);
   container.innerHTML = list
     .map(
-      (p, idx) => `
-    <a class="ue-card project-card ${idx === 0 && filter === 'all' ? 'featured' : ''}" href="${p.url}" target="_blank" rel="noopener noreferrer" data-tilt>
+      (p) => `
+    <a class="ue-card project-card" href="${p.url}" target="_blank" rel="noopener noreferrer" data-sheen>
       <div class="proj-top">
-        <span class="proj-badge">${escapeHtml(p.badge)}</span>
         <span class="proj-lang">${escapeHtml(p.lang)}</span>
-      </div>
-      <div class="proj-head">
-        <h3 class="proj-name">${escapeHtml(p.name)}</h3>
         <div class="proj-stats">
           ${p.stars > 0 ? `<span class="stat-pill">★ ${p.stars}</span>` : ''}
           ${p.forks > 0 ? `<span class="stat-pill">⑂ ${p.forks}</span>` : ''}
         </div>
       </div>
-      <div class="proj-tagline">${escapeHtml(p.tagline)}</div>
+      <h3 class="proj-name">${escapeHtml(p.name)}</h3>
       <p class="proj-desc">${escapeHtml(p.description)}</p>
-      <div class="proj-tags">
-        ${p.tags.map((t) => `<span>${escapeHtml(t)}</span>`).join('')}
-      </div>
       <div class="proj-link-row">
-        <span>INSPECT REPOSITORY</span>
+        <span>GitHub</span>
         <span class="arrow">↗</span>
       </div>
     </a>`
     )
     .join('');
 
-  bindCardTilt(container);
+  bindSpecularSheen(container);
 }
 
-function bindCardTilt(scope = document) {
-  scope.querySelectorAll('[data-tilt]').forEach((card) => {
+// Pure CSS custom property specular tracking (never mutates transform on pointermove, so clicks never miss!)
+function bindSpecularSheen(scope = document) {
+  scope.querySelectorAll('[data-sheen]').forEach((card) => {
     card.addEventListener('pointermove', (e) => {
       const rect = card.getBoundingClientRect();
-      const x = (e.clientX - rect.left) / rect.width;
-      const y = (e.clientY - rect.top) / rect.height;
-      card.style.setProperty('--mx', `${(x * 100).toFixed(1)}%`);
-      card.style.setProperty('--my', `${(y * 100).toFixed(1)}%`);
-      const rx = (0.5 - y) * 6;
-      const ry = (x - 0.5) * 7;
-      card.style.transform = `perspective(900px) rotateX(${rx.toFixed(2)}deg) rotateY(${ry.toFixed(2)}deg) translateY(-3px)`;
+      const x = ((e.clientX - rect.left) / Math.max(rect.width, 1)) * 100;
+      const y = ((e.clientY - rect.top) / Math.max(rect.height, 1)) * 100;
+      card.style.setProperty('--mx', `${x.toFixed(1)}%`);
+      card.style.setProperty('--my', `${y.toFixed(1)}%`);
     });
-    card.addEventListener('pointerleave', () => { card.style.transform = ''; });
   });
 }
 
-function initScrollRevealAndNav(engine) {
+function initScrollRevealAndNav(engine, codex) {
   const sections = [...document.querySelectorAll('section[data-chapter]')];
   const navLinks = [...document.querySelectorAll('.nav-link[data-target]')];
 
@@ -102,7 +76,7 @@ function initScrollRevealAndNav(engine) {
     const bar = document.getElementById('scroll-telemetry-fill');
     if (bar) bar.style.height = `${Math.min(100, progress * 100)}%`;
 
-    let currentId = sections[0]?.id || 'nexus';
+    let currentId = sections[0]?.id || 'home';
     const probeY = window.scrollY + window.innerHeight * 0.36;
     for (const sec of sections) {
       if (sec.offsetTop <= probeY) currentId = sec.id;
@@ -113,6 +87,22 @@ function initScrollRevealAndNav(engine) {
   window.addEventListener('scroll', onScroll, { passive: true });
   onScroll();
 
+  const revealAllInSection = (id) => {
+    const sec = document.getElementById(id);
+    if (!sec) return;
+    sec.querySelectorAll('.reveal').forEach((el) => el.classList.add('in-view'));
+  };
+
+  // Ensure clicking any internal anchor closes reader (if open) and immediately reveals target section
+  document.querySelectorAll('a[href^="#"]').forEach((a) => {
+    a.addEventListener('click', () => {
+      const id = a.getAttribute('href').slice(1);
+      if (!id || id.startsWith('/post/')) return;
+      codex?.closePost(false);
+      revealAllInSection(id);
+    });
+  });
+
   const observer = new IntersectionObserver(
     (entries) => {
       for (const entry of entries) {
@@ -122,34 +112,55 @@ function initScrollRevealAndNav(engine) {
         }
       }
     },
-    { threshold: 0.08, rootMargin: '0px 0px -40px 0px' }
+    { threshold: 0.01 }
   );
   document.querySelectorAll('.reveal').forEach((el) => observer.observe(el));
+
+  // Safety guarantee: never allow any section to stay hidden
+  setTimeout(() => {
+    document.querySelectorAll('.reveal:not(.in-view)').forEach((el) => {
+      if (el.getBoundingClientRect().top < window.innerHeight * 1.4) {
+        el.classList.add('in-view');
+      }
+    });
+  }, 500);
 }
 
-function bindContactActions(sound, hud) {
+function bindActions(sound, hud) {
   document.getElementById('hero-freecam-cta')?.addEventListener('click', () => hud.toggleFreeCam(true));
 
-  document.getElementById('copy-email-btn')?.addEventListener('click', async (e) => {
-    const btn = e.currentTarget;
+  document.getElementById('copy-email-btn')?.addEventListener('click', async () => {
     try {
       await navigator.clipboard.writeText(PROFILE.email);
-      const orig = btn.textContent;
-      btn.textContent = '已复制邮箱 ✓';
+      showToast(`已复制邮箱：${PROFILE.email}`);
       sound?.playSelect();
-      setTimeout(() => (btn.textContent = orig), 2000);
-    } catch {}
+    } catch {
+      showToast(`邮箱：${PROFILE.email}`);
+    }
   });
 
-  document.getElementById('copy-qq-btn')?.addEventListener('click', async (e) => {
-    const btn = e.currentTarget;
+  document.getElementById('copy-qq-btn')?.addEventListener('click', async () => {
     try {
       await navigator.clipboard.writeText(PROFILE.qqGroup);
-      const orig = btn.textContent;
-      btn.textContent = '已复制群号 ✓';
+      showToast(`已复制学习交流群：${PROFILE.qqGroup}`);
       sound?.playSelect();
-      setTimeout(() => (btn.textContent = orig), 2000);
-    } catch {}
+    } catch {
+      showToast(`学习交流群：${PROFILE.qqGroup}`);
+    }
+  });
+
+  document.getElementById('toggle-contact-qr')?.addEventListener('click', () => {
+    document.getElementById('contact-reward-qrs')?.classList.toggle('open');
+    sound?.playTick();
+  });
+
+  // Always give immediate visible feedback on mailto: links (even when OS has no default mail app)
+  document.querySelectorAll('[data-mailto]').forEach((link) => {
+    link.addEventListener('click', async () => {
+      const addr = link.dataset.mailto;
+      try { await navigator.clipboard.writeText(addr); } catch {}
+      showToast(`已复制 ${addr}，并尝试调用邮件客户端`);
+    });
   });
 
   document.querySelectorAll('[data-proj-filter]').forEach((btn) => {
@@ -186,23 +197,20 @@ function bootstrap() {
   }
 
   hud = new ViewportHUD(engine, sound);
-
-  renderArchitectNodes();
-  new ServerTopologySim('server-sim-mount', sound);
   renderProjects('all');
-  bindCardTilt(document);
 
   let palette = null;
   const codex = new CodexReader({
     engine,
     sound,
+    notify: showToast,
     onPostsLoaded: (posts) => palette?.setPosts(posts),
   });
   palette = new CommandPalette({ hud, codex, sound });
   codex.init();
 
-  initScrollRevealAndNav(engine);
-  bindContactActions(sound, hud);
+  initScrollRevealAndNav(engine, codex);
+  bindActions(sound, hud);
 
   requestAnimationFrame(() => {
     requestAnimationFrame(() => {

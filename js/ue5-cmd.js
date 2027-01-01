@@ -43,34 +43,40 @@ export class CommandPalette {
   _buildStaticCommands() {
     return [
       ...VIEW_MODES.map((m) => ({
-        group: 'UE5 VIEWPORT',
-        title: `切换渲染视口：${m.label}`,
+        group: 'UE5 视口',
+        title: `切换渲染模式：${m.label}`,
         sub: `快捷键 ${m.id + 1}`,
         run: () => this.hud.setViewMode(m.id),
       })),
       {
-        group: 'UE5 VIEWPORT',
+        group: 'UE5 视口',
         title: '进入 / 退出 3D 自由视角 (Free Cam)',
         sub: '拖拽旋转 · 滚轮缩放 · WASD 飞行',
         run: () => this.hud.toggleFreeCam(),
       },
       {
-        group: 'NAVIGATION',
-        title: '跳转到服务端架构蓝图与拓扑模拟器',
-        sub: '#architect',
-        run: () => document.getElementById('architect')?.scrollIntoView({ behavior: 'smooth' }),
+        group: '站内导航',
+        title: '博主其人',
+        sub: '#about',
+        run: () => { this.codex.closePost(false); document.getElementById('about')?.scrollIntoView({ behavior: 'smooth' }); },
       },
       {
-        group: 'NAVIGATION',
-        title: '跳转到开源项目矩阵 (Projects)',
+        group: '站内导航',
+        title: '个人项目',
         sub: '#projects',
-        run: () => document.getElementById('projects')?.scrollIntoView({ behavior: 'smooth' }),
+        run: () => { this.codex.closePost(false); document.getElementById('projects')?.scrollIntoView({ behavior: 'smooth' }); },
       },
       {
-        group: 'NAVIGATION',
-        title: '跳转到技术档案库 (537 Articles)',
+        group: '站内导航',
+        title: '所有文章',
         sub: '#codex',
-        run: () => document.getElementById('codex')?.scrollIntoView({ behavior: 'smooth' }),
+        run: () => { this.codex.closePost(false); document.getElementById('codex')?.scrollIntoView({ behavior: 'smooth' }); },
+      },
+      {
+        group: '站内导航',
+        title: '留言板',
+        sub: '#contact',
+        run: () => { this.codex.closePost(false); document.getElementById('contact')?.scrollIntoView({ behavior: 'smooth' }); },
       },
     ];
   }
@@ -84,9 +90,9 @@ export class CommandPalette {
       ? this.posts.filter((p) => `${p.title} ${p.categories.join(' ')} ${p.date}`.toLowerCase().includes(q))
       : this.posts
     )
-      .slice(0, q ? 10 : 5)
+      .slice(0, q ? 12 : 6)
       .map((p) => ({
-        group: 'CODEX ARCHIVE',
+        group: '文章',
         title: p.title,
         sub: `${p.date} · ${p.categories[0] || '技术归档'} · ${p.words} 字`,
         run: () => this.codex.openPost(p.slug),
@@ -97,7 +103,7 @@ export class CommandPalette {
 
     if (!this.elList) return;
     if (this.items.length === 0) {
-      this.elList.innerHTML = `<div class="cmd-empty">未找到匹配的命令或文章</div>`;
+      this.elList.innerHTML = `<div class="cmd-empty">未找到匹配的文章或指令</div>`;
       return;
     }
 

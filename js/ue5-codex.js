@@ -1,7 +1,9 @@
 /**
- * The Codex — 537+ Technical Articles Archive, Curated Tracks & Chunk-Cached Markdown Reader
+ * All Articles Archive & Chunk-Cached Article Reader
+ * - Uses real <a href="#/post/<slug>"> cards so normal click, middle-click, and right-click all work natively
+ * - Full bidirectional hash routing (Back/Forward & anchor navigation cleanly close/open reader)
  */
-import { PROFILE, CURATED_TRACKS } from './ue5-profile.js';
+import { PROFILE } from './ue5-profile.js';
 
 const PAGE_SIZE = 12;
 
@@ -10,10 +12,11 @@ function escapeHtml(s) {
 }
 
 export class CodexReader {
-  constructor({ engine, sound, onPostsLoaded }) {
+  constructor({ engine, sound, onPostsLoaded, notify }) {
     this.engine = engine;
     this.sound = sound;
     this.onPostsLoaded = onPostsLoaded;
+    this.notify = notify;
 
     this.posts = [];
     this.postMetaMap = new Map();
@@ -26,13 +29,13 @@ export class CodexReader {
     this.searchQuery = '';
     this.currentSlug = null;
 
-    this.elTracks = document.getElementById('codex-tracks');
     this.elGrid = document.getElementById('codex-grid');
     this.elCats = document.getElementById('codex-categories');
     this.elYears = document.getElementById('codex-year-bars');
     this.elSearch = document.getElementById('codex-search');
     this.elSummary = document.getElementById('codex-result-count');
     this.elLoadMore = document.getElementById('codex-load-more');
+    this.elAboutBars = document.getElementById('about-cat-bars');
 
     this.elModal = document.getElementById('reader-modal');
     this.elProgress = document.getElementById('reader-progress');
@@ -54,13 +57,13 @@ export class CodexReader {
         fetch('./data/posts-index.json'),
         fetch('./data/stats.json'),
       ]);
-      if (!postsRes.ok || !statsRes.ok) throw new Error('Failed to load codex index');
+      if (!postsRes.ok || !statsRes.ok) throw new Error('Failed to load posts index');
       this.posts = await postsRes.json();
       this.stats = await statsRes.json();
       this.postMetaMap = new Map(this.posts.map((p) => [p.slug, p]));
 
       this._hydrateGlobalCounters();
-      this._renderCuratedTracks();
+      this._renderAboutCategoryBars();
       this._renderYearChart();
       this._renderCategories();
       this._applyFilters();
@@ -69,7 +72,7 @@ export class CodexReader {
       this._checkHashRoute();
     } catch (err) {
       if (this.elGrid) {
-        this.elGrid.innerHTML = `<div class="codex-empty">无法加载文章索引（请通过本地 HTTP 服务或 GitHub Pages 访问）。</div>`;
+        this.elGrid.innerHTML = `<div class="codex-empty">无法加载文章索引，请刷新重试。</div>`;
       }
       console.error(err);
     }
@@ -83,23 +86,26 @@ export class CodexReader {
     document.querySelectorAll('[data-stat-words]').forEach((el) => {
       el.textContent = `${(this.stats.totalWords / 10000).toFixed(1)}W+`;
     });
+    document.querySelectorAll('[data-stat-cats]').forEach((el) => {
+      el.textContent = String(this.stats.categories.length);
+    });
   }
 
-  _renderCuratedTracks() {
-    if (!this.elTracks || !this.stats) return;
-    const catCount = new Map(this.stats.categories.map((c) => [c.name, c.count]));
-    this.elTracks.innerHTML = CURATED_TRACKS.map((tr) => {
-      const cnt = catCount.get(tr.filterValue) || 0;
-      return `
-      <button type="button" class="track-card" data-track-cat="${escapeHtml(tr.filterValue)}">
-        <div class="track-top">
-          <span class="track-badge">${tr.badge}</span>
-          <span class="track-cnt">${cnt} 篇</span>
-        </div>
-        <strong>${escapeHtml(tr.title)}</strong>
-        <small>${escapeHtml(tr.desc)}</small>
-      </button>`;
-    }).join('');
+  _renderAboutCategoryBars() {
+    if (!this.elAboutBars || !this.stats) return;
+    const top = this.stats.categories.slice(0, 10);
+    const maxCnt = Math.max(...top.map((c) => c.count), 1);
+    this.elAboutBars.innerHTML = top
+      .map((c) => {
+        const pct = Math.max(8, Math.round((c.count / maxCnt) * 100));
+        return `
+        <button type="button" class="cat-bar-row" data-jump-cat="${escapeHtml(c.name)}">
+          <span class="cat-bar-name">${escapeHtml(c.name)}</span>
+          <span class="cat-bar-track"><span class="cat-bar-fill" style="width:${pct}%"></span></span>
+          <span class="cat-bar-cnt">${c.count} 篇</span>
+        </button>`;
+      })
+      .join('');
   }
 
   _renderYearChart() {
@@ -108,7 +114,7 @@ export class CodexReader {
     const items = [
       `<button type="button" class="year-chip ${this.activeYear === 'ALL' ? 'active' : ''}" data-year="ALL">
         <span class="year-bar-wrap"><span class="year-bar" style="height:100%"></span></span>
-        <span class="year-label">ALL</span>
+        <span class="year-label">全部</span>
         <span class="year-num">${this.stats.totalPosts}</span>
       </button>`,
       ...this.stats.years.map((y) => {
@@ -125,9 +131,9 @@ export class CodexReader {
 
   _renderCategories() {
     if (!this.elCats || !this.stats) return;
-    const topCats = this.stats.categories.slice(0, 14);
+    const topCats = this.stats.categories.slice(0, 16);
     const html = [
-      `<button type="button" class="cat-pill ${this.activeCategory === 'ALL' ? 'active' : ''}" data-cat="ALL">全部归档 <span>${this.stats.totalPosts}</span></button>`,
+      `<button type="button" class="cat-pill ${this.activeCategory === 'ALL' ? 'active' : ''}" data-cat="ALL">全部 <span>${this.stats.totalPosts}</span></button>`,
       ...topCats.map(
         (c) => `<button type="button" class="cat-pill ${this.activeCategory === c.name ? 'active' : ''}" data-cat="${escapeHtml(c.name)}">${escapeHtml(c.name)} <span>${c.count}</span></button>`
       ),
@@ -142,7 +148,6 @@ export class CodexReader {
     if (this.elSearch) this.elSearch.value = '';
     this.elYears?.querySelectorAll('.year-chip').forEach((b) => b.classList.toggle('active', b.dataset.year === 'ALL'));
     this.elCats?.querySelectorAll('.cat-pill').forEach((b) => b.classList.toggle('active', b.dataset.cat === catName));
-    this.elTracks?.querySelectorAll('.track-card').forEach((b) => b.classList.toggle('active', b.dataset.trackCat === catName));
     this._applyFilters();
     this.sound?.playSelect();
   }
@@ -165,11 +170,11 @@ export class CodexReader {
   _renderGrid() {
     if (!this.elGrid) return;
     if (this.elSummary) {
-      this.elSummary.textContent = `MATCHING ${this.filtered.length} / ${this.posts.length} ARCHIVES`;
+      this.elSummary.textContent = `共 ${this.filtered.length} / ${this.posts.length} 篇文章`;
     }
 
     if (this.filtered.length === 0) {
-      this.elGrid.innerHTML = `<div class="codex-empty">未检索到匹配的技术档案，请尝试切换分类或关键词。</div>`;
+      this.elGrid.innerHTML = `<div class="codex-empty">没有找到匹配的文章，请尝试切换分类或关键词。</div>`;
       if (this.elLoadMore) this.elLoadMore.style.display = 'none';
       return;
     }
@@ -178,7 +183,7 @@ export class CodexReader {
     this.elGrid.innerHTML = slice
       .map(
         (p) => `
-      <article class="codex-card" data-open-post="${escapeHtml(p.slug)}" tabindex="0" role="button">
+      <a class="codex-card" href="#/post/${encodeURIComponent(p.slug)}" data-open-post="${escapeHtml(p.slug)}">
         <div class="codex-card-top">
           <span class="codex-cat">${escapeHtml(p.categories[0] || '技术归档')}</span>
           <span class="codex-date">${escapeHtml(p.date)}</span>
@@ -186,17 +191,17 @@ export class CodexReader {
         <h3 class="codex-card-title">${escapeHtml(p.title)}</h3>
         <p class="codex-card-excerpt">${escapeHtml(p.excerpt)}</p>
         <div class="codex-card-foot">
-          <span>${p.words.toLocaleString()} 字 · ${p.minutes} min read</span>
-          <span class="codex-open-hint">READ FILE →</span>
+          <span>${p.words.toLocaleString()} 字 · ${p.minutes} 分钟</span>
+          <span class="codex-open-hint">展开全文 →</span>
         </div>
-      </article>`
+      </a>`
       )
       .join('');
 
     if (this.elLoadMore) {
       const remaining = this.filtered.length - this.visibleCount;
       this.elLoadMore.style.display = remaining > 0 ? 'inline-flex' : 'none';
-      this.elLoadMore.textContent = `载入更多档案 (剩余 ${remaining} 篇)`;
+      this.elLoadMore.textContent = `加载更多文章（剩余 ${remaining} 篇）`;
     }
   }
 
@@ -212,7 +217,6 @@ export class CodexReader {
     const chunk = this.chunkCache.get(chunkIdx);
     if (chunk[slug]) return chunk[slug];
 
-    // Fallback scan if slug wasn't in expected chunk
     const totalChunks = this.stats?.chunkCount || 8;
     for (let i = 0; i < totalChunks; i++) {
       if (!this.chunkCache.has(i)) {
@@ -230,7 +234,10 @@ export class CodexReader {
     this.sound?.playSelect();
 
     if (pushHash) {
-      history.replaceState(null, '', `#/post/${encodeURIComponent(slug)}`);
+      const targetHash = `#/post/${encodeURIComponent(slug)}`;
+      if (location.hash !== targetHash) {
+        history.pushState(null, '', targetHash);
+      }
     }
 
     this.elModal.classList.add('open');
@@ -238,8 +245,8 @@ export class CodexReader {
     document.body.classList.add('reader-open');
     if (this.engine) this.engine.readerDim = 1.0;
 
-    if (this.elReaderTitle) this.elReaderTitle.textContent = 'LOADING ARCHIVE...';
-    if (this.elReaderBody) this.elReaderBody.innerHTML = '<div class="reader-loading">正在解密文档数据流...</div>';
+    if (this.elReaderTitle) this.elReaderTitle.textContent = '加载中...';
+    if (this.elReaderBody) this.elReaderBody.innerHTML = '<div class="reader-loading">正在加载文章内容...</div>';
     if (this.elReaderScroll) this.elReaderScroll.scrollTop = 0;
     if (this.elProgress) this.elProgress.style.width = '0%';
 
@@ -247,8 +254,8 @@ export class CodexReader {
       const post = await this._loadPostFromChunk(slug);
       this._renderPostDetail(post);
     } catch {
-      if (this.elReaderTitle) this.elReaderTitle.textContent = '文档未找到';
-      if (this.elReaderBody) this.elReaderBody.innerHTML = '<p>该历史档案可能尚未编译或路径已变更。</p>';
+      if (this.elReaderTitle) this.elReaderTitle.textContent = '文章未找到';
+      if (this.elReaderBody) this.elReaderBody.innerHTML = '<p>未能加载该文章，请返回文章列表重试。</p>';
     }
   }
 
@@ -258,8 +265,8 @@ export class CodexReader {
       const cats = post.categories.map((c) => `<span class="meta-badge">${escapeHtml(c)}</span>`).join('');
       this.elReaderMeta.innerHTML = `
         ${cats}
-        <span class="meta-item">DATE // ${escapeHtml(post.date.slice(0, 10))}</span>
-        <span class="meta-item">${post.words.toLocaleString()} WORDS · ~${post.minutes} MIN</span>
+        <span class="meta-item">${escapeHtml(post.date.slice(0, 10))}</span>
+        <span class="meta-item">${post.words.toLocaleString()} 字 · 约 ${post.minutes} 分钟</span>
       `;
     }
 
@@ -269,16 +276,16 @@ export class CodexReader {
         `
         <div class="reader-reward">
           <div class="reward-copy">
-            <strong>感谢阅读 · 勿忘初心，Just Keep Move.</strong>
-            <span>如果这篇技术手记对你有启发，欢迎交流或请作者喝杯咖啡。</span>
+            <strong>感谢支持</strong>
+            <span>勿忘初心，just keep move .</span>
           </div>
           <div class="reward-actions">
             <button type="button" class="ue-btn ghost sm" data-copy-link>复制文章链接</button>
             <button type="button" class="ue-btn primary sm" data-toggle-qr>打赏支持</button>
           </div>
           <div class="reward-qrs" id="reader-reward-qrs">
-            <div class="qr-card"><img src="${PROFILE.weixinQr}" alt="微信赞赏" loading="lazy" /><span>微信赞赏</span></div>
-            <div class="qr-card"><img src="${PROFILE.alipayQr}" alt="支付宝赞赏" loading="lazy" /><span>支付宝赞赏</span></div>
+            <div class="qr-card"><img src="${PROFILE.weixinQr}" alt="微信赞赏" loading="lazy" /><span>微信</span></div>
+            <div class="qr-card"><img src="${PROFILE.alipayQr}" alt="支付宝赞赏" loading="lazy" /><span>支付宝</span></div>
           </div>
         </div>`;
     }
@@ -286,37 +293,37 @@ export class CodexReader {
     if (this.elReaderToc) {
       if (post.toc && post.toc.length > 0) {
         this.elReaderToc.innerHTML =
-          `<div class="toc-heading">DOCUMENT OUTLINE</div>` +
+          `<div class="toc-heading">文章目录</div>` +
           post.toc
             .map((h) => `<a href="#${h.id}" class="toc-link lvl-${h.level}" data-toc-target="${h.id}">${escapeHtml(h.text)}</a>`)
             .join('');
       } else {
-        this.elReaderToc.innerHTML = `<div class="toc-heading">DOCUMENT OUTLINE</div><div class="toc-empty">本文为单节技术记录</div>`;
+        this.elReaderToc.innerHTML = `<div class="toc-heading">文章目录</div><div class="toc-empty">目录，不存在的…</div>`;
       }
     }
 
     if (this.elReaderNav) {
       this.elReaderNav.innerHTML = `
         <button type="button" class="nav-adj prev" ${post.prev ? `data-open-post="${escapeHtml(post.prev.slug)}"` : 'disabled'}>
-          <span class="adj-label">← NEWER ARCHIVE</span>
+          <span class="adj-label">← 上一篇</span>
           <span class="adj-title">${post.prev ? escapeHtml(post.prev.title) : '已是最新一篇'}</span>
         </button>
         <button type="button" class="nav-adj next" ${post.next ? `data-open-post="${escapeHtml(post.next.slug)}"` : 'disabled'}>
-          <span class="adj-label">OLDER ARCHIVE →</span>
-          <span class="adj-title">${post.next ? escapeHtml(post.next.title) : '已到达创世篇'}</span>
+          <span class="adj-label">下一篇 →</span>
+          <span class="adj-title">${post.next ? escapeHtml(post.next.title) : '已是最后一篇'}</span>
         </button>
       `;
     }
   }
 
-  closePost() {
+  closePost(updateHash = true) {
     if (!this.elModal?.classList.contains('open')) return;
     this.elModal.classList.remove('open');
     this.elModal.setAttribute('aria-hidden', 'true');
     document.body.classList.remove('reader-open');
     if (this.engine) this.engine.readerDim = 0.0;
     this.currentSlug = null;
-    if (location.hash.startsWith('#/post/')) {
+    if (updateHash && location.hash.startsWith('#/post/')) {
       history.replaceState(null, '', '#codex');
     }
     this.sound?.playTick();
@@ -324,15 +331,23 @@ export class CodexReader {
 
   _checkHashRoute() {
     const m = location.hash.match(/^#\/post\/(.+)$/);
-    if (m) this.openPost(decodeURIComponent(m[1]), false);
+    if (m) {
+      const slug = decodeURIComponent(m[1]);
+      if (slug !== this.currentSlug) {
+        this.openPost(slug, false);
+      }
+    } else if (this.elModal?.classList.contains('open')) {
+      // Browser Back button or anchor link navigated away from #/post/...
+      this.closePost(false);
+    }
   }
 
   _bindEvents() {
-    this.elTracks?.addEventListener('click', (e) => {
-      const card = e.target.closest('[data-track-cat]');
-      if (!card) return;
-      const cat = card.dataset.trackCat;
-      this.selectCategory(this.activeCategory === cat ? 'ALL' : cat);
+    this.elAboutBars?.addEventListener('click', (e) => {
+      const btn = e.target.closest('[data-jump-cat]');
+      if (!btn) return;
+      this.selectCategory(btn.dataset.jumpCat);
+      document.getElementById('codex')?.scrollIntoView({ behavior: 'smooth' });
     });
 
     this.elSearch?.addEventListener('input', (e) => {
@@ -345,7 +360,6 @@ export class CodexReader {
       if (!btn) return;
       this.activeCategory = btn.dataset.cat;
       this.elCats.querySelectorAll('.cat-pill').forEach((b) => b.classList.toggle('active', b === btn));
-      this.elTracks?.querySelectorAll('.track-card').forEach((b) => b.classList.toggle('active', b.dataset.trackCat === this.activeCategory));
       this._applyFilters();
       this.sound?.playTick();
     });
@@ -365,15 +379,13 @@ export class CodexReader {
       this.sound?.playTick();
     });
 
+    // Real <a> card click: allow Ctrl/Meta/Shift/middle-click in new tab, intercept normal click to open modal
     this.elGrid?.addEventListener('click', (e) => {
-      const card = e.target.closest('[data-open-post]');
-      if (card) this.openPost(card.dataset.openPost);
-    });
-    this.elGrid?.addEventListener('keydown', (e) => {
-      if (e.key === 'Enter' || e.key === ' ') {
-        const card = e.target.closest('[data-open-post]');
-        if (card) { e.preventDefault(); this.openPost(card.dataset.openPost); }
-      }
+      const card = e.target.closest('a[data-open-post]');
+      if (!card) return;
+      if (e.ctrlKey || e.metaKey || e.shiftKey || e.altKey || e.button !== 0) return;
+      e.preventDefault();
+      this.openPost(card.dataset.openPost);
     });
 
     document.getElementById('reader-close')?.addEventListener('click', () => this.closePost());
@@ -398,6 +410,7 @@ export class CodexReader {
         try {
           await navigator.clipboard.writeText(code);
           copyBtn.textContent = 'COPIED ✓';
+          this.notify?.('代码已复制到剪贴板');
           setTimeout(() => (copyBtn.textContent = 'COPY'), 1600);
         } catch {}
         return;
@@ -413,6 +426,7 @@ export class CodexReader {
         try {
           await navigator.clipboard.writeText(window.location.href);
           linkBtn.textContent = '链接已复制 ✓';
+          this.notify?.('文章链接已复制');
           setTimeout(() => (linkBtn.textContent = '复制文章链接'), 1800);
         } catch {}
         return;
@@ -440,5 +454,6 @@ export class CodexReader {
     });
 
     window.addEventListener('hashchange', () => this._checkHashRoute());
+    window.addEventListener('popstate', () => this._checkHashRoute());
   }
 }
