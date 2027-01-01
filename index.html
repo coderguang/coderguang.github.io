@@ -3,8 +3,8 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>ROYALCHEN // 游戏服务端架构师 · UE5 实时渲染个人主页</title>
-  <meta name="description" content="royalchen (coderguang) 个人主页与技术档案库 — 专注游戏服务器开发、分布式架构、C++/Go/Python 引擎研发与 541+ 篇技术手记。" />
+  <title>royalchen | 专注游戏服务器开发</title>
+  <meta name="description" content="游戏界的一枚码农 — 专注游戏服务器开发" />
   <meta name="theme-color" content="#06090f" />
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Cpolygon points='32,3 58,18 58,46 32,61 6,46 6,18' fill='%23070b12' stroke='%2338bdf8' stroke-width='3'/%3E%3Ctext x='32' y='40' text-anchor='middle' font-family='monospace' font-weight='700' font-size='26' fill='%23f59e0b'%3ER%3C/text%3E%3C/svg%3E" />
   <link rel="stylesheet" href="./css/ue5.css" />
@@ -13,11 +13,11 @@
   <!-- Boot Splash -->
   <div id="ue5-boot" aria-hidden="true">
     <div class="boot-ring"></div>
-    <div class="boot-text">INITIALIZING UE5 WEBGL2 PIPELINE // LUMEN · NANITE · NIAGARA</div>
+    <div class="boot-text">ROYALCHEN // UE5 WEBGL2 VIEWPORT</div>
   </div>
 
   <!-- Full-Screen Persistent Real-Time WebGL2 3D Viewport -->
-  <canvas id="ue5-viewport" aria-label="Interactive Unreal Engine 5 style 3D WebGL2 viewport"></canvas>
+  <canvas id="ue5-viewport" aria-label="Unreal Engine 5 style 3D WebGL2 background viewport"></canvas>
   <div class="viewport-scrim" aria-hidden="true"></div>
 
   <!-- CineCamera Corner Reticles -->
@@ -29,9 +29,9 @@
   <!-- Top Unreal Engine Editor Chrome Bar -->
   <header class="ue-topbar">
     <div class="topbar-left">
-      <a href="#nexus" class="brand-mark">
+      <a href="#home" class="brand-mark">
         <span class="brand-hex">R</span>
-        <span>ROYALCHEN</span>
+        <span>royalchen</span>
       </a>
 
       <div class="hud-pill-group">
@@ -56,21 +56,21 @@
         <span class="sep">|</span>
         <span id="tel-ms">16.6ms</span>
         <span class="sep">|</span>
-        <span>TRIS <b id="tel-tris">28.0K</b></span>
+        <span>TRIS <b id="tel-tris">30.8K</b></span>
       </div>
     </div>
 
     <div class="topbar-right">
       <nav class="top-nav" id="top-nav-links" aria-label="主导航">
-        <a href="#nexus" class="nav-link active" data-target="nexus"><span class="idx">01</span>NEXUS</a>
-        <a href="#architect" class="nav-link" data-target="architect"><span class="idx">02</span>ARCHITECT</a>
-        <a href="#projects" class="nav-link" data-target="projects"><span class="idx">03</span>PROJECTS</a>
-        <a href="#codex" class="nav-link" data-target="codex"><span class="idx">04</span>CODEX</a>
-        <a href="#contact" class="nav-link" data-target="contact"><span class="idx">05</span>CONTACT</a>
+        <a href="#home" class="nav-link active" data-target="home">主页</a>
+        <a href="#about" class="nav-link" data-target="about">博主其人</a>
+        <a href="#projects" class="nav-link" data-target="projects">个人项目</a>
+        <a href="#codex" class="nav-link" data-target="codex">所有文章</a>
+        <a href="#contact" class="nav-link" data-target="contact">留言板</a>
       </nav>
 
-      <button type="button" class="cmd-trigger" id="nav-cmd-btn" title="全局命令与文章搜索">
-        <span>SEARCH</span>
+      <button type="button" class="cmd-trigger" id="nav-cmd-btn" title="快速搜索文章或切换视口">
+        <span>搜索</span>
         <kbd>Ctrl K</kbd>
       </button>
 
@@ -82,16 +82,16 @@
   <aside class="fx-panel" id="hud-fx-panel" aria-label="UE5 Post-Process Inspector">
     <div class="fx-title">POST PROCESS · LUMEN INSPECTOR</div>
     <div class="fx-row">
-      <div class="fx-row-head"><span>EXPOSURE (ACES)</span><span id="fx-exposure-val">1.12</span></div>
-      <input type="range" id="fx-exposure" min="0.55" max="1.95" step="0.02" value="1.12" />
+      <div class="fx-row-head"><span>EXPOSURE (ACES)</span><span id="fx-exposure-val">1.14</span></div>
+      <input type="range" id="fx-exposure" min="0.55" max="1.95" step="0.02" value="1.14" />
     </div>
     <div class="fx-row">
-      <div class="fx-row-head"><span>ANAMORPHIC BLOOM</span><span id="fx-bloom-val">0.72</span></div>
-      <input type="range" id="fx-bloom" min="0.0" max="1.65" step="0.05" value="0.72" />
+      <div class="fx-row-head"><span>ANAMORPHIC BLOOM</span><span id="fx-bloom-val">0.74</span></div>
+      <input type="range" id="fx-bloom" min="0.0" max="1.65" step="0.05" value="0.74" />
     </div>
     <div class="fx-row">
-      <div class="fx-row-head"><span>LUMEN SUN ELEVATION</span><span id="fx-sun-elev-val">15°</span></div>
-      <input type="range" id="fx-sun-elev" min="0.06" max="1.05" step="0.02" value="0.26" />
+      <div class="fx-row-head"><span>LUMEN SUN ELEVATION</span><span id="fx-sun-elev-val">14°</span></div>
+      <input type="range" id="fx-sun-elev" min="0.06" max="1.05" step="0.02" value="0.25" />
     </div>
     <div class="fx-row">
       <div class="fx-row-head"><span>LUMEN SUN AZIMUTH</span><span id="fx-sun-azim-val">39°</span></div>
@@ -122,106 +122,110 @@
 
   <!-- Main Content Layers -->
   <main id="page-content">
-    <!-- 01 HERO / NEXUS -->
-    <section id="nexus" class="chapter hero-chapter" data-chapter="0">
+    <!-- 01 主页 -->
+    <section id="home" class="chapter hero-chapter" data-chapter="0">
       <div class="container">
         <div class="hero-inner">
           <div class="hero-eyebrow">
             <span class="pulse"></span>
-            <span>UE5 REAL-TIME WEBGL2 SHOWCASE · WWW.ROYALCHEN.COM</span>
+            <span>WWW.ROYALCHEN.COM · 游戏界的一枚码农</span>
           </div>
 
-          <h1 class="hero-title">ROYALCHEN</h1>
-          <p class="hero-subtitle">专注游戏服务器开发 · 分布式架构与引擎探索者</p>
+          <h1 class="hero-title">royalchen</h1>
+          <p class="hero-subtitle">专注游戏服务器开发</p>
           <p class="hero-motto">
-            爱游戏，爱编程，爱捣鼓，爱折腾。技术无极限，乐在其中；人力有穷尽，专注初心。勿忘初心，Just Keep Move.
+            爱游戏，爱编程，爱捣鼓，爱折腾<br />
+            技术无极限，乐在其中 · 人力有穷尽，专注初心<br />
+            勿忘初心，just keep move .
           </p>
 
           <div class="hero-actions">
-            <a href="#codex" class="ue-btn primary">探索技术档案 (<span data-stat-posts>537</span>)</a>
-            <a href="#projects" class="ue-btn ghost">查看开源矩阵</a>
-            <button type="button" class="ue-btn amber" id="hero-freecam-cta">进入 3D 自由视角</button>
+            <a href="#codex" class="ue-btn primary">所有文章 (<span data-stat-posts>537</span>)</a>
+            <a href="#projects" class="ue-btn ghost">个人项目</a>
+            <button type="button" class="ue-btn amber" id="hero-freecam-cta">3D 自由视角</button>
           </div>
 
           <div class="hero-metrics">
             <div class="metric-box">
               <span class="metric-val cyan" data-stat-posts>537</span>
-              <span class="metric-label">TECHNICAL POSTS</span>
+              <span class="metric-label">文章总数</span>
             </div>
             <div class="metric-box">
-              <span class="metric-val amber" data-stat-words>36.2W+</span>
-              <span class="metric-label">ARCHIVE WORDS</span>
+              <span class="metric-val amber" data-stat-words>36.1W+</span>
+              <span class="metric-label">累计字数</span>
             </div>
             <div class="metric-box">
-              <span class="metric-val">28</span>
-              <span class="metric-label">PUBLIC REPOS</span>
+              <span class="metric-val" data-stat-cats>20+</span>
+              <span class="metric-label">文章分类</span>
             </div>
             <div class="metric-box">
               <span class="metric-val">2015–2026</span>
-              <span class="metric-label">SERVER CRAFT</span>
+              <span class="metric-label">建站历程</span>
             </div>
           </div>
         </div>
       </div>
     </section>
 
-    <!-- 02 ARCHITECT / PROFILE & BLUEPRINT CAPABILITIES -->
-    <section id="architect" class="chapter" data-chapter="1">
+    <!-- 02 博主其人 -->
+    <section id="about" class="chapter" data-chapter="1">
       <div class="container">
         <div class="section-head reveal">
           <div>
-            <div class="section-kicker">02 // SYSTEM ARCHITECTURE</div>
-            <h2 class="section-title">博主其人 · 核心架构蓝图</h2>
-            <p class="section-desc">扎根广州的游戏服务端研发工程师，长期深耕 C++ / Go / Python 高并发游戏后端、引擎基础库与工程自动化工具链。</p>
+            <div class="section-kicker">ABOUT // 博主其人</div>
+            <h2 class="section-title">博主其人</h2>
           </div>
         </div>
 
-        <div class="architect-layout reveal">
-          <aside class="ue-card profile-dossier" data-tilt>
+        <div class="about-layout reveal">
+          <aside class="ue-card profile-dossier">
             <div class="dossier-head">
-              <img src="./img/head.jpg" alt="royalchen avatar" class="dossier-avatar" />
+              <img src="./img/head.jpg" alt="royalchen" class="dossier-avatar" />
               <div>
                 <h3 class="dossier-name">royalchen</h3>
-                <div class="dossier-role">@coderguang · Game Server Dev</div>
+                <div class="dossier-role">专注游戏服务器开发</div>
               </div>
             </div>
             <p class="dossier-bio">
-              游戏界的一枚码农，热衷把复杂系统拆解为高可靠、易维护的优雅架构。从 C++11 底层并发、Go 分布式游戏引擎，到 Python 集群与自动化研发工具，持续保持对技术边界的好奇心。
+              爱游戏，爱编程，爱捣鼓，爱折腾<br />
+              技术无极限，乐在其中<br />
+              人力有穷尽，专注初心<br />
+              专注于游戏服务器开发<br />
+              勿忘初心，just keep move .
             </p>
-            <div class="dossier-meta">
-              <div><span>BASE</span><strong>Guangzhou, China</strong></div>
-              <div><span>DOMAIN</span><strong>www.royalchen.com</strong></div>
-              <div><span>ORG</span><strong>NetEase / Game Backend</strong></div>
-              <div><span>STACK</span><strong>C++ · Go · Python · Unity</strong></div>
-            </div>
             <div class="dossier-links">
               <a href="https://github.com/coderguang" target="_blank" rel="noopener noreferrer" class="ue-btn ghost sm">GitHub ↗</a>
               <a href="https://blog.csdn.net/qq844352155" target="_blank" rel="noopener noreferrer" class="ue-btn ghost sm">CSDN ↗</a>
+              <a href="https://www.royalchen.com" class="ue-btn ghost sm">博客主页</a>
+              <a href="mailto:royalchen@royalchen.com" class="ue-btn ghost sm" data-mailto="royalchen@royalchen.com">邮件联系</a>
             </div>
           </aside>
 
-          <div class="architect-grid" id="architect-grid"></div>
+          <div class="ue-card category-overview">
+            <div class="overview-head">
+              <span class="bp-code">ARCHIVE OVERVIEW</span>
+              <span class="bp-sub">博客文章分类分布（点击可直达对应分类）</span>
+            </div>
+            <div class="overview-bars" id="about-cat-bars"></div>
+          </div>
         </div>
-
-        <!-- Live Interactive Distributed Game Server Blueprint Topology Simulator -->
-        <div class="ue-card sim-panel reveal" id="server-sim-mount"></div>
       </div>
     </section>
 
-    <!-- 03 OPEN SOURCE PROJECTS -->
+    <!-- 03 个人项目 -->
     <section id="projects" class="chapter" data-chapter="2">
       <div class="container">
         <div class="section-head reveal">
           <div>
-            <div class="section-kicker">03 // OPEN SOURCE FOUNDRY</div>
-            <h2 class="section-title">开源项目矩阵</h2>
-            <p class="section-desc">精选自 GitHub <code>coderguang</code> 的真实开源工程：覆盖游戏服务端引擎、实时语音、FPS 联机原型与研发效率工具。</p>
+            <div class="section-kicker">REPOSITORIES // 个人项目</div>
+            <h2 class="section-title">个人项目</h2>
+            <p class="section-desc">来自 <a href="https://github.com/coderguang" target="_blank" rel="noopener noreferrer" class="inline-accent-link">github.com/coderguang</a> 的公开仓库</p>
           </div>
-          <div class="filter-bar" role="tablist" aria-label="项目技术栈筛选">
-            <button type="button" class="filter-pill active" data-proj-filter="all">ALL STACK</button>
+          <div class="filter-bar" role="tablist" aria-label="项目语言筛选">
+            <button type="button" class="filter-pill active" data-proj-filter="all">全部</button>
             <button type="button" class="filter-pill" data-proj-filter="cpp">C++ / C#</button>
-            <button type="button" class="filter-pill" data-proj-filter="go">GOLANG</button>
-            <button type="button" class="filter-pill" data-proj-filter="python">PYTHON / INFRA</button>
+            <button type="button" class="filter-pill" data-proj-filter="go">Go</button>
+            <button type="button" class="filter-pill" data-proj-filter="python">Python</button>
           </div>
         </div>
 
@@ -229,25 +233,21 @@
       </div>
     </section>
 
-    <!-- 04 THE CODEX (ALL 541+ MIGRATED BLOG POSTS) -->
+    <!-- 04 所有文章 -->
     <section id="codex" class="chapter" data-chapter="3">
       <div class="container">
         <div class="section-head reveal">
           <div>
-            <div class="section-kicker">04 // THE TECHNICAL CODEX</div>
-            <h2 class="section-title">技术档案库 · 全量历史博客</h2>
-            <p class="section-desc">完整清洗并重构自历史博客的全部 <strong data-stat-posts>537</strong> 篇技术手记与成长年记（含 1,230+ 规范化高亮代码块），支持专题直达、实时全文检索与沉浸式阅读。</p>
+            <div class="section-kicker">ARCHIVES // 所有文章</div>
+            <h2 class="section-title">所有文章</h2>
           </div>
         </div>
-
-        <!-- Curated Reading Tracks -->
-        <div class="codex-tracks reveal" id="codex-tracks" aria-label="精选专题直达"></div>
 
         <div class="codex-toolbar reveal">
           <div class="codex-top-row">
             <div class="codex-search-wrap">
               <span class="codex-search-icon">⌕</span>
-              <input type="search" id="codex-search" placeholder="检索 537 篇文章标题、分类或关键词（如 C++11、Go、STL、Boost、2022）..." autocomplete="off" />
+              <input type="search" id="codex-search" placeholder="搜索文章标题、分类或关键词..." autocomplete="off" />
             </div>
             <div class="year-bars" id="codex-year-bars" aria-label="按年份筛选"></div>
           </div>
@@ -255,33 +255,35 @@
         </div>
 
         <div class="codex-result-bar">
-          <span id="codex-result-count">LOADING ARCHIVES...</span>
-          <span>TIP: 按 <kbd>Ctrl + K</kbd> 可在任意位置快速检索文章或切换 UE5 视口模式</span>
+          <span id="codex-result-count">加载文章索引中...</span>
+          <span>快捷键 <kbd>Ctrl + K</kbd> 支持全局搜索</span>
         </div>
 
         <div class="codex-grid" id="codex-grid"></div>
 
         <div class="codex-more-wrap">
-          <button type="button" class="ue-btn ghost" id="codex-load-more">载入更多档案</button>
+          <button type="button" class="ue-btn ghost" id="codex-load-more">加载更多文章</button>
         </div>
       </div>
     </section>
 
-    <!-- 05 CONTACT / UPLINK -->
+    <!-- 05 留言板 -->
     <section id="contact" class="chapter" data-chapter="4">
       <div class="container">
         <div class="ue-card contact-panel reveal">
           <div>
-            <div class="section-kicker">05 // DIRECT UPLINK</div>
-            <h2>保持联络 · 共同探索技术边界</h2>
-            <p>
-              无论是游戏服务器架构探讨、分布式引擎实践、开源项目交流，还是单纯聊聊代码与生活，都欢迎随时联系我。
-            </p>
+            <div class="section-kicker">GUESTBOOK // 留言板</div>
+            <h2>留言板</h2>
+            <p>你可以在这里给我留言。</p>
             <div class="contact-btns">
-              <a href="mailto:royalchen@royalchen.com" class="ue-btn primary">发送邮件</a>
-              <button type="button" class="ue-btn ghost" id="copy-email-btn">复制邮箱地址</button>
-              <button type="button" class="ue-btn amber" id="copy-qq-btn">复制交流群 327124248</button>
-              <a href="https://github.com/coderguang/coderguang.github.io" target="_blank" rel="noopener noreferrer" class="ue-btn ghost">GitHub 源码 ↗</a>
+              <a href="mailto:royalchen@royalchen.com" class="ue-btn primary" data-mailto="royalchen@royalchen.com">发送邮件</a>
+              <button type="button" class="ue-btn ghost" id="copy-email-btn">复制邮箱</button>
+              <button type="button" class="ue-btn amber" id="copy-qq-btn">复制学习交流群</button>
+              <button type="button" class="ue-btn ghost" id="toggle-contact-qr">打赏支持</button>
+            </div>
+            <div class="reward-qrs" id="contact-reward-qrs">
+              <div class="qr-card"><img src="./img/weixin.png" alt="微信赞赏" loading="lazy" /><span>微信</span></div>
+              <div class="qr-card"><img src="./img/alipay.jpg" alt="支付宝赞赏" loading="lazy" /><span>支付宝</span></div>
             </div>
           </div>
 
@@ -290,14 +292,13 @@
               <span class="term-dot r"></span>
               <span class="term-dot y"></span>
               <span class="term-dot g"></span>
-              <span>royalchen@nexus-core:~</span>
+              <span>royalchen@www.royalchen.com</span>
             </div>
-            <div><span class="term-k">EMAIL</span>     :: <span class="term-v"><a href="mailto:royalchen@royalchen.com">royalchen@royalchen.com</a></span></div>
-            <div><span class="term-k">GITHUB</span>    :: <span class="term-v"><a href="https://github.com/coderguang" target="_blank" rel="noopener noreferrer">github.com/coderguang</a></span></div>
-            <div><span class="term-k">CSDN</span>      :: <span class="term-v"><a href="https://blog.csdn.net/qq844352155" target="_blank" rel="noopener noreferrer">blog.csdn.net/qq844352155</a></span></div>
-            <div><span class="term-k">QQ_GROUP</span>  :: <span class="term-v">327124248</span></div>
-            <div><span class="term-k">LOCATION</span>  :: <span class="term-v">Guangzhou, Guangdong, CN</span></div>
-            <div><span class="term-k">MOTTO</span>     :: <span class="term-v">"Just Keep Move."</span></div>
+            <div><span class="term-k">QQ</span>       :: <span class="term-v">royalchen@royalchen.com</span></div>
+            <div><span class="term-k">EMAIL</span>    :: <span class="term-v"><a href="mailto:royalchen@royalchen.com" data-mailto="royalchen@royalchen.com">royalchen@royalchen.com</a></span></div>
+            <div><span class="term-k">学习交流群</span> :: <span class="term-v">327124248</span></div>
+            <div><span class="term-k">GITHUB</span>   :: <span class="term-v"><a href="https://github.com/coderguang" target="_blank" rel="noopener noreferrer">github.com/coderguang</a></span></div>
+            <div><span class="term-k">CSDN</span>     :: <span class="term-v"><a href="https://blog.csdn.net/qq844352155" target="_blank" rel="noopener noreferrer">blog.csdn.net/qq844352155</a></span></div>
           </div>
         </div>
       </div>
@@ -310,19 +311,19 @@
           <a href="https://beian.miit.gov.cn/" target="_blank" rel="noopener noreferrer">粤ICP备15021275号-2</a>
         </div>
         <div>
-          Custom UE5 WebGL2 HDR Pipeline · Hosted on <a href="https://github.com/coderguang/coderguang.github.io" target="_blank" rel="noopener noreferrer">GitHub Pages</a>
+          <a href="https://github.com/coderguang/coderguang.github.io" target="_blank" rel="noopener noreferrer">GitHub Pages</a>
         </div>
       </div>
     </footer>
   </main>
 
-  <!-- Immersive Codex Article Reader Modal -->
+  <!-- Immersive Article Reader Modal -->
   <div class="reader-modal" id="reader-modal" role="dialog" aria-modal="true" aria-hidden="true">
     <div class="reader-shell">
       <div class="reader-progress-track"><div id="reader-progress"></div></div>
       <div class="reader-bar">
-        <span class="reader-crumb">ROYALCHEN // CODEX DOCUMENT VIEWER</span>
-        <button type="button" class="reader-close-btn" id="reader-close">关闭阅读器 (ESC)</button>
+        <span class="reader-crumb">royalchen // 文章阅读</span>
+        <button type="button" class="reader-close-btn" id="reader-close">关闭 (ESC)</button>
       </div>
       <div class="reader-layout">
         <div class="reader-scroll" id="reader-scroll">
@@ -346,11 +347,14 @@
     <div class="cmd-box">
       <div class="cmd-input-row">
         <span>⌘</span>
-        <input type="text" id="cmd-input" placeholder="输入文章标题、分类或 UE5 视口指令（如 Nanite / Wireframe / Go）..." autocomplete="off" />
+        <input type="text" id="cmd-input" placeholder="输入文章标题、分类或 UE5 视口模式..." autocomplete="off" />
       </div>
       <div class="cmd-list" id="cmd-list"></div>
     </div>
   </div>
+
+  <!-- Toast Notification -->
+  <div class="ue-toast" id="ue-toast" role="status" aria-live="polite"></div>
 
   <script type="module" src="./js/main.js"></script>
 </body>
