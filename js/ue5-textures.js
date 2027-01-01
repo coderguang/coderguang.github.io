@@ -366,8 +366,8 @@ export function createProceduralTextures(gl) {
     }
   };
 
-  // 1. Terrain Albedo & Normal 2D Arrays (256x256x4)
-  const tSize = 256;
+  // 1. High-Res 512x512x4 Terrain Albedo & Normal 2D Arrays (4x texel sharpness on cliffs, flagstones & timber!)
+  const tSize = 512;
   const layers = [0, 1, 2, 3].map((idx) => synthesizeTerrainLayer(tSize, idx));
 
   const uploadArray = (unit, size, layerBufs, wrapMode) => {
@@ -396,8 +396,8 @@ export function createProceduralTextures(gl) {
   const leafPine = synthesizeLeafLayer(lSize, true);
   const texLeafArray = uploadArray(3, lSize, [leafBroad, leafPine], gl.CLAMP_TO_EDGE);
 
-  // 3. Water Ripple Normal & Voronoi Caustic Textures (256x256)
-  const wSize = 256;
+  // 3. High-Res 512x512 Water Ripple Normal & Voronoi Caustic Textures
+  const wSize = 512;
   const water = synthesizeWaterTextures(wSize);
   const upload2D = (unit, size, buf) => {
     gl.activeTexture(gl.TEXTURE0 + unit);

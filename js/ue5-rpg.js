@@ -504,7 +504,7 @@ export class UE5RpgWorld {
         const dy = e.clientY - this.lastDrag[1];
         this.lastDrag = [e.clientX, e.clientY];
         this.cam.yaw -= dx * 0.0055;
-        this.cam.pitch = clamp(this.cam.pitch + dy * 0.0045, 0.08, 1.05);
+        this.cam.pitch = clamp(this.cam.pitch + dy * 0.0045, -0.12, 1.05);
       });
       const endDrag = (e) => {
         if (this.dragPointerId !== null && e.pointerId !== this.dragPointerId) return;

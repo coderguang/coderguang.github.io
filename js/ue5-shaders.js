@@ -258,26 +258,33 @@ void main() {
   float sunDisc = smoothstep(0.9989, 0.9997, sunDot);
   sky += uSunColor * sunDisc * mix(2.6, 1.5, uNightFactor);
 
-  // Crisp Cel-Painted Genshin Mondstadt Cumulus Clouds (sharp billowy white tops + periwinkle undersides!)
+  // Crisp Multi-Layer Cel-Painted Genshin Mondstadt Cumulus + High-Altitude Silky Cirrus Clouds!
   if (rd.y > 0.015) {
+    // High-altitude feathery cirrus streaks drifting slowly overhead
+    vec2 cirrusUv = rd.xz / (rd.y + 0.34) * 0.85 + vec2(uTime * 0.004, uTime * 0.002);
+    float cirrusN = fbm4(vec2(cirrusUv.x * 0.8, cirrusUv.y * 2.8));
+    float cirrusMask = smoothstep(0.58, 0.82, cirrusN) * smoothstep(0.06, 0.35, rd.y) * (1.0 - uNightFactor * 0.75);
+    vec3 cirrusCol = mix(vec3(1.06, 1.04, 1.02), uSunColor * 0.55, 0.35);
+    sky = mix(sky, cirrusCol, cirrusMask * 0.32);
+
+    // Bold cel-painted puffy Mondstadt cumulus cloud deck
     vec2 cloudUv = rd.xz / (rd.y + 0.16) * 0.54 + vec2(uTime * 0.009, -uTime * 0.006);
     float n1 = fbm4(cloudUv * 1.15);
     float n2 = fbm4(cloudUv * 2.5 - vec2(uTime * 0.004, 0.0));
     float rawC = n1 * 0.72 + n2 * 0.38;
-    // Crisp anime cloud silhouette instead of fuzzy grey fog!
     float density = smoothstep(0.50, 0.64, rawC);
 
     vec2 sunOff = sunDir.xz * 0.095;
     float dSun = fbm4((cloudUv + sunOff) * 1.15) * 0.72 + fbm4((cloudUv + sunOff) * 2.5) * 0.38;
-    float lit = smoothstep(0.28, 0.72, (rawC - dSun) * 3.8 + 0.58);
-    float silver = pow(sunDot, 5.0) * (1.0 - density * 0.45) * 1.05 * (1.0 - uNightFactor * 0.7);
+    float lit = smoothstep(0.26, 0.72, (rawC - dSun) * 4.0 + 0.58);
+    float silver = pow(sunDot, 5.0) * (1.0 - density * 0.42) * 1.15 * (1.0 - uNightFactor * 0.7);
 
-    vec3 cloudShadowCol = mix(vec3(0.52, 0.70, 0.96), vec3(0.10, 0.15, 0.28), uNightFactor);
-    vec3 cloudLitCol = mix(vec3(1.18, 1.15, 1.08) * mix(vec3(1.0), uSunColor * 0.42, 0.42), vec3(0.32, 0.42, 0.64), uNightFactor);
-    vec3 cloudCol = mix(cloudShadowCol, cloudLitCol, lit) + uSunColor * silver * 0.42;
+    vec3 cloudShadowCol = mix(vec3(0.48, 0.66, 0.94), vec3(0.09, 0.14, 0.28), uNightFactor);
+    vec3 cloudLitCol = mix(vec3(1.16, 1.14, 1.08) * mix(vec3(1.0), uSunColor * 0.44, 0.46), vec3(0.32, 0.42, 0.64), uNightFactor);
+    vec3 cloudCol = mix(cloudShadowCol, cloudLitCol, lit) + uSunColor * silver * 0.46;
 
     float horizonFade = smoothstep(0.015, 0.14, rd.y) * (1.0 - smoothstep(0.75, 0.98, rd.y) * 0.22);
-    sky = mix(sky, cloudCol, density * horizonFade * mix(0.95, 0.55, uNightFactor));
+    sky = mix(sky, cloudCol, density * horizonFade * mix(0.95, 0.52, uNightFactor));
   }
 
   // Distant Layered Liyue/Mondstadt Mountain Silhouettes
@@ -290,11 +297,17 @@ void main() {
   sky = mix(sky, nearCol, smoothstep(mtnNear + 0.010, mtnNear - 0.006, rd.y) * smoothstep(-0.10, 0.0, rd.y));
 
   if (uNightFactor > 0.05 && rd.y > 0.04) {
-    vec2 starUv = floor(rd.xz / (rd.y + 0.22) * 145.0);
+    // Luminous Teyvat Milky Way Galactic Band + Twinkling Starfield
+    float band = exp(-pow((rd.x * 0.65 + rd.z * 0.42 - rd.y * 0.35) * 3.8, 2.0));
+    float mwNebula = fbm4(rd.xz / (rd.y + 0.35) * 2.2) * band * smoothstep(0.05, 0.40, rd.y);
+    sky += mix(vec3(0.14, 0.24, 0.56), vec3(0.32, 0.22, 0.54), fbm4(rd.xz * 3.5)) * mwNebula * uNightFactor * 0.55;
+
+    vec2 starUv = floor(rd.xz / (rd.y + 0.22) * 155.0);
     float st = hash21(starUv);
-    if (st > 0.992) {
+    if (st > 0.990) {
       float tw = 0.55 + 0.45 * sin(uTime * 2.6 + st * 220.0);
-      sky += vec3(0.82, 0.92, 1.0) * tw * uNightFactor * smoothstep(0.04, 0.32, rd.y) * 1.7;
+      vec3 starTint = st > 0.996 ? vec3(1.0, 0.88, 0.66) : vec3(0.76, 0.90, 1.0);
+      sky += starTint * tw * uNightFactor * smoothstep(0.04, 0.30, rd.y) * (1.4 + step(0.997, st) * 1.1);
     }
   }
 
@@ -468,27 +481,34 @@ void main() {
     vec3 grass = biomeGrassPalette(vWorldPos.xz) * (0.68 + grassTex * 0.72);
     vec3 grassN = perturbNormalXZ(geomN, grassMapN, 0.28);
 
-    // Triplanar Stratified Liyue Limestone Cliffs
+    // Triplanar Stratified Liyue Limestone Cliffs + Mossy Overhanging Top Rim + Wet Waterline Darkening!
     float slope = 1.0 - clamp(geomN.y, 0.0, 1.0);
-    float cliffMask = smoothstep(0.14, 0.33, slope);
+    float cliffMask = smoothstep(0.14, 0.32, slope);
     vec3 rockTex, rockN;
-    sampleTriplanar(vWorldPos, geomN, 1.0, 0.14, rockTex, rockN);
-    float strata = 0.5 + 0.5 * sin(vWorldPos.y * 2.2 + fbm4(vWorldPos.xz * 0.14) * 4.5);
-    vec3 rockCol = rockTex * mix(vec3(0.58, 0.50, 0.40), vec3(0.84, 0.74, 0.58), strata);
-    rockCol = mix(rockCol, rockCol * vec3(0.76, 0.82, 0.90), smoothstep(78.0, 118.0, length(vWorldPos.xz)) * 0.42);
+    sampleTriplanar(vWorldPos, geomN, 1.0, 0.16, rockTex, rockN);
+    float strata = 0.5 + 0.5 * sin(vWorldPos.y * 2.6 + fbm4(vWorldPos.xz * 0.16) * 4.8);
+    float rockCrevice = smoothstep(0.25, 0.75, noise2(vWorldPos.xz * 0.6 + vWorldPos.y * 0.8));
+    vec3 rockCol = rockTex * mix(vec3(0.46, 0.40, 0.33), vec3(0.82, 0.72, 0.56), strata * 0.72 + rockCrevice * 0.28);
+    // Mossy green top lip hugging cliff upper edges like Genshin Mondstadt embankments!
+    float cliffMoss = cliffMask * smoothstep(0.60, 0.84, geomN.y) * smoothstep(0.35, 0.72, noise2(vWorldPos.xz * 0.55));
+    rockCol = mix(rockCol, grass * 0.88, cliffMoss * 0.78);
+    rockCol = mix(rockCol, rockCol * vec3(0.74, 0.82, 0.92), smoothstep(76.0, 118.0, length(vWorldPos.xz)) * 0.46);
 
     albedo = mix(grass, rockCol, cliffMask);
     N = normalize(mix(grassN, rockN, cliffMask));
-    roughness = mix(0.86, 0.68, cliffMask);
+    roughness = mix(0.86, 0.64, cliffMask);
 
-    // Warm Sandy & Pebble Shoreline near Starfell Lake
+    // Warm Sandy & Pebble Shoreline + Glossy Wet-Rock Waterline near Starfell Lake
     float shoreDist = vWorldPos.y - uWaterY;
-    float sandMask = (1.0 - smoothstep(-0.1, 0.88, shoreDist)) * (1.0 - cliffMask * 0.75);
+    float wetBand = 1.0 - smoothstep(-0.08, 0.46, shoreDist);
+    albedo *= mix(1.0, 0.64, wetBand * cliffMask);
+    roughness = mix(roughness, 0.26, wetBand * cliffMask);
+    float sandMask = (1.0 - smoothstep(-0.1, 0.86, shoreDist)) * (1.0 - cliffMask * 0.75);
     float pebble = noise2(vWorldPos.xz * 2.6);
-    vec3 sandDry = mix(vec3(0.68, 0.61, 0.45), vec3(0.78, 0.72, 0.56), pebble);
-    float wet = 1.0 - smoothstep(-0.05, 0.24, shoreDist);
-    albedo = mix(albedo, mix(sandDry, sandDry * 0.56, wet), sandMask);
-    roughness = mix(roughness, mix(0.78, 0.24, wet), sandMask);
+    vec3 sandDry = mix(vec3(0.66, 0.59, 0.44), vec3(0.78, 0.71, 0.55), pebble);
+    float wet = 1.0 - smoothstep(-0.05, 0.26, shoreDist);
+    albedo = mix(albedo, mix(sandDry, sandDry * 0.52, wet), sandMask);
+    roughness = mix(roughness, mix(0.78, 0.22, wet), sandMask);
 
     // Mondstadt Cobblestone Flagstone Roads (Layer 2 Albedo + Normal Map!)
     float road = smoothstep(0.18, 0.72, vUv.x) * (1.0 - cliffMask * 0.82) * smoothstep(-0.1, 0.4, shoreDist);
@@ -755,9 +775,11 @@ out vec4 outColor;
 uniform sampler2D uTexWaterNormal;
 uniform sampler2D uTexWaterCaustic;
 uniform vec3 uCameraPos;
+uniform vec3 uPlayerPos;
 uniform vec3 uSunDir;
 uniform vec3 uSunColor;
 uniform vec3 uSkyZenith;
+uniform vec3 uSkyMid;
 uniform vec3 uSkyHorizon;
 uniform vec3 uFogColor;
 uniform float uNightFactor;
@@ -798,26 +820,47 @@ void main() {
   float caustic = min(c1, c2) * 1.65 + (c1 + c2) * 0.22;
   waterBody += vec3(0.24, 0.62, 0.64) * caustic * exp(-depth * 0.75) * (1.0 - uNightFactor * 0.78);
 
-  // Fresnel Sky Reflection & Crisp Genshin Sun Sparkles
+  // Planar Sky + Painted Cloud + Mountain Reflection & Crisp Genshin Sun Sparkles!
   float NdotV = max(dot(N, V), 0.001);
-  float fres = 0.06 + 0.94 * pow(1.0 - NdotV, 4.2);
+  float fres = 0.08 + 0.92 * pow(1.0 - NdotV, 3.8);
   vec3 R = reflect(-V, N);
-  vec3 skyRefl = mix(uSkyHorizon, uSkyZenith, smoothstep(0.0, 0.52, max(R.y, 0.0)));
+  float ry = max(R.y, 0.001);
+  vec3 skyRefl = mix(uSkyHorizon, uSkyMid, smoothstep(0.0, 0.24, ry));
+  skyRefl = mix(skyRefl, uSkyZenith, smoothstep(0.18, 0.68, ry));
+  // Reflect Mondstadt puffy clouds & distant mountain ring cleanly on the water surface!
+  vec2 rcUv = R.xz / (ry + 0.20) * 0.52 + vec2(uTime * 0.009, -uTime * 0.006);
+  float rCloud = smoothstep(0.50, 0.68, fbm4(rcUv * 1.25));
+  vec3 rCloudCol = mix(vec3(1.08, 1.06, 1.02) * mix(vec3(1.0), uSunColor * 0.42, 0.40), vec3(0.26, 0.36, 0.58), uNightFactor);
+  skyRefl = mix(skyRefl, rCloudCol, rCloud * smoothstep(0.02, 0.16, ry) * 0.72);
+  float rMtn = 0.03 + 0.065 * fbm4(vec2(atan(R.z, R.x) * 3.2 - 1.2, 3.1));
+  vec3 rMtnCol = mix(vec3(0.12, 0.30, 0.40), vec3(0.05, 0.09, 0.18), uNightFactor);
+  skyRefl = mix(skyRefl, rMtnCol, smoothstep(rMtn + 0.018, rMtn - 0.012, ry) * 0.55);
 
   float glintTight = pow(max(dot(R, sunDir), 0.0), 220.0);
-  float glintSparkle = pow(max(dot(R, sunDir), 0.0), 36.0) * (0.18 + caustic * 0.25);
-  vec3 sunGlint = uSunColor * (glintTight * 2.4 + glintSparkle);
+  float glintSparkle = pow(max(dot(R, sunDir), 0.0), 36.0) * (0.20 + caustic * 0.28);
+  vec3 sunGlint = uSunColor * (glintTight * 2.5 + glintSparkle);
 
-  vec3 col = mix(waterBody, skyRefl, fres * 0.74) + sunGlint;
+  vec3 col = mix(waterBody, skyRefl, fres * 0.78) + sunGlint;
 
-  // Delicate Animated Shoreline Foam Lace
-  float foamZone = max(1.0 - smoothstep(0.02, 0.50, depth), vWaterData.y);
+  // Delicate Organic Swimming / Wading Ripple Wake Rings around Traveler!
+  float wakeFoam = 0.0;
+  if (uPlayerPos.y < 0.25) {
+    float pD = length(vWorldPos.xz - uPlayerPos.xz);
+    if (pD < 3.6) {
+      float wob = pD + (c1 - 0.5) * 0.28;
+      float ring = pow(sin(wob * 8.2 - uTime * 5.8) * 0.5 + 0.5, 4.0);
+      wakeFoam = smoothstep(0.32, 0.85, ring) * pow(1.0 - smoothstep(0.28, 3.5, pD), 1.65) * 0.62;
+    }
+  }
+
+  // Delicate Animated Shoreline Foam Lace + Swimming Wake
+  float foamZone = max(1.0 - smoothstep(0.02, 0.54, depth), vWaterData.y);
   float waveBand = sin(depth * 17.0 - uTime * 3.1) * 0.5 + 0.5;
-  float foam = smoothstep(0.42, 0.74, waveBand * 0.55 + c1 * 0.75) * foamZone;
-  float edgeLine = (1.0 - smoothstep(0.0, 0.13, depth)) * 0.88;
-  float totalFoam = clamp(max(foam, edgeLine), 0.0, 1.0);
-  vec3 foamCol = mix(vec3(0.94, 0.99, 1.0), vec3(0.36, 0.54, 0.72), uNightFactor);
-  col = mix(col, foamCol, totalFoam * 0.88);
+  float foam = smoothstep(0.40, 0.72, waveBand * 0.55 + c1 * 0.78) * foamZone;
+  float edgeLine = (1.0 - smoothstep(0.0, 0.15, depth)) * 0.90;
+  float totalFoam = clamp(max(max(foam, edgeLine), wakeFoam), 0.0, 1.0);
+  vec3 foamCol = mix(vec3(0.95, 0.99, 1.0), vec3(0.38, 0.58, 0.78), uNightFactor);
+  col = mix(col, foamCol, totalFoam * 0.90);
 
   float fogAmt = clamp(1.0 - exp(-pow(dist * 0.0022, 1.65)), 0.0, 0.52);
   col = mix(col, uFogColor, fogAmt);
@@ -1566,16 +1609,19 @@ void main() {
       sampleUv += delta;
     }
     float sunDistFade = pow(clamp(1.0 - length(vUv - uSunScreenUv) * 0.85, 0.0, 1.0), 1.8);
-    col += (shafts / 12.0) * normalize(uSunColor + vec3(0.01)) * sunDistFade * uSunForward * mix(0.42, 0.16, uNightFactor);
+    col += (shafts / 12.0) * normalize(uSunColor + vec3(0.01)) * sunDistFade * uSunForward * mix(0.46, 0.18, uNightFactor);
+    // Subtle warm sun-facing atmospheric lens halo
+    float sunHalo = pow(clamp(1.0 - length((vUv - uSunScreenUv) * vec2(1.4, 1.0)), 0.0, 1.0), 4.5);
+    col += normalize(uSunColor + vec3(0.01)) * sunHalo * uSunForward * mix(0.18, 0.04, uNightFactor);
   }
 
-  // Genshin Split-Tone ACES Filmic Color Grading (crisp cool shadows + golden sunlit highs)
+  // Genshin Split-Tone ACES Filmic Color Grading (vibrant Mondstadt azure/emerald + crisp periwinkle shadows!)
   col = acesFilm(col * uExposure);
   float luma = dot(col, vec3(0.2126, 0.7152, 0.0722));
-  col = mix(vec3(luma), col, mix(1.20, 1.08, uNightFactor));
-  vec3 coolLift = vec3(0.96, 0.99, 1.04);
-  vec3 warmGain = vec3(1.03, 1.01, 0.96);
-  col *= mix(coolLift, warmGain, smoothstep(0.18, 0.78, luma));
+  col = mix(vec3(luma), col, mix(1.24, 1.12, uNightFactor));
+  vec3 coolLift = vec3(0.95, 0.99, 1.05);
+  vec3 warmGain = vec3(1.04, 1.01, 0.95);
+  col *= mix(coolLift, warmGain, smoothstep(0.16, 0.78, luma));
 
   col *= clamp(1.0 - r2 * mix(0.30, 0.65, uNightFactor), 0.54, 1.0);
   col *= mix(1.0, 0.32, uReaderDim);

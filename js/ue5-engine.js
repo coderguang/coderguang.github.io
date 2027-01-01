@@ -989,6 +989,8 @@ export class UE5Engine {
     gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
     gl.useProgram(this.progWater.program);
     gl.uniformMatrix4fv(this.progWater.u.uViewProj, false, this.viewProj);
+    const waterPlayerPos = this.rpg?.active ? [this.rpg.player.x, this.rpg.player.y, this.rpg.player.z] : [9999, 99, 9999];
+    if (this.progWater.u.uPlayerPos) gl.uniform3fv(this.progWater.u.uPlayerPos, waterPlayerPos);
     this._bindLightingUniforms(this.progWater.u, sunDir, elapsed);
     gl.bindVertexArray(this.meshWater.vao);
     gl.drawArrays(gl.TRIANGLES, 0, this.meshWater.vertexCount);
