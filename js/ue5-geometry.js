@@ -819,7 +819,141 @@ export function buildWorldLandmarksMesh() {
     mb.addRotatedBox(ax, topY + 0.88, az, halfSpan * 1.65, 0.42, 0.68, archYaw, 3420 + idx, 4, 0.32, 0.98);
   });
 
-  // 5. 14 Trailside Stone Lanterns (lining South Promenade & Autumn Maple Path)
+  // 5. Mondstadt Half-Timbered Lakeside Cottage (NW Starfell Shore facing Blossom Island!)
+  const cotX = -46.5, cotZ = -6.0;
+  const cotY = sampleTerrainHeight(cotX, cotZ);
+  const cotYaw = Math.atan2(-cotX, -cotZ); // face directly toward central lake
+  const cCos = Math.cos(cotYaw), cSin = Math.sin(cotYaw);
+  const cotP = (lx, ly, lz) => [cotX + lx * cCos - lz * cSin, cotY + ly, cotZ + lx * cSin + lz * cCos];
+  const cotBox = (lx, ly, lz, sx, sy, sz, matId, em = 0, ao = 0.95) => {
+    const p = cotP(lx, ly, lz);
+    mb.addRotatedBox(p[0], p[1], p[2], sx, sy, sz, -cotYaw, 3600, matId, em, ao);
+  };
+  // Deep grounded stone plinth so cottage NEVER overhangs shore slope
+  cotBox(0, -0.8, 0, 7.6, 3.6, 6.0, 12, 0.0, 0.90);
+  // Warm cream stucco walls + dark Tudor timber corner posts & crossbeams
+  cotBox(0, 2.8, 0, 6.8, 3.8, 5.2, 14, 0.0, 0.96);
+  for (const sx of [-3.42, 0.0, 3.42]) {
+    for (const sz of [-2.62, 2.62]) {
+      cotBox(sx, 2.8, sz, 0.28, 3.9, 0.28, 11, 0.0, 0.94);
+    }
+  }
+  cotBox(0, 1.05, 0, 7.12, 0.26, 5.52, 11, 0.0, 0.94);
+  cotBox(0, 4.68, 0, 7.18, 0.30, 5.58, 11, 0.0, 0.94);
+  // Steep terracotta-red Mondstadt pitched gable roof (two overhanging sloped planes + ridge beam!)
+  const addCottageRoofSlope = (sideSign) => {
+    const r0 = cotP(-4.1, 4.55, sideSign * 3.35);
+    const r1 = cotP(4.1, 4.55, sideSign * 3.35);
+    const r2 = cotP(4.1, 7.65, 0.0);
+    const r3 = cotP(-4.1, 7.65, 0.0);
+    if (sideSign > 0) {
+      mb.addFlatTriangle(r0, r1, r2, 3601, 15, 0.0, 0.96);
+      mb.addFlatTriangle(r0, r2, r3, 3601, 15, 0.0, 0.96);
+      mb.addFlatTriangle(r1, r0, r2, 3601, 11, 0.0, 0.85);
+      mb.addFlatTriangle(r2, r0, r3, 3601, 11, 0.0, 0.85);
+    } else {
+      mb.addFlatTriangle(r1, r0, r3, 3601, 15, 0.0, 0.96);
+      mb.addFlatTriangle(r1, r3, r2, 3601, 15, 0.0, 0.96);
+      mb.addFlatTriangle(r0, r1, r3, 3601, 11, 0.0, 0.85);
+      mb.addFlatTriangle(r3, r1, r2, 3601, 11, 0.0, 0.85);
+    }
+  };
+  addCottageRoofSlope(1);
+  addCottageRoofSlope(-1);
+  // Stucco gable end triangles
+  for (const gx of [-3.38, 3.38]) {
+    const a = cotP(gx, 4.68, -2.58), b = cotP(gx, 4.68, 2.58), c = cotP(gx, 7.52, 0.0);
+    if (gx > 0) mb.addFlatTriangle(a, c, b, 3602, 14, 0.0, 0.95);
+    else mb.addFlatTriangle(a, b, c, 3602, 14, 0.0, 0.95);
+  }
+  cotBox(0, 7.72, 0, 8.35, 0.28, 0.32, 11, 0.0, 0.96); // roof ridge timber
+  // Stone hearth chimney on left roof slope
+  const chP = cotP(-2.2, 5.4, -1.35);
+  mb.addPrism(chP[0], chP[1], chP[2], 0.62, 0.50, 3.4, 8, 3603, 12, 0.0, 0.93);
+  // Arched dark-wood front door + porch steps + 4 warm amber Mondstadt windows!
+  cotBox(0, 2.05, 2.66, 1.32, 2.10, 0.20, 11, 0.0, 0.95);
+  cotBox(0, 0.82, 3.32, 2.05, 0.42, 1.20, 12, 0.0, 0.94);
+  for (const wx of [-2.05, 2.05]) {
+    cotBox(wx, 2.85, 2.65, 1.05, 1.18, 0.18, 13, 0.95, 1.0); // front warm glowing windows
+    cotBox(wx, 3.50, 2.70, 1.25, 0.16, 0.28, 11, 0.0, 0.95);
+    cotBox(wx, 2.85, -2.65, 1.05, 1.18, 0.18, 13, 0.95, 1.0); // back warm windows
+  }
+  colliders.push({ x: cotX, z: cotZ, r: 4.9 });
+
+  // 6. Liyue Crimson-Gold Archway Gate (璃月古牌坊 framing SE Autumn Maple Path!)
+  const gX = 25.5, gZ = 44.5;
+  const gYaw = Math.atan2(44.67 - gX, 61.49 - gZ); // perpendicular to maple trail
+  const gCos = Math.cos(gYaw), gSin = Math.sin(gYaw);
+  const gP = (lx, ly, lz) => [gX + lx * gCos - lz * gSin, sampleTerrainHeight(gX, gZ) + ly, gZ + lx * gSin + lz * gCos];
+  const gBaseY = sampleTerrainHeight(gX, gZ);
+  for (const pxOff of [-3.9, -2.15, 2.15, 3.9]) {
+    const pp = gP(pxOff, 0, 0);
+    const py0 = sampleTerrainHeight(pp[0], pp[2]) - 1.6;
+    const isInner = Math.abs(pxOff) < 2.6;
+    const hCol = isInner ? 6.9 : 5.5;
+    mb.addPrism(pp[0], py0, pp[2], 0.48, 0.36, Math.max(2.0, gBaseY + 0.6 - py0), 8, 3650, 12, 0.0, 0.92);
+    mb.addPrism(pp[0], gBaseY + 0.55, pp[2], 0.26, 0.22, hCol, 10, 3651, 15, 0.0, 0.96); // crimson pillar
+    colliders.push({ x: pp[0], z: pp[2], r: 0.55 });
+  }
+  const gBox = (lx, ly, lz, sx, sy, sz, matId, em = 0, pId = 3652) => {
+    const p = gP(lx, ly, lz);
+    mb.addRotatedBox(p[0], p[1], p[2], sx, sy, sz, -gYaw, pId, matId, em, 0.96);
+  };
+  gBox(0, 6.25, 0, 8.8, 0.48, 0.56, 11); // main crossbeam
+  gBox(0, 6.95, 0, 5.2, 0.72, 0.48, 18, 0.25, 2); // central imperial antique-gold plaque!
+  // Tiered terracotta Liyue eaves roofs (central high roof + twin side wing roofs)
+  gBox(0, 7.62, 0, 5.9, 0.46, 1.95, 15);
+  gBox(0, 8.05, 0, 5.4, 0.18, 0.42, 18, 0.22, 2);
+  gBox(-3.15, 5.92, 0, 2.55, 0.38, 1.55, 15);
+  gBox(3.15, 5.92, 0, 2.55, 0.38, 1.55, 15);
+  // Twin hanging warm amber Liyue lanterns underneath archway
+  for (const lx of [-1.45, 1.45]) {
+    gBox(lx, 5.48, 0, 0.40, 0.54, 0.40, 13, 1.0);
+  }
+
+  // 7. Northern Highland Waterfall Overlook Pavilion (飞瀑观景亭)
+  const gazX = -21.5, gazZ = -74.0;
+  const gazY = sampleTerrainHeight(gazX, gazZ);
+  mb.addPrism(gazX, gazY - 2.4, gazZ, 3.6, 3.3, 2.9, 8, 3700, 12, 0.0, 0.92);
+  for (let i = 0; i < 6; i++) {
+    const a = (i / 6) * Math.PI * 2;
+    const cx = gazX + Math.cos(a) * 2.55, cz = gazZ + Math.sin(a) * 2.55;
+    mb.addPrism(cx, gazY + 0.45, cz, 0.18, 0.16, 3.85, 8, 3701 + i, 11, 0.0, 0.95);
+    colliders.push({ x: cx, z: cz, r: 0.35 });
+  }
+  mb.addPrism(gazX, gazY + 4.25, gazZ, 3.85, 0.20, 2.35, 8, 3710, 15, 0.0, 0.96); // terracotta octagonal roof
+  mb.addPrism(gazX, gazY + 6.55, gazZ, 0.22, 0.05, 0.65, 8, 3711, 2, 0.25, 1.0);  // gold finial
+  mb.addBox(gazX, gazY + 3.65, gazZ, 0.45, 0.52, 0.45, 3712, 13, 1.0, 1.0);       // hanging pavilion lantern
+
+  // 8. 3 Cozy Adventurer Campfires & Rustic Timber Benches at Scenic Overlooks
+  const campSpots = [
+    [7.4, 42.6, 0.55],
+    [73.5, -30.5, -0.8],
+    [-41.2, -16.8, 0.95],
+  ];
+  campSpots.forEach(([fx, fz, bYaw], idx) => {
+    const fy = sampleTerrainHeight(fx, fz);
+    if (fy < WATER_Y + 0.35) return;
+    // Stone hearth ring
+    for (let s = 0; s < 8; s++) {
+      const a = (s / 8) * Math.PI * 2;
+      mb.addSmoothSphere(fx + Math.cos(a) * 0.68, fy + 0.08, fz + Math.sin(a) * 0.68, 0.20, 0.14, 0.18, 3750 + idx, 12, 0.0, 0.90, 1);
+    }
+    // Crossed firewood logs & warm glowing amber ember flame core
+    mb.addRotatedBox(fx, fy + 0.16, fz, 0.95, 0.14, 0.16, 0.4, 3760 + idx, 11, 0.0, 0.88);
+    mb.addRotatedBox(fx, fy + 0.18, fz, 0.95, 0.14, 0.16, -0.8, 3761 + idx, 11, 0.0, 0.88);
+    mb.addPrism(fx, fy + 0.18, fz, 0.32, 0.04, 0.72, 6, 3762 + idx, 13, 1.0, 1.0);
+    // Rustic log bench beside the campfire
+    const bx = fx + Math.cos(bYaw) * 2.15, bz = fz + Math.sin(bYaw) * 2.15;
+    const by = sampleTerrainHeight(bx, bz);
+    mb.addRotatedBox(bx, by + 0.44, bz, 1.85, 0.14, 0.46, -bYaw + Math.PI * 0.5, 3770 + idx, 11, 0.0, 0.94);
+    mb.addPrism(bx - Math.sin(bYaw) * 0.65, by - 0.15, bz + Math.cos(bYaw) * 0.65, 0.14, 0.12, 0.60, 6, 3771 + idx, 11, 0.0, 0.90);
+    mb.addPrism(bx + Math.sin(bYaw) * 0.65, by - 0.15, bz - Math.cos(bYaw) * 0.65, 0.14, 0.12, 0.60, 6, 3772 + idx, 11, 0.0, 0.90);
+    colliders.push({ x: fx, z: fz, r: 0.95 });
+    colliders.push({ x: bx, z: bz, r: 0.72 });
+  });
+
+  // 9. 14 Trailside Stone Lanterns (lining South Promenade & Autumn Maple Path)
   const lanternSpots = [
     [-3.8, 43.0], [3.8, 43.0], [-4.2, 54.0], [4.2, 54.0],
     [28.0, 44.0], [36.0, 52.0], [52.0, 58.0], [58.0, 48.0],
@@ -1182,6 +1316,14 @@ export function buildBoulderInstances(existingColliders = []) {
   const fits = (x, z, rad) => {
     const r = Math.hypot(x, z);
     if (r > PLAYABLE_RADIUS + 4.0) return false;
+    const by = sampleTerrainHeight(x, z);
+    const maxSlope = Math.max(
+      Math.abs(sampleTerrainHeight(x + 1.4, z) - by),
+      Math.abs(sampleTerrainHeight(x - 1.4, z) - by),
+      Math.abs(sampleTerrainHeight(x, z + 1.4) - by),
+      Math.abs(sampleTerrainHeight(x, z - 1.4) - by)
+    );
+    if (maxSlope > 0.65) return false;
     const { flatMask } = sampleRoadAndPlazaMask(x, z);
     if (flatMask > 0.48) return false;
     if (isNearBridgeOrPier(x, z, 3.6)) return false;
@@ -1754,6 +1896,137 @@ export function buildContactShadowMesh() {
   const positions = new Float32Array([-s, 0, -s, s, 0, -s, s, 0, s, -s, 0, -s, s, 0, s, -s, 0, s]);
   const uvs = new Float32Array([0, 0, 1, 0, 1, 1, 0, 0, 1, 1, 0, 1]);
   return { positions, uvs, vertexCount: 6 };
+}
+
+export function getBoatAnchor() {
+  return { x: -20.5, y: WATER_Y + 0.08, z: -9.5, yaw: 0.42 };
+}
+
+/**
+ * Docked Mondstadt Wooden Rowing Boat gently bobbing beside the NW Lakeside Pier!
+ */
+export function buildBoatMesh() {
+  const mb = new MeshBuilder();
+  // Tapered hull sides & floor (local Z = bow/stern, local X = port/starboard)
+  const hullPts = [
+    [-0.02, -0.10, 2.05], // bow tip
+    [-0.78, 0.05, 0.85],  // port fore
+    [-0.86, 0.05, -0.75], // port aft
+    [-0.58, 0.04, -1.72], // port stern
+    [0.58, 0.04, -1.72],  // stbd stern
+    [0.86, 0.05, -0.75],  // stbd aft
+    [0.78, 0.05, 0.85],   // stbd fore
+  ];
+  const topPts = hullPts.map(([x, y, z], idx) => [x * (idx === 0 ? 1 : 1.14), y + (idx === 0 ? 0.68 : 0.56), z * (idx === 0 ? 1.06 : 1.0)]);
+  const botPts = hullPts.map(([x, y, z], idx) => [x * 0.68, y - 0.24, z * 0.84]);
+  for (let i = 0; i < hullPts.length; i++) {
+    const j = (i + 1) % hullPts.length;
+    mb.addFlatTriangle(botPts[i], botPts[j], topPts[j], 3800, 11, 0.0, 0.90);
+    mb.addFlatTriangle(botPts[i], topPts[j], topPts[i], 3800, 11, 0.0, 0.90);
+    mb.addFlatTriangle(topPts[j], botPts[j], botPts[i], 3800, 11, 0.0, 0.82);
+    mb.addFlatTriangle(topPts[i], topPts[j], botPts[i], 3800, 11, 0.0, 0.82);
+  }
+  // Bottom floorboards & 2 wooden rowing benches
+  mb.addBox(0, -0.18, -0.10, 1.05, 0.10, 2.55, 3801, 11, 0.0, 0.85);
+  mb.addBox(0, 0.26, 0.35, 1.52, 0.08, 0.34, 3802, 11, 0.0, 0.94);
+  mb.addBox(0, 0.26, -0.68, 1.52, 0.08, 0.34, 3803, 11, 0.0, 0.94);
+  // Twin wooden oars resting inside boat & glowing brass bow lantern
+  mb.addRotatedBox(-0.36, 0.36, -0.10, 0.08, 0.08, 2.45, 0.12, 3804, 11, 0.0, 0.95);
+  mb.addRotatedBox(0.36, 0.36, -0.10, 0.08, 0.08, 2.45, -0.12, 3805, 11, 0.0, 0.95);
+  mb.addPrism(0, 0.48, 1.92, 0.05, 0.04, 0.55, 6, 3806, 11, 0.0, 0.95);
+  mb.addBox(0, 1.08, 1.92, 0.22, 0.26, 0.22, 3807, 13, 1.0, 1.0); // warm glowing bow lantern!
+  return mb.build();
+}
+
+/**
+ * Shared Articulated 2-Wing Creature Mesh for GPU-Animated Soaring Birds & Fluttering Butterflies!
+ * Per-vertex layout (2-float meta compatible with _uploadStaticInstancedMesh(..., is2FloatAttr=true)):
+ *   loc 0: aPosition (vec3: local wing geometry; x = wing span, z = chord)
+ *   loc 1: aUv       (vec2: x = wing side [-1..+1], y = tip factor [0..1])
+ *   loc 2: aMeta     (vec2: x = flapWeight [0=body, 1=outer wing], y = shade)
+ */
+export function buildWildlifeMesh() {
+  const positions = [];
+  const uvs = [];
+  const meta = [];
+  const pushTri = (a, b, c, uva, uvb, uvc, fa, fb, fc, shade = 1.0) => {
+    positions.push(...a, ...b, ...c);
+    uvs.push(...uva, ...uvb, ...uvc);
+    meta.push(fa, shade, fb, shade, fc, shade);
+  };
+  // Sleek central body diamond
+  pushTri([0, 0.04, 0.42], [-0.10, 0.0, -0.05], [0.10, 0.0, -0.05], [0, 0], [-0.1, 0.2], [0.1, 0.2], 0, 0, 0, 0.92);
+  pushTri([-0.10, 0.0, -0.05], [0, -0.02, -0.45], [0.10, 0.0, -0.05], [-0.1, 0.2], [0, 0.4], [0.1, 0.2], 0, 0, 0, 0.85);
+  // Left & Right tapered wings (2 segments per wing for natural curved wing-beat!)
+  for (const s of [-1, 1]) {
+    const r0 = [s * 0.06, 0.02, 0.26], r1 = [s * 0.06, 0.0, -0.22];
+    const m0 = [s * 0.56, 0.06, 0.22], m1 = [s * 0.52, 0.02, -0.28];
+    const t0 = [s * 1.08, 0.0, 0.06], t1 = [s * 0.92, -0.02, -0.26];
+    pushTri(r0, m0, m1, [s * 0.1, 0.1], [s * 0.6, 0.5], [s * 0.5, 0.6], 0.0, 0.55, 0.50, 1.0);
+    pushTri(r0, m1, r1, [s * 0.1, 0.1], [s * 0.5, 0.6], [s * 0.1, 0.3], 0.0, 0.50, 0.0, 0.96);
+    pushTri(m0, t0, t1, [s * 0.6, 0.5], [s * 1.0, 1.0], [s * 0.9, 1.0], 0.55, 1.0, 0.95, 1.0);
+    pushTri(m0, t1, m1, [s * 0.6, 0.5], [s * 0.9, 1.0], [s * 0.5, 0.6], 0.55, 0.95, 0.50, 0.95);
+  }
+  return {
+    positions: new Float32Array(positions),
+    uvs: new Float32Array(uvs),
+    meta: new Float32Array(meta),
+    vertexCount: positions.length / 3,
+    triangleCount: positions.length / 9,
+  };
+}
+
+/**
+ * 72 GPU-Animated Wildlife Instances:
+ *   - 20 Soaring White Mondstadt Birds circling above Starfell Lake & Windmill (kind = 0)
+ *   - 52 Fluttering Teyvat Butterflies over wildflower meadows & Blossom Island (kind = 1..4)
+ * Per-instance layout (8 floats):
+ *   aInstA (centerX, baseY, centerZ, orbitRadius)
+ *   aInstB (speed, phase, scale, kind)
+ */
+export function buildWildlifeInstances() {
+  const data = [];
+  // 20 Soaring White Birds circling high over Starfell Lake, Blossom Island & Windmill
+  for (let i = 0; i < 20; i++) {
+    const isWindmillFlock = i >= 13;
+    const cx = isWindmillFlock ? 72.0 + (hash2(i, 1.1) - 0.5) * 26.0 : (hash2(i, 2.3) - 0.5) * 32.0;
+    const cz = isWindmillFlock ? -28.0 + (hash2(i, 3.7) - 0.5) * 26.0 : (hash2(i, 4.9) - 0.5) * 32.0;
+    const baseY = 16.0 + hash2(i, 5.5) * 16.0;
+    const orbitR = 14.0 + hash2(i, 6.2) * 26.0;
+    const speed = (0.16 + hash2(i, 7.4) * 0.14) * (i % 2 === 0 ? 1 : -1);
+    const phase = hash2(i, 8.1) * Math.PI * 2;
+    const scale = 0.65 + hash2(i, 9.3) * 0.35;
+    data.push(cx, baseY, cz, orbitR, speed, phase, scale, 0.0);
+  }
+  // 52 Fluttering Teyvat Butterflies hovering above wildflower meadows, Spawn Overlook & Blossom Island
+  for (let i = 0; i < 52; i++) {
+    let cx, cz;
+    if (i < 10) {
+      // Right around Blossom Island & South Bridge overlook
+      const a = (i / 10) * Math.PI * 2;
+      const r = 7.5 + hash2(i, 11.2) * 5.0;
+      cx = Math.cos(a) * r;
+      cz = Math.sin(a) * r;
+    } else if (i < 22) {
+      // Framing South Spawn Overlook wildflower meadow!
+      cx = SPAWN_POS.x + (hash2(i, 12.7) - 0.5) * 24.0;
+      cz = SPAWN_POS.z + (hash2(i, 13.4) - 0.5) * 18.0;
+    } else {
+      const a = hash2(i, 14.1) * Math.PI * 2;
+      const r = 34.0 + hash2(i, 15.8) * 54.0;
+      cx = Math.cos(a) * r;
+      cz = Math.sin(a) * r;
+    }
+    const gy = Math.max(sampleTerrainHeight(cx, cz), WATER_Y + 0.5);
+    const baseY = gy + 0.85 + hash2(i, 16.3) * 1.45;
+    const orbitR = 1.6 + hash2(i, 17.9) * 3.8;
+    const speed = (0.48 + hash2(i, 18.2) * 0.45) * (i % 2 === 0 ? 1 : -1);
+    const phase = hash2(i, 19.6) * Math.PI * 2;
+    const scale = 0.16 + hash2(i, 20.1) * 0.09;
+    const kind = 1.0 + (i % 4); // 1=Gold, 2=Anemo Cyan, 3=Sakura Pink, 4=Crimson Orange
+    data.push(cx, baseY, cz, orbitR, speed, phase, scale, kind);
+  }
+  return { instanceData: new Float32Array(data), count: data.length / 8 };
 }
 
 export function buildNiagaraParticles(count = 3600) {

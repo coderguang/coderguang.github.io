@@ -1315,6 +1315,108 @@ void main() {
 }
 `;
 
+/* ===================== 7B. LIVING WILDLIFE (SOARING BIRDS & TEYVAT BUTTERFLIES) ===================== */
+export const WILDLIFE_VERT = /* glsl */ `#version 300 es
+precision highp float;
+
+layout(location = 0) in vec3 aPosition;
+layout(location = 1) in vec2 aUv;
+layout(location = 2) in vec2 aMeta;
+layout(location = 3) in vec4 aInstA; // centerX, baseY, centerZ, orbitR
+layout(location = 4) in vec4 aInstB; // speed, phase, scale, kind (0=bird, 1..4=butterfly)
+
+uniform mat4 uViewProj;
+uniform float uTime;
+
+out vec2 vUv;
+out vec3 vWorldPos;
+out float vKind;
+out float vShade;
+
+void main() {
+  float kind = aInstB.w;
+  float speed = aInstB.x;
+  float phase = aInstB.y;
+  float sc = aInstB.z;
+  float orbitR = aInstA.w;
+  float isBird = step(kind, 0.5);
+
+  float ang = phase + uTime * speed;
+  float wx = aInstA.x + cos(ang) * orbitR;
+  float wz = aInstA.z + sin(ang) * orbitR;
+  float bob = isBird > 0.5
+    ? sin(uTime * 0.75 + phase * 2.0) * 1.65
+    : sin(uTime * 3.2 + phase * 5.0) * 0.42 + cos(uTime * 1.9 + phase) * 0.25;
+  float wy = aInstA.y + bob;
+
+  // Heading tangent along circular orbit
+  float dirSign = speed >= 0.0 ? 1.0 : -1.0;
+  float yaw = atan(-sin(ang) * dirSign, cos(ang) * dirSign);
+
+  // Wing flap animation (graceful soar-and-flap for birds, brisk flutter for butterflies!)
+  float flapFreq = isBird > 0.5 ? 5.2 : 16.5;
+  float glideEnv = isBird > 0.5 ? smoothstep(-0.2, 0.5, sin(uTime * 0.85 + phase * 3.0)) : 1.0;
+  float flap = sin(uTime * flapFreq + phase * 9.0) * (isBird > 0.5 ? 0.58 * glideEnv + 0.08 : 0.92);
+
+  vec3 lp = aPosition * sc;
+  lp.y += abs(aPosition.x) * sc * flap * aMeta.x;
+  // Subtle wing-bank into turn
+  float bank = dirSign * (isBird > 0.5 ? 0.22 : 0.12);
+  float cb = cos(bank), sb = sin(bank);
+  lp = vec3(lp.x * cb - lp.y * sb, lp.x * sb + lp.y * cb, lp.z);
+
+  float cy = cos(yaw), sy = sin(yaw);
+  vec3 wp = vec3(wx + lp.x * cy + lp.z * sy, wy + lp.y, wz - lp.x * sy + lp.z * cy);
+
+  vUv = aUv;
+  vWorldPos = wp;
+  vKind = kind;
+  vShade = aMeta.y;
+  gl_Position = uViewProj * vec4(wp, 1.0);
+}
+`;
+
+export const WILDLIFE_FRAG = /* glsl */ `#version 300 es
+precision highp float;
+
+in vec2 vUv;
+in vec3 vWorldPos;
+in float vKind;
+in float vShade;
+
+out vec4 outColor;
+
+uniform vec3 uCameraPos;
+uniform vec3 uSunColor;
+uniform vec3 uFogColor;
+uniform float uNightFactor;
+
+void main() {
+  float dist = length(uCameraPos - vWorldPos);
+  vec3 col;
+  vec3 em = vec3(0.0);
+  if (vKind < 0.5) {
+    // Soaring Mondstadt White Gull / Dove with dark slate wingtips
+    float tip = smoothstep(0.68, 0.98, abs(vUv.x));
+    col = mix(vec3(0.98, 0.97, 0.94), vec3(0.24, 0.30, 0.42), tip * 0.72) * vShade;
+    col *= mix(vec3(0.85) + uSunColor * 0.24, vec3(0.36, 0.44, 0.62), uNightFactor);
+  } else {
+    // Luminous Teyvat Butterflies (1=Golden, 2=Anemo Crystal-Fly Cyan, 3=Sakura Pink, 4=Maple Orange)
+    if (vKind < 1.5) col = vec3(1.0, 0.84, 0.28);
+    else if (vKind < 2.5) col = vec3(0.34, 0.95, 1.0);
+    else if (vKind < 3.5) col = vec3(1.0, 0.68, 0.84);
+    else col = vec3(1.0, 0.48, 0.22);
+    float edge = smoothstep(0.4, 1.0, abs(vUv.x));
+    col = mix(col * 0.72, col * 1.15, edge) * vShade;
+    em = col * mix(0.45, 1.65, uNightFactor);
+  }
+  col += em;
+  float fogAmt = clamp(1.0 - exp(-pow(dist * 0.0022, 1.65)), 0.0, 0.52);
+  col = mix(col, uFogColor, fogAmt);
+  outColor = vec4(col, 1.0);
+}
+`;
+
 /* ===================== 8. NATURE PARTICLES ===================== */
 export const NIAGARA_VERT = /* glsl */ `#version 300 es
 precision highp float;

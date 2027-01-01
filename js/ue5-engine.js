@@ -21,15 +21,17 @@ import {
   WATER_VERT, WATER_FRAG, TREE_VERT, TREE_FRAG, GRASS_VERT, GRASS_FRAG,
   MONOLITH_VERT, MONOLITH_FRAG, BEAM_VERT, BEAM_FRAG,
   SHADOW_VERT, SHADOW_FRAG, TRAIL_VERT, TRAIL_FRAG,
+  WILDLIFE_VERT, WILDLIFE_FRAG,
   NIAGARA_VERT, NIAGARA_FRAG, BRIGHTPASS_FRAG, BLUR_FRAG, COMPOSITE_FRAG, FXAA_FRAG,
 } from './ue5-shaders.js';
 
 import {
-  WATER_Y, getWindmillHub,
-  buildCanyonWorld, buildWaterMesh, buildWorldLandmarksMesh, buildWindmillSailsMesh,
+  WATER_Y, getWindmillHub, getBoatAnchor,
+  buildCanyonWorld, buildWaterMesh, buildWorldLandmarksMesh, buildWindmillSailsMesh, buildBoatMesh,
   buildBroadleafTreeMesh, buildPineTreeMesh, buildTreeInstances,
   buildBoulderMesh, buildBoulderInstances,
   buildGrassMesh, buildGrassInstances,
+  buildWildlifeMesh, buildWildlifeInstances,
   buildServerCore, buildGyroRing, buildOrbitalShards, buildClusterSatellites,
   buildCharacterRig, buildMonolithMesh, buildSkyBeamMesh, buildContactShadowMesh,
   buildNiagaraParticles,
@@ -169,6 +171,7 @@ export class UE5Engine {
     this.cameraTarget = [-2.0, 3.8, -2.0];
     this.currentFov = 48;
     this.windmillHub = getWindmillHub();
+    this.boatAnchor = getBoatAnchor();
 
     this.textures = createProceduralTextures(this.gl);
     this._initPrograms();
@@ -259,6 +262,7 @@ export class UE5Engine {
     this.progBeam = this._createProgram(BEAM_VERT, BEAM_FRAG);
     this.progShadow = this._createProgram(SHADOW_VERT, SHADOW_FRAG);
     this.progTrail = this._createProgram(TRAIL_VERT, TRAIL_FRAG);
+    this.progWildlife = this._createProgram(WILDLIFE_VERT, WILDLIFE_FRAG);
     this.progNiagara = this._createProgram(NIAGARA_VERT, NIAGARA_FRAG);
     this.progBright = this._createProgram(FULLSCREEN_VERT, BRIGHTPASS_FRAG);
     this.progBlur = this._createProgram(FULLSCREEN_VERT, BLUR_FRAG);
@@ -363,6 +367,10 @@ export class UE5Engine {
     const grassInst = buildGrassInstances(24000);
     this.instGrass = this._uploadStaticInstancedMesh(buildGrassMesh(), grassInst.instanceData, grassInst.count, true);
 
+    const wildlifeInst = buildWildlifeInstances();
+    this.instWildlife = this._uploadStaticInstancedMesh(buildWildlifeMesh(), wildlifeInst.instanceData, wildlifeInst.count, true);
+    this.meshBoat = this._uploadMesh(buildBoatMesh());
+
     this.meshCore = this._uploadMesh(buildServerCore(2.05, 3));
     this.meshRing1 = this._uploadMesh(buildGyroRing(3.9, 0.13, 64, 6));
     this.meshRing2 = this._uploadMesh(buildGyroRing(5.1, 0.11, 64, 6));
@@ -437,11 +445,13 @@ export class UE5Engine {
       this.meshTerrain.triangleCount +
       this.meshLandmarks.triangleCount +
       this.meshWindmillSails.triangleCount +
+      this.meshBoat.triangleCount +
       this.meshWater.triangleCount +
       this.instBroadleaf.triangleCount * this.instBroadleaf.count +
       this.instPine.triangleCount * this.instPine.count +
       this.instBoulders.triangleCount * this.instBoulders.count +
       this.instGrass.triangleCount * this.instGrass.count +
+      this.instWildlife.triangleCount * this.instWildlife.count +
       this.meshCore.triangleCount +
       this.meshRing1.triangleCount +
       this.meshRing2.triangleCount +
@@ -768,11 +778,18 @@ export class UE5Engine {
     const mShards = mat4TRS([CORE_POS[0], CORE_POS[1] + bob * 0.6, CORE_POS[2]], [0, -elapsed * 0.12, 0], [1, 1, 1]);
     const mSat = mat4TRS([CORE_POS[0], CORE_POS[1] + 2.4, CORE_POS[2]], [0, elapsed * 0.06, 0], [1, 1, 1]);
 
-    // Real-time rotating Mondstadt Windmill Sails!
+    // Real-time rotating Mondstadt Windmill Sails & Gently Bobbing Lakeside Rowing Boat!
     const mSails = mat4Create();
     mat4FromTranslation(mSails, this.windmillHub.x, this.windmillHub.y, this.windmillHub.z);
     mat4RotateY(mSails, mSails, this.windmillHub.yaw);
     mat4RotateZ(mSails, mSails, -elapsed * 0.42);
+
+    const mBoat = mat4Create();
+    const boatBob = Math.sin(elapsed * 1.45) * 0.055;
+    mat4FromTranslation(mBoat, this.boatAnchor.x, this.boatAnchor.y + boatBob, this.boatAnchor.z);
+    mat4RotateY(mBoat, mBoat, this.boatAnchor.yaw + Math.sin(elapsed * 0.65) * 0.03);
+    mat4RotateX(mBoat, mBoat, Math.sin(elapsed * 1.15) * 0.035);
+    mat4RotateZ(mBoat, mBoat, Math.cos(elapsed * 1.35) * 0.045);
 
     const pMats = this.rpg?.active ? this.rpg.getCharacterMatrices(elapsed) : null;
     const broadCount = Math.max(1, Math.floor(this.instBroadleaf.count * preset.treeRatio));
@@ -806,6 +823,7 @@ export class UE5Engine {
     this._drawMeshRange(this.progShadowDepth, this.meshTerrain, identity);
     this._drawMeshRange(this.progShadowDepth, this.meshLandmarks, identity);
     this._drawMeshRange(this.progShadowDepth, this.meshWindmillSails, mSails);
+    this._drawMeshRange(this.progShadowDepth, this.meshBoat, mBoat);
     this._drawMeshRange(this.progShadowDepth, this.meshCore, mCore);
     this._drawMeshRange(this.progShadowDepth, this.meshRing1, mR1);
     this._drawMeshRange(this.progShadowDepth, this.meshRing2, mR2);
@@ -884,6 +902,7 @@ export class UE5Engine {
     this._drawMeshRange(this.progScene, this.meshTerrain, identity);
     this._drawMeshRange(this.progScene, this.meshLandmarks, identity);
     this._drawMeshRange(this.progScene, this.meshWindmillSails, mSails);
+    this._drawMeshRange(this.progScene, this.meshBoat, mBoat);
     this._drawMeshRange(this.progScene, this.meshCore, mCore);
     this._drawMeshRange(this.progScene, this.meshRing1, mR1);
     this._drawMeshRange(this.progScene, this.meshRing2, mR2);
@@ -940,6 +959,17 @@ export class UE5Engine {
       gl.bindVertexArray(this.instGrass.vao);
       gl.drawArraysInstanced(gl.TRIANGLES, 0, this.instGrass.vertexCount, grassCount);
     }
+
+    // 1B-4B. Living GPU-Animated Soaring Birds & Fluttering Teyvat Butterflies!
+    gl.useProgram(this.progWildlife.program);
+    gl.uniformMatrix4fv(this.progWildlife.u.uViewProj, false, this.viewProj);
+    gl.uniform3fv(this.progWildlife.u.uCameraPos, this.cameraPos);
+    gl.uniform3fv(this.progWildlife.u.uSunColor, this.palette.sunColor);
+    gl.uniform3fv(this.progWildlife.u.uFogColor, this.palette.fogColor);
+    gl.uniform1f(this.progWildlife.u.uNightFactor, this.nightFactor);
+    gl.uniform1f(this.progWildlife.u.uTime, elapsed);
+    gl.bindVertexArray(this.instWildlife.vao);
+    gl.drawArraysInstanced(gl.TRIANGLES, 0, this.instWildlife.vertexCount, this.instWildlife.count);
     gl.enable(gl.CULL_FACE);
 
     // 1B-5. 72 Article Waypoint Monoliths
