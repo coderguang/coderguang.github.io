@@ -110,7 +110,7 @@ export const TOD_PRESETS = {
 };
 
 const CAMERA_KEYFRAMES = [
-  { pos: [18.0, 12.0, 46.0], target: [-2.0, 3.8, -2.0], fov: 48 },
+  { pos: [16.5, 9.2, 42.0], target: [-3.0, 5.2, -6.0], fov: 50 },
   { pos: [42.0, 14.0, 26.0], target: [2.0, 3.8, -6.0], fov: 46 },
   { pos: [-44.0, 16.0, 24.0], target: [0.0, 3.5, -10.0], fov: 48 },
   { pos: [26.0, 22.0, -48.0], target: [0.0, 2.5, 4.0], fov: 50 },

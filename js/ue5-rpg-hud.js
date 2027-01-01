@@ -50,13 +50,29 @@ export class RpgHud {
     this.elStaminaFill = document.getElementById('rpg-stamina-fill');
     this._lastStamina = 1.0;
 
-    // Top-Right Quick Action Pills + Photo Mode
+    // Top-Right Quick Action Pills + Photo Mode + Interactive World Map Modal
     this.elTodBtn = document.getElementById('rpg-tod-btn');
     this.elTodLabel = document.getElementById('rpg-tod-label');
     this.elQuickRefreshBtn = document.getElementById('rpg-quick-refresh-btn');
     this.elPhotoBtn = document.getElementById('rpg-photo-btn');
     this.elPhotoExit = document.getElementById('rpg-photo-exit');
+    this.elMinimapBtn = document.getElementById('rpg-minimap-btn');
+    this.elWorldMap = document.getElementById('rpg-worldmap-modal');
+    this.elWorldMapCanvas = document.getElementById('rpg-worldmap-canvas');
+    this.wmCtx = this.elWorldMapCanvas?.getContext('2d') || null;
+    this.elWorldMapPins = document.getElementById('rpg-worldmap-pins');
+    this.elWorldMapClose = document.getElementById('rpg-worldmap-close');
+    this.elWmZones = document.getElementById('rpg-wm-zones');
+    this.elWmLandmarks = document.getElementById('rpg-wm-landmarks');
     this.photoMode = false;
+    this.worldMapOpen = false;
+    this._landmarksMeta = [
+      { name: '蒙德风车', x: 84.0, z: -34.0, tpX: 74.0, tpZ: -27.0, col: '#f87171' },
+      { name: '湖畔木屋', x: -46.5, z: -6.0, tpX: -31.5, tpZ: -11.0, col: '#fb923c' },
+      { name: '璃月牌坊', x: 25.5, z: 44.5, tpX: 19.0, tpZ: 39.0, col: '#f59e0b' },
+      { name: '飞瀑彩虹亭', x: -21.5, z: -74.0, tpX: -12.0, tpZ: -75.0, col: '#f472b6' },
+      { name: '风场起飞台', x: 10.6, z: 4.4, tpX: 7.5, tpZ: 6.2, col: '#2dd4bf' },
+    ];
 
     // Proximity [E] Prompt
     this.elPrompt = document.getElementById('rpg-interact-prompt');
@@ -93,6 +109,7 @@ export class RpgHud {
     this._bakeBaseTerrainMap();
     this._initLabelPool();
     this._renderFastTravel();
+    this._renderWorldMapControls();
     this._bindEvents();
   }
 
@@ -300,6 +317,21 @@ export class RpgHud {
     this.elTodBtn?.addEventListener('click', () => this.onCycleTod?.());
     this.elPhotoBtn?.addEventListener('click', () => this.setPhotoMode(!this.photoMode));
     this.elPhotoExit?.addEventListener('click', () => this.setPhotoMode(false));
+    this.elMinimapBtn?.addEventListener('click', () => this.setWorldMapOpen(!this.worldMapOpen));
+    this.elWorldMapClose?.addEventListener('click', () => this.setWorldMapOpen(false));
+    this.elWorldMap?.addEventListener('click', (e) => {
+      if (e.target === this.elWorldMap) this.setWorldMapOpen(false);
+    });
+    this.elWorldMapCanvas?.addEventListener('click', (e) => {
+      const rect = this.elWorldMapCanvas.getBoundingClientRect();
+      const nx = ((e.clientX - rect.left) / rect.width) * 2 - 1;
+      const ny = ((e.clientY - rect.top) / rect.height) * 2 - 1;
+      if (Math.hypot(nx, ny) > 0.96) return;
+      const wx = nx * (PLAYABLE_RADIUS / 0.96);
+      const wz = ny * (PLAYABLE_RADIUS / 0.96);
+      this.rpg.teleportToPoint(wx, wz, `坐标 (${Math.round(wx)}, ${Math.round(wz)})`, 0, 0);
+      this.setWorldMapOpen(false);
+    });
     this.elPromptBtn?.addEventListener('click', () => this.rpg.triggerInteract());
 
     this.elFtToggle?.addEventListener('click', () => {
@@ -319,16 +351,18 @@ export class RpgHud {
     });
 
     window.addEventListener('keydown', (e) => {
-      if (!this.rpg.active || this.rpg.paused) return;
+      if (!this.rpg.active) return;
       if (e.target?.matches?.('input, textarea, [contenteditable]')) return;
+      if (document.body.classList.contains('reader-open')) return;
       if (e.key.toLowerCase() === 'm') {
         e.preventDefault();
-        this.ftOpen = !this.ftOpen;
-        this.elFtList?.classList.toggle('open', this.ftOpen);
-        this.elFtToggle?.setAttribute('aria-expanded', String(this.ftOpen));
-        this.sound?.playTick();
-      } else if (e.key.toLowerCase() === 'h') {
+        this.setWorldMapOpen(!this.worldMapOpen);
+        return;
+      }
+      if (this.rpg.paused) return;
+      if (e.key.toLowerCase() === 'h') {
         e.preventDefault();
+        if (this.worldMapOpen) this.setWorldMapOpen(false);
         this.setPhotoMode(!this.photoMode);
       }
     });
@@ -398,6 +432,89 @@ export class RpgHud {
     this.elTouchSprint?.classList.remove('active');
   }
 
+  _renderWorldMapControls() {
+    if (this.elWmZones) {
+      this.elWmZones.innerHTML = RPG_ZONES.map(
+        (z) => `<button type="button" class="wm-tp-btn" data-wm-zone="${z.id}"><span class="wm-pin-dot" style="background:${z.color}"></span><span>${z.shortName}</span></button>`
+      ).join('');
+      this.elWmZones.addEventListener('click', (e) => {
+        const b = e.target.closest('[data-wm-zone]');
+        if (!b) return;
+        this.rpg.teleportToZone(Number(b.dataset.wmZone));
+        this.setWorldMapOpen(false);
+      });
+    }
+    if (this.elWmLandmarks) {
+      this.elWmLandmarks.innerHTML = this._landmarksMeta.map(
+        (lm, i) => `<button type="button" class="wm-tp-btn" data-wm-lm="${i}"><span class="wm-pin-dot" style="background:${lm.col}"></span><span>${lm.name}</span></button>`
+      ).join('');
+      this.elWmLandmarks.addEventListener('click', (e) => {
+        const b = e.target.closest('[data-wm-lm]');
+        if (!b) return;
+        const lm = this._landmarksMeta[Number(b.dataset.wmLm)];
+        if (!lm) return;
+        this.rpg.teleportToPoint(lm.tpX, lm.tpZ, lm.name, lm.x, lm.z);
+        this.setWorldMapOpen(false);
+      });
+    }
+    if (this.elWorldMapPins) {
+      const toPct = (v) => `${(50 + (v / PLAYABLE_RADIUS) * 48).toFixed(2)}%`;
+      this.elWorldMapPins.innerHTML = this._landmarksMeta.map(
+        (lm, i) => `<button type="button" class="wm-pin" data-wm-lm="${i}" style="left:${toPct(lm.x)};top:${toPct(lm.z)}"><span class="wm-pin-dot" style="background:${lm.col}"></span><span>${lm.name}</span></button>`
+      ).join('');
+      this.elWorldMapPins.addEventListener('click', (e) => {
+        const b = e.target.closest('[data-wm-lm]');
+        if (!b) return;
+        e.stopPropagation();
+        const lm = this._landmarksMeta[Number(b.dataset.wmLm)];
+        if (!lm) return;
+        this.rpg.teleportToPoint(lm.tpX, lm.tpZ, lm.name, lm.x, lm.z);
+        this.setWorldMapOpen(false);
+      });
+    }
+  }
+
+  _drawWorldMap() {
+    const ctx = this.wmCtx;
+    if (!ctx || !this._baseMapCanvas) return;
+    const S = 440;
+    const cx = S * 0.5, cy = S * 0.5, scale = (S * 0.48) / PLAYABLE_RADIUS;
+    ctx.clearRect(0, 0, S, S);
+    ctx.drawImage(this._baseMapCanvas, 0, 0, S, S);
+    // Draw Article Crystals & Player Arrow onto large interactive World Map
+    for (const m of this.rpg.monoliths) {
+      const z = RPG_ZONES[m.zoneId] || RPG_ZONES[0];
+      const read = m.post && this.rpg.exploredSlugs.has(m.post.slug);
+      ctx.fillStyle = read ? 'rgba(230, 194, 122, 0.80)' : z.color;
+      ctx.beginPath();
+      ctx.arc(cx + m.x * scale, cy + m.z * scale, 3.6, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    const px = cx + this.rpg.player.x * scale;
+    const py = cy + this.rpg.player.z * scale;
+    const pAng = Math.atan2(Math.cos(this.rpg.player.yaw), Math.sin(this.rpg.player.yaw));
+    ctx.save();
+    ctx.translate(px, py);
+    ctx.rotate(pAng);
+    ctx.fillStyle = '#f6efe0';
+    ctx.strokeStyle = '#0b1220';
+    ctx.lineWidth = 2.0;
+    ctx.beginPath();
+    ctx.moveTo(11, 0); ctx.lineTo(-7, -6.5); ctx.lineTo(-3.5, 0); ctx.lineTo(-7, 6.5); ctx.closePath();
+    ctx.fill(); ctx.stroke();
+    ctx.restore();
+  }
+
+  setWorldMapOpen(open) {
+    this.worldMapOpen = Boolean(open);
+    if (this.worldMapOpen && this.photoMode) this.setPhotoMode(false);
+    this.elWorldMap?.classList.toggle('open', this.worldMapOpen);
+    this.elWorldMap?.setAttribute('aria-hidden', String(!this.worldMapOpen));
+    this.rpg?.setPaused(this.worldMapOpen);
+    if (this.worldMapOpen) this._drawWorldMap();
+    this.sound?.playTick();
+  }
+
   setPhotoMode(enabled) {
     this.photoMode = Boolean(enabled);
     document.body.classList.toggle('photo-mode', this.photoMode);
@@ -407,6 +524,7 @@ export class RpgHud {
 
   setVisible(visible) {
     if (!visible) {
+      if (this.worldMapOpen) this.setWorldMapOpen(false);
       this.setPhotoMode(false);
       this.resetTouch();
       clearTimeout(this._discoveryTimer);

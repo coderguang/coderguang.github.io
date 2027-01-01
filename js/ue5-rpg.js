@@ -401,6 +401,32 @@ export class UE5RpgWorld {
     this.onNotify?.(`已传送至：${z.name}`);
   }
 
+  teleportToPoint(tx, tz, label = '目标点位', lookX = 0, lookZ = 0) {
+    const r = Math.hypot(tx, tz);
+    if (r > PLAYABLE_RADIUS - 3.0) {
+      const s = (PLAYABLE_RADIUS - 3.0) / r;
+      tx *= s;
+      tz *= s;
+    }
+    this.player.x = tx;
+    this.player.z = tz;
+    this.player.y = Math.max(sampleWalkableHeight(tx, tz), WATER_Y + 0.02);
+    this.player.vx = 0;
+    this.player.vy = 0;
+    this.player.vz = 0;
+    this.player.grounded = true;
+    this.player.gliding = false;
+    this.player.stamina = 1.0;
+    this.player.staminaExhausted = false;
+    this.cam.yaw = Math.atan2(tx - lookX, tz - lookZ);
+    this.player.yaw = this.cam.yaw + Math.PI;
+    this.currentZoneId = this._detectZoneId(tx, tz);
+    this.zoneDiscoverySeq++;
+    this.sound?.playTeleport();
+    this._spawnResonanceBurst(tx, this.player.y + 0.9, tz, 16);
+    this.onNotify?.(`已传送至：${label}`);
+  }
+
   setActive(active) {
     this.active = Boolean(active);
     if (!this.active) {
