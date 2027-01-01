@@ -28,7 +28,7 @@ import {
 } from './ue5-shaders.js';
 
 import {
-  WATER_Y, getWindmillHub, getBoatAnchor,
+  WATER_Y, getWindmillHub, getBoatAnchor, sampleSupportHeight,
   buildCanyonWorld, buildWaterMesh, buildWorldLandmarksMesh, buildWindmillSailsMesh, buildBoatMesh,
   buildBroadleafTreeMesh, buildPineTreeMesh, buildTreeInstances,
   buildShrubMesh, buildShrubInstances, buildReedMesh, buildReedInstances,
@@ -39,6 +39,7 @@ import {
   buildCharacterRig, buildMonolithMesh, buildSkyBeamMesh, buildUpdraftsMesh, buildRainbowAndShaftsMesh, buildContactShadowMesh,
   buildNiagaraParticles,
 } from './ue5-geometry.js';
+import { computeAvatarMatrices } from './ue5-rpg.js';
 
 export const QUALITY_PRESETS = {
   epic: { maxDpr: 2.0, bloomScale: 0.50, shadowSize: 2048, msaa: 4, particleRatio: 1.0, grassRatio: 1.0, grassFade: [56.0, 86.0], treeRatio: 1.0 },
@@ -154,6 +155,7 @@ export class UE5Engine {
 
     this.rpg = null;
     this.rpgHud = null;
+    this.net = null;
     this.running = false;
     this.startTime = performance.now();
     this.lastFrame = this.startTime;
@@ -216,6 +218,12 @@ export class UE5Engine {
       treeMapPoints: this.treeMapPoints,
     });
     this.rpgHud?.setTreeMapPoints?.(this.treeMapPoints);
+    if (this.net) this.rpgHud?.setNet?.(this.net);
+  }
+
+  attachNet(net) {
+    this.net = net;
+    this.rpgHud?.setNet?.(net);
   }
 
   _compileShader(type, source) {
@@ -806,6 +814,7 @@ export class UE5Engine {
     }
 
     this._updateCamera(dt, elapsed);
+    this.net?.update(dt, elapsed, this.rpg);
 
     const gl = this.gl;
     const sunDir = this._computeSunDir();
@@ -836,6 +845,21 @@ export class UE5Engine {
     mat4RotateZ(mBoat, mBoat, Math.cos(elapsed * 1.35) * 0.045);
 
     const pMats = this.rpg?.active ? this.rpg.getCharacterMatrices(elapsed) : null;
+    const remotePeers = this.net ? this.net.getRemotePeers(this.cameraPos, 48) : [];
+    const allAvatars = [];
+    if (pMats) {
+      allAvatars.push({ mats: pMats, speed: this.rpg.player.speed, isLocal: true });
+    }
+    for (let i = 0; i < remotePeers.length; i++) {
+      const rp = remotePeers[i];
+      allAvatars.push({
+        mats: computeAvatarMatrices(rp, elapsed + (rp.colorIdx || 0) * 0.7),
+        speed: rp.speed || 0,
+        isLocal: false,
+        peer: rp,
+      });
+    }
+    this.rpgHud?.syncPeerLabels?.(remotePeers, this.viewProj, window.innerWidth, window.innerHeight);
     const broadCount = Math.max(1, Math.floor(this.instBroadleaf.count * preset.treeRatio));
     const pineCount = Math.max(1, Math.floor(this.instPine.count * preset.treeRatio));
 
@@ -872,16 +896,19 @@ export class UE5Engine {
     this._drawMeshRange(this.progShadowDepth, this.meshRing1, mR1);
     this._drawMeshRange(this.progShadowDepth, this.meshRing2, mR2);
     this._drawMeshRange(this.progShadowDepth, this.meshRing3, mR3);
-    if (pMats) {
+    if (allAvatars.length > 0) {
       const r = this.meshChar.ranges;
-      this._drawMeshRange(this.progShadowDepth, this.meshChar, pMats.torso, r.torso.start, r.torso.count);
-      this._drawMeshRange(this.progShadowDepth, this.meshChar, pMats.head, r.head.start, r.head.count);
-      this._drawMeshRange(this.progShadowDepth, this.meshChar, pMats.armL, r.armL.start, r.armL.count);
-      this._drawMeshRange(this.progShadowDepth, this.meshChar, pMats.armR, r.armR.start, r.armR.count);
-      this._drawMeshRange(this.progShadowDepth, this.meshChar, pMats.legL, r.legL.start, r.legL.count);
-      this._drawMeshRange(this.progShadowDepth, this.meshChar, pMats.legR, r.legR.start, r.legR.count);
-      if (r.glider && pMats.glider) {
-        this._drawMeshRange(this.progShadowDepth, this.meshChar, pMats.glider, r.glider.start, r.glider.count);
+      for (let i = 0; i < allAvatars.length; i++) {
+        const avMats = allAvatars[i].mats;
+        this._drawMeshRange(this.progShadowDepth, this.meshChar, avMats.torso, r.torso.start, r.torso.count);
+        this._drawMeshRange(this.progShadowDepth, this.meshChar, avMats.head, r.head.start, r.head.count);
+        this._drawMeshRange(this.progShadowDepth, this.meshChar, avMats.armL, r.armL.start, r.armL.count);
+        this._drawMeshRange(this.progShadowDepth, this.meshChar, avMats.armR, r.armR.start, r.armR.count);
+        this._drawMeshRange(this.progShadowDepth, this.meshChar, avMats.legL, r.legL.start, r.legL.count);
+        this._drawMeshRange(this.progShadowDepth, this.meshChar, avMats.legR, r.legR.start, r.legR.count);
+        if (r.glider && avMats.glider) {
+          this._drawMeshRange(this.progShadowDepth, this.meshChar, avMats.glider, r.glider.start, r.glider.count);
+        }
       }
     }
 
@@ -968,14 +995,20 @@ export class UE5Engine {
       this._drawMeshRange(this.progScene, this.meshCore, mCore);
       this._drawMeshRange(this.progScene, this.meshRing1, mR1);
       this._drawMeshRange(this.progScene, this.meshRing2, mR2);
-      if (pMats) {
+      if (allAvatars.length > 0) {
         const r = this.meshChar.ranges;
-        this._drawMeshRange(this.progScene, this.meshChar, pMats.torso, r.torso.start, r.torso.count);
-        this._drawMeshRange(this.progScene, this.meshChar, pMats.head, r.head.start, r.head.count);
-        this._drawMeshRange(this.progScene, this.meshChar, pMats.armL, r.armL.start, r.armL.count);
-        this._drawMeshRange(this.progScene, this.meshChar, pMats.armR, r.armR.start, r.armR.count);
-        this._drawMeshRange(this.progScene, this.meshChar, pMats.legL, r.legL.start, r.legL.count);
-        this._drawMeshRange(this.progScene, this.meshChar, pMats.legR, r.legR.start, r.legR.count);
+        for (let i = 0; i < allAvatars.length; i++) {
+          const avMats = allAvatars[i].mats;
+          this._drawMeshRange(this.progScene, this.meshChar, avMats.torso, r.torso.start, r.torso.count);
+          this._drawMeshRange(this.progScene, this.meshChar, avMats.head, r.head.start, r.head.count);
+          this._drawMeshRange(this.progScene, this.meshChar, avMats.armL, r.armL.start, r.armL.count);
+          this._drawMeshRange(this.progScene, this.meshChar, avMats.armR, r.armR.start, r.armR.count);
+          this._drawMeshRange(this.progScene, this.meshChar, avMats.legL, r.legL.start, r.legL.count);
+          this._drawMeshRange(this.progScene, this.meshChar, avMats.legR, r.legR.start, r.legR.count);
+          if (r.glider && avMats.glider) {
+            this._drawMeshRange(this.progScene, this.meshChar, avMats.glider, r.glider.start, r.glider.count);
+          }
+        }
       }
       // 0R-C. Mirrored Trees (Sakura, Ginkgo, Emerald, Maple, Pine!)
       gl.disable(gl.CULL_FACE);
@@ -1031,26 +1064,31 @@ export class UE5Engine {
     this._drawMeshRange(this.progScene, this.meshShards, mShards);
     this._drawMeshRange(this.progScene, this.meshSatellites, mSat);
 
-    if (pMats) {
+    if (allAvatars.length > 0) {
       const r = this.meshChar.ranges;
-      this._drawMeshRange(this.progScene, this.meshChar, pMats.torso, r.torso.start, r.torso.count);
-      this._drawMeshRange(this.progScene, this.meshChar, pMats.head, r.head.start, r.head.count);
-      this._drawMeshRange(this.progScene, this.meshChar, pMats.armL, r.armL.start, r.armL.count);
-      this._drawMeshRange(this.progScene, this.meshChar, pMats.armR, r.armR.start, r.armR.count);
-      this._drawMeshRange(this.progScene, this.meshChar, pMats.legL, r.legL.start, r.legL.count);
-      this._drawMeshRange(this.progScene, this.meshChar, pMats.legR, r.legR.start, r.legR.count);
-      if (r.companion && pMats.companion) {
-        this._drawMeshRange(this.progScene, this.meshChar, pMats.companion, r.companion.start, r.companion.count);
+      for (let i = 0; i < allAvatars.length; i++) {
+        const av = allAvatars[i];
+        const avMats = av.mats;
+        gl.uniform1f(this.progScene.u.uCharSpeed, av.speed);
+        this._drawMeshRange(this.progScene, this.meshChar, avMats.torso, r.torso.start, r.torso.count);
+        this._drawMeshRange(this.progScene, this.meshChar, avMats.head, r.head.start, r.head.count);
+        this._drawMeshRange(this.progScene, this.meshChar, avMats.armL, r.armL.start, r.armL.count);
+        this._drawMeshRange(this.progScene, this.meshChar, avMats.armR, r.armR.start, r.armR.count);
+        this._drawMeshRange(this.progScene, this.meshChar, avMats.legL, r.legL.start, r.legL.count);
+        this._drawMeshRange(this.progScene, this.meshChar, avMats.legR, r.legR.start, r.legR.count);
+        if (r.companion && avMats.companion) {
+          this._drawMeshRange(this.progScene, this.meshChar, avMats.companion, r.companion.start, r.companion.count);
+        }
+        // Solid 3D Wind Glider feathers rendered with back-face culling enabled -> ZERO Z-fighting flicker!
+        if (r.glider && avMats.glider) {
+          this._drawMeshRange(this.progScene, this.meshChar, avMats.glider, r.glider.start, r.glider.count);
+        }
+        gl.disable(gl.CULL_FACE);
+        this._drawMeshRange(this.progScene, this.meshChar, avMats.torso, r.cape.start, r.cape.count);
+        gl.enable(gl.CULL_FACE);
       }
-      // Solid 3D Wind Glider feathers rendered with back-face culling enabled -> ZERO Z-fighting flicker!
-      if (r.glider && pMats.glider) {
-        this._drawMeshRange(this.progScene, this.meshChar, pMats.glider, r.glider.start, r.glider.count);
-      }
-      gl.disable(gl.CULL_FACE);
-      this._drawMeshRange(this.progScene, this.meshChar, pMats.torso, r.cape.start, r.cape.count);
-      gl.enable(gl.CULL_FACE);
 
-      // 1B-1. Genshin Inverted-Hull Stylized Anime Ink Contour Pass on Traveler & Seelie!
+      // 1B-1. Genshin Inverted-Hull Stylized Anime Ink Contour Pass on Local & Remote Online Travelers!
       gl.cullFace(gl.FRONT);
       gl.useProgram(this.progOutline.program);
       gl.uniformMatrix4fv(this.progOutline.u.uViewProj, false, this.viewProj);
@@ -1058,14 +1096,17 @@ export class UE5Engine {
       gl.uniform3fv(this.progOutline.u.uFogColor, this.palette.fogColor);
       gl.uniform1f(this.progOutline.u.uNightFactor, this.nightFactor);
       gl.uniform1f(this.progOutline.u.uOutlineWidth, 0.0140);
-      this._drawMeshRange(this.progOutline, this.meshChar, pMats.torso, r.torso.start, r.torso.count);
-      this._drawMeshRange(this.progOutline, this.meshChar, pMats.head, r.head.start, r.head.count);
-      this._drawMeshRange(this.progOutline, this.meshChar, pMats.armL, r.armL.start, r.armL.count);
-      this._drawMeshRange(this.progOutline, this.meshChar, pMats.armR, r.armR.start, r.armR.count);
-      this._drawMeshRange(this.progOutline, this.meshChar, pMats.legL, r.legL.start, r.legL.count);
-      this._drawMeshRange(this.progOutline, this.meshChar, pMats.legR, r.legR.start, r.legR.count);
-      if (r.companion && pMats.companion) {
-        this._drawMeshRange(this.progOutline, this.meshChar, pMats.companion, r.companion.start, r.companion.count);
+      for (let i = 0; i < allAvatars.length; i++) {
+        const avMats = allAvatars[i].mats;
+        this._drawMeshRange(this.progOutline, this.meshChar, avMats.torso, r.torso.start, r.torso.count);
+        this._drawMeshRange(this.progOutline, this.meshChar, avMats.head, r.head.start, r.head.count);
+        this._drawMeshRange(this.progOutline, this.meshChar, avMats.armL, r.armL.start, r.armL.count);
+        this._drawMeshRange(this.progOutline, this.meshChar, avMats.armR, r.armR.start, r.armR.count);
+        this._drawMeshRange(this.progOutline, this.meshChar, avMats.legL, r.legL.start, r.legL.count);
+        this._drawMeshRange(this.progOutline, this.meshChar, avMats.legR, r.legR.start, r.legR.count);
+        if (r.companion && avMats.companion) {
+          this._drawMeshRange(this.progOutline, this.meshChar, avMats.companion, r.companion.start, r.companion.count);
+        }
       }
       gl.cullFace(gl.BACK);
     }
@@ -1150,15 +1191,27 @@ export class UE5Engine {
     gl.bindVertexArray(this.meshWater.vao);
     gl.drawArrays(gl.TRIANGLES, 0, this.meshWater.vertexCount);
 
-    if (this.rpg?.active) {
-      const sh = this.rpg.getShadowData();
+    if (allAvatars.length > 0) {
       gl.useProgram(this.progShadow.program);
       gl.uniformMatrix4fv(this.progShadow.u.uViewProj, false, this.viewProj);
-      gl.uniform3fv(this.progShadow.u.uShadowPos, sh.pos);
-      gl.uniform1f(this.progShadow.u.uShadowScale, sh.scale);
-      gl.uniform1f(this.progShadow.u.uShadowAlpha, sh.alpha);
       gl.bindVertexArray(this.shadowVao);
-      gl.drawArrays(gl.TRIANGLES, 0, 6);
+      if (this.rpg?.active) {
+        const sh = this.rpg.getShadowData();
+        gl.uniform3fv(this.progShadow.u.uShadowPos, sh.pos);
+        gl.uniform1f(this.progShadow.u.uShadowScale, sh.scale);
+        gl.uniform1f(this.progShadow.u.uShadowAlpha, sh.alpha);
+        gl.drawArrays(gl.TRIANGLES, 0, 6);
+      }
+      for (let i = 0; i < remotePeers.length; i++) {
+        const rp = remotePeers[i];
+        const gy = sampleSupportHeight(rp.x, rp.z, rp.y);
+        const h = Math.max(0, rp.y - gy);
+        if (h > 24.0) continue;
+        gl.uniform3fv(this.progShadow.u.uShadowPos, [rp.x, gy + 0.04, rp.z]);
+        gl.uniform1f(this.progShadow.u.uShadowScale, clamp(0.95 - h * 0.14, 0.35, 0.95));
+        gl.uniform1f(this.progShadow.u.uShadowAlpha, clamp(0.55 - h * 0.12, 0.08, 0.55));
+        gl.drawArrays(gl.TRIANGLES, 0, 6);
+      }
     }
 
     gl.blendFunc(gl.SRC_ALPHA, gl.ONE);

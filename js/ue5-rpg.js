@@ -123,6 +123,98 @@ function shortestAngleDiff(from, to) {
   return d - Math.PI;
 }
 
+/**
+ * Shared Articulated Genshin Traveler Kinematics (used by BOTH local player AND all remote online visitors!)
+ */
+export function computeAvatarMatrices(p, elapsed = 0) {
+  const inWater = p.y <= WATER_Y + 0.08 && !p.gliding;
+  const moving = p.grounded && p.speed > 0.65;
+  const swingAmp = moving ? clamp(p.speed / 11.0, 0.25, 1.0) * 0.84 : 0.0;
+  const legSwing = Math.sin(p.gaitPhase) * swingAmp;
+  const armSwing = -legSwing * 0.88;
+  const idleBreath = Math.sin(elapsed * 2.3) * 0.022;
+  const bob = p.gliding
+    ? Math.sin(elapsed * 3.4) * 0.05
+    : (moving ? Math.abs(Math.sin(p.gaitPhase)) * 0.095 : idleBreath);
+  const sy = 1.0 - (p.landSquash || 0);
+  const sxz = 1.0 + (p.landSquash || 0) * 0.45;
+  const bodyPitch = p.gliding ? 0.34 : (inWater && moving ? 0.42 : (p.sprintTilt || 0));
+
+  const root = mat4Create();
+  mat4FromTranslation(root, p.x, p.y + 0.88 + bob, p.z);
+  mat4RotateY(root, root, p.yaw);
+  mat4RotateX(root, root, bodyPitch);
+  mat4RotateZ(root, root, p.bankRoll || 0);
+  mat4Scale(root, root, sxz, sy, sxz);
+
+  const child = (ox, oy, oz, rx, rz = 0, ry = 0) => {
+    const loc = mat4Create();
+    mat4FromTranslation(loc, ox, oy, oz);
+    if (ry) mat4RotateY(loc, loc, ry);
+    if (rx) mat4RotateX(loc, loc, rx);
+    if (rz) mat4RotateZ(loc, loc, rz);
+    const out = mat4Create();
+    mat4Multiply(root, loc, out);
+    return out;
+  };
+
+  // Floating Celestial Fairy / Seelie companion gently orbiting & bobbing beside Traveler's right shoulder!
+  const compBob = Math.sin(elapsed * 2.9) * 0.14;
+  const compOrbitX = 0.56 + Math.cos(elapsed * 1.35) * 0.11;
+  const compOrbitZ = -0.16 + Math.sin(elapsed * 1.35) * 0.13;
+  const compLoc = mat4Create();
+  mat4FromTranslation(compLoc, compOrbitX, 0.78 + compBob, compOrbitZ);
+  mat4RotateY(compLoc, compLoc, elapsed * 1.5);
+  mat4RotateZ(compLoc, compLoc, Math.sin(elapsed * 2.4) * 0.12);
+  const companion = mat4Create();
+  mat4Multiply(root, compLoc, companion);
+
+  // Deployable Solid 3D Wind Glider matrix (unfolds smoothly from dorsal clasp!)
+  let glider = null;
+  if ((p.gliderOpen || 0) > 0.02) {
+    const gLoc = mat4Create();
+    mat4FromTranslation(gLoc, 0, 0.54, -0.16);
+    mat4RotateX(gLoc, gLoc, -0.18 + Math.sin(elapsed * 4.5) * 0.04);
+    mat4Scale(gLoc, gLoc, p.gliderOpen, 0.5 + 0.5 * p.gliderOpen, p.gliderOpen);
+    glider = mat4Create();
+    mat4Multiply(root, gLoc, glider);
+  }
+
+  const idleArmOut = moving ? 0.10 : 0.16 + Math.sin(elapsed * 2.3) * 0.025;
+  const headLookYaw = moving ? 0 : Math.sin(elapsed * 0.85) * 0.12;
+  let armLRx = armSwing, armRRx = -armSwing;
+  let armLRz = idleArmOut, armRRz = -idleArmOut;
+  let legLRx = legSwing, legRRx = -legSwing;
+
+  if (p.gliding) {
+    armLRx = -2.45; armRRx = -2.45;
+    armLRz = 0.42; armRRz = -0.42;
+    legLRx = 0.28 + Math.sin(elapsed * 3.0) * 0.08;
+    legRRx = 0.14 - Math.sin(elapsed * 3.0) * 0.08;
+  } else if (inWater && moving) {
+    const sw = Math.sin(elapsed * 5.2);
+    armLRx = -1.25 + sw * 0.55; armRRx = -1.25 - sw * 0.55;
+    armLRz = 0.48 + Math.cos(elapsed * 5.2) * 0.25;
+    armRRz = -0.48 - Math.cos(elapsed * 5.2) * 0.25;
+    legLRx = 0.35 + sw * 0.35; legRRx = 0.35 - sw * 0.35;
+  } else if (!p.grounded) {
+    armLRx = -0.52; armRRx = -0.42;
+    armLRz = 0.28; armRRz = -0.28;
+    legLRx = 0.36; legRRx = -0.18;
+  }
+
+  return {
+    torso: root,
+    head: child(0, 0.50, 0, -bodyPitch * 0.48, 0, headLookYaw),
+    armL: child(-0.22, 0.41, 0, armLRx, armLRz),
+    armR: child(0.22, 0.41, 0, armRRx, armRRz),
+    legL: child(-0.095, -0.10, 0, legLRx, 0.03),
+    legR: child(0.095, -0.10, 0, legRRx, -0.03),
+    companion,
+    glider,
+  };
+}
+
 export class UE5RpgWorld {
   constructor({ sound, pylons = [], onOpenPost, onNotify }) {
     this.sound = sound;
@@ -1005,95 +1097,7 @@ export class UE5RpgWorld {
   }
 
   getCharacterMatrices(elapsed = 0) {
-    const p = this.player;
-    const inWater = p.y <= WATER_Y + 0.08 && !p.gliding;
-    const moving = p.grounded && p.speed > 0.65;
-    const swingAmp = moving ? clamp(p.speed / 11.0, 0.25, 1.0) * 0.84 : 0.0;
-    const legSwing = Math.sin(p.gaitPhase) * swingAmp;
-    const armSwing = -legSwing * 0.88;
-    const idleBreath = Math.sin(elapsed * 2.3) * 0.022;
-    const bob = p.gliding
-      ? Math.sin(elapsed * 3.4) * 0.05
-      : (moving ? Math.abs(Math.sin(p.gaitPhase)) * 0.095 : idleBreath);
-    const sy = 1.0 - p.landSquash;
-    const sxz = 1.0 + p.landSquash * 0.45;
-    const bodyPitch = p.gliding ? 0.34 : (inWater && moving ? 0.42 : p.sprintTilt);
-
-    const root = mat4Create();
-    mat4FromTranslation(root, p.x, p.y + 0.88 + bob, p.z);
-    mat4RotateY(root, root, p.yaw);
-    mat4RotateX(root, root, bodyPitch);
-    mat4RotateZ(root, root, p.bankRoll);
-    mat4Scale(root, root, sxz, sy, sxz);
-
-    const child = (ox, oy, oz, rx, rz = 0, ry = 0) => {
-      const loc = mat4Create();
-      mat4FromTranslation(loc, ox, oy, oz);
-      if (ry) mat4RotateY(loc, loc, ry);
-      if (rx) mat4RotateX(loc, loc, rx);
-      if (rz) mat4RotateZ(loc, loc, rz);
-      const out = mat4Create();
-      mat4Multiply(root, loc, out);
-      return out;
-    };
-
-    // Floating Celestial Fairy / Seelie companion gently orbiting & bobbing beside Traveler's right shoulder!
-    const compBob = Math.sin(elapsed * 2.9) * 0.14;
-    const compOrbitX = 0.56 + Math.cos(elapsed * 1.35) * 0.11;
-    const compOrbitZ = -0.16 + Math.sin(elapsed * 1.35) * 0.13;
-    const compLoc = mat4Create();
-    mat4FromTranslation(compLoc, compOrbitX, 0.78 + compBob, compOrbitZ);
-    mat4RotateY(compLoc, compLoc, elapsed * 1.5);
-    mat4RotateZ(compLoc, compLoc, Math.sin(elapsed * 2.4) * 0.12);
-    const companion = mat4Create();
-    mat4Multiply(root, compLoc, companion);
-
-    // Deployable Genshin Wind Glider matrix (unfolds smoothly from dorsal clasp!)
-    let glider = null;
-    if (p.gliderOpen > 0.02) {
-      const gLoc = mat4Create();
-      mat4FromTranslation(gLoc, 0, 0.54, -0.16);
-      mat4RotateX(gLoc, gLoc, -0.18 + Math.sin(elapsed * 4.5) * 0.04);
-      mat4Scale(gLoc, gLoc, p.gliderOpen, 0.5 + 0.5 * p.gliderOpen, p.gliderOpen);
-      glider = mat4Create();
-      mat4Multiply(root, gLoc, glider);
-    }
-
-    const idleArmOut = moving ? 0.10 : 0.16 + Math.sin(elapsed * 2.3) * 0.025;
-    const headLookYaw = moving ? 0 : Math.sin(elapsed * 0.85) * 0.12;
-    let armLRx = armSwing, armRRx = -armSwing;
-    let armLRz = idleArmOut, armRRz = -idleArmOut;
-    let legLRx = legSwing, legRRx = -legSwing;
-
-    if (p.gliding) {
-      // Arms raised gripping Wind Glider handles, legs trailing gracefully!
-      armLRx = -2.45; armRRx = -2.45;
-      armLRz = 0.42; armRRz = -0.42;
-      legLRx = 0.28 + Math.sin(elapsed * 3.0) * 0.08;
-      legRRx = 0.14 - Math.sin(elapsed * 3.0) * 0.08;
-    } else if (inWater && moving) {
-      // Breaststroke swim arm sweep & flutter kick!
-      const sw = Math.sin(elapsed * 5.2);
-      armLRx = -1.25 + sw * 0.55; armRRx = -1.25 - sw * 0.55;
-      armLRz = 0.48 + Math.cos(elapsed * 5.2) * 0.25;
-      armRRz = -0.48 - Math.cos(elapsed * 5.2) * 0.25;
-      legLRx = 0.35 + sw * 0.35; legRRx = 0.35 - sw * 0.35;
-    } else if (!p.grounded) {
-      armLRx = -0.52; armRRx = -0.42;
-      armLRz = 0.28; armRRz = -0.28;
-      legLRx = 0.36; legRRx = -0.18;
-    }
-
-    return {
-      torso: root,
-      head: child(0, 0.50, 0, -bodyPitch * 0.48, 0, headLookYaw),
-      armL: child(-0.22, 0.41, 0, armLRx, armLRz),
-      armR: child(0.22, 0.41, 0, armRRx, armRRz),
-      legL: child(-0.095, -0.10, 0, legLRx, 0.03),
-      legR: child(0.095, -0.10, 0, legRRx, -0.03),
-      companion,
-      glider,
-    };
+    return computeAvatarMatrices(this.player, elapsed);
   }
 
   getPackedMonolithBuffer() {

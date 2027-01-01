@@ -4,6 +4,7 @@
 import { UE5Engine } from './ue5-engine.js';
 import { UE5RpgWorld } from './ue5-rpg.js';
 import { RpgHud } from './ue5-rpg-hud.js';
+import { UE5WorldNet } from './ue5-net.js';
 import { SoundEngine } from './ue5-audio.js';
 import { ViewportHUD } from './ue5-hud.js';
 import { CodexReader } from './ue5-codex.js';
@@ -227,6 +228,13 @@ function bootstrap() {
       onCycleTod: () => hud?.cycleTimeOfDay(),
     });
     engine.attachRpg(rpg, rpgHud);
+    const elOnline = document.getElementById('tel-online');
+    const net = new UE5WorldNet({
+      onOnlineChange: ({ online }) => {
+        if (elOnline) elOnline.textContent = String(online);
+      },
+    });
+    engine.attachNet(net);
     engine.start();
   } catch (err) {
     console.warn('[UE5Engine] WebGL2 fallback mode active:', err);

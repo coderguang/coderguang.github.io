@@ -104,8 +104,11 @@ export class RpgHud {
     this.elPromptCta = document.getElementById('rpg-prompt-cta');
 
     this.elLabelsWrap = document.getElementById('rpg-world-labels');
+    this.elPeerLabelsWrap = document.getElementById('rpg-peer-labels');
     this.elExitBtn = document.getElementById('rpg-exit-btn');
     this.elRefreshBtn = document.getElementById('rpg-refresh-btn');
+    this.net = null;
+    this.peerLabelPool = [];
 
     // Touch controls
     this.elTouchControls = document.getElementById('rpg-touch-controls');
@@ -136,6 +139,68 @@ export class RpgHud {
   setTreeMapPoints(points) {
     this._treeMapPoints = points || [];
     this._bakeBaseTerrainMap();
+  }
+
+  setNet(net) {
+    this.net = net;
+  }
+
+  syncPeerLabels(remotePeers, viewProj, width, height) {
+    if (!this.elPeerLabelsWrap) return;
+    if (!this.rpg?.active || this.photoMode || !remotePeers || remotePeers.length === 0) {
+      for (const slot of this.peerLabelPool) slot.el.hidden = true;
+      return;
+    }
+    const maxTags = Math.min(16, remotePeers.length);
+    while (this.peerLabelPool.length < maxTags) {
+      const el = document.createElement('div');
+      el.className = 'rpg-peer-tag';
+      el.hidden = true;
+      el.innerHTML = '<span class="peer-dot"></span><span class="peer-name"></span><span class="peer-state"></span>';
+      this.elPeerLabelsWrap.appendChild(el);
+      this.peerLabelPool.push({
+        el,
+        dot: el.querySelector('.peer-dot'),
+        name: el.querySelector('.peer-name'),
+        state: el.querySelector('.peer-state'),
+      });
+    }
+    let used = 0;
+    const px0 = this.rpg.player.x, py0 = this.rpg.player.y, pz0 = this.rpg.player.z;
+    for (let i = 0; i < remotePeers.length && used < this.peerLabelPool.length; i++) {
+      const rp = remotePeers[i];
+      const d = Math.hypot(rp.x - px0, rp.y - py0, rp.z - pz0);
+      if (d > 140.0) continue;
+      const wx = rp.x, wy = rp.y + 2.15, wz = rp.z;
+      const cx = viewProj[0] * wx + viewProj[4] * wy + viewProj[8] * wz + viewProj[12];
+      const cy = viewProj[1] * wx + viewProj[5] * wy + viewProj[9] * wz + viewProj[13];
+      const cw = viewProj[3] * wx + viewProj[7] * wy + viewProj[11] * wz + viewProj[15];
+      if (cw <= 0.1) continue;
+      const ndcX = cx / cw, ndcY = cy / cw;
+      if (ndcX < -1.05 || ndcX > 1.05 || ndcY < -1.05 || ndcY > 1.05) continue;
+      const sx = Math.max(60, Math.min(width - 60, (ndcX * 0.5 + 0.5) * width));
+      const sy = Math.max(68, Math.min(height - 54, (-ndcY * 0.5 + 0.5) * height));
+      const slot = this.peerLabelPool[used++];
+      slot.el.hidden = false;
+      slot.el.style.left = `${sx.toFixed(1)}px`;
+      slot.el.style.top = `${sy.toFixed(1)}px`;
+      slot.dot.style.background = rp.colorHex || '#38bdf8';
+      slot.name.textContent = rp.name || `旅人#${rp.id}`;
+      const stTxt = rp.gliding
+        ? '滑翔中'
+        : rp.y >= 520
+          ? `${Math.round(rp.y)}m 珠峰`
+          : !rp.rpgActive
+            ? '阅读中'
+            : rp.speed > 0.8
+              ? '漫游中'
+              : '';
+      slot.state.textContent = stTxt;
+      slot.state.hidden = !stTxt;
+    }
+    for (let i = used; i < this.peerLabelPool.length; i++) {
+      this.peerLabelPool[i].el.hidden = true;
+    }
   }
 
   setTodLabel(label) {
@@ -545,6 +610,19 @@ export class RpgHud {
       ctx.arc(cx + m.x * scale, cy + m.z * scale, 3.6, 0, Math.PI * 2);
       ctx.fill();
     }
+    // Draw Remote Online Visitors on large Interactive World Map!
+    const mapPeers = this.net ? this.net.getAllPeersForMap() : [];
+    for (const rp of mapPeers) {
+      const rx = cx + rp.x * scale;
+      const ry = cy + rp.z * scale;
+      ctx.fillStyle = rp.colorHex || '#34d399';
+      ctx.strokeStyle = '#f6efe0';
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      ctx.arc(rx, ry, 5.2, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+    }
     const px = cx + this.rpg.player.x * scale;
     const py = cy + this.rpg.player.z * scale;
     const pAng = Math.atan2(Math.cos(this.rpg.player.yaw), Math.sin(this.rpg.player.yaw));
@@ -824,6 +902,20 @@ export class RpgHud {
       ctx.beginPath();
       ctx.arc(mx, my, m.id === targetId ? 2.9 : 1.9, 0, Math.PI * 2);
       ctx.fill();
+    }
+
+    // Remote Online Visitors on Circular Minimap!
+    const miniPeers = this.net ? this.net.getAllPeersForMap() : [];
+    for (const rp of miniPeers) {
+      const rx = cx + rp.x * scale;
+      const ry = cy + rp.z * scale;
+      ctx.fillStyle = rp.colorHex || '#34d399';
+      ctx.strokeStyle = '#f6efe0';
+      ctx.lineWidth = 1.2;
+      ctx.beginPath();
+      ctx.arc(rx, ry, 3.6, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
     }
 
     // Player Position + Camera FOV Wedge + Ivory Direction Arrow
