@@ -35,18 +35,13 @@
       </a>
 
       <div class="hud-pill-group">
-        <div class="hud-mode-wrap" id="hud-mode-wrap">
-          <button type="button" class="ue-hud-btn" id="hud-mode-btn" title="切换 UE5 渲染视口模式 (快捷键 1-5)">
-            <span class="live-dot"></span>
-            <span id="hud-mode-label">LIT</span>
-            <span>▾</span>
-          </button>
-          <div class="ue-mode-menu" id="hud-mode-menu" role="menu"></div>
-        </div>
+        <button type="button" class="ue-hud-btn ue-hud-rpg-cta" id="hud-rpg-btn" aria-pressed="false" title="进入 3D 第三人称角色漫游世界">
+          <span class="live-dot"></span>
+          <span class="rpg-btn-label">3D 角色漫游</span>
+        </button>
 
-        <button type="button" class="ue-hud-btn" id="hud-freecam-btn" title="进入 3D 自由视角漫游">FREE CAM</button>
         <button type="button" class="ue-hud-btn" id="hud-fx-btn" title="实时光照与后期参数面板">FX</button>
-        <button type="button" class="ue-hud-btn" id="hud-audio-btn" aria-pressed="false" title="环境音效与交互声效开关">
+        <button type="button" class="ue-hud-btn" id="hud-audio-btn" aria-pressed="false" title="环境音效与 RPG 交互声效开关">
           <span class="audio-label">SFX</span>
         </button>
       </div>
@@ -56,7 +51,7 @@
         <span class="sep">|</span>
         <span id="tel-ms">16.6ms</span>
         <span class="sep">|</span>
-        <span>TRIS <b id="tel-tris">30.8K</b></span>
+        <span>TRIS <b id="tel-tris">62.0K</b></span>
       </div>
     </div>
 
@@ -107,10 +102,91 @@
     </div>
   </aside>
 
-  <!-- Free Cam Control Banner -->
-  <div class="freecam-banner" id="freecam-banner">
-    <span><strong>FREE CAM ACTIVE</strong> · 拖拽旋转 · 滚轮缩放 · W/A/S/D 飞行 · 1-5 切换渲染模式</span>
-    <button type="button" class="ue-btn primary sm" id="freecam-exit">返回页面 (ESC)</button>
+  <!-- Third-Person 3D RPG Exploration Overlay HUD -->
+  <div id="rpg-hud" class="rpg-hud" aria-hidden="true">
+    <!-- 6 Pooled 3D World-Space Floating Article Labels -->
+    <div id="rpg-world-labels" class="rpg-world-labels" aria-label="附近文章石碑"></div>
+
+    <!-- Top-Left: Current District Banner + Exploration Counter -->
+    <section id="rpg-zone-banner" class="rpg-zone-banner" aria-live="polite">
+      <div class="rpg-zone-accent" id="rpg-zone-accent"></div>
+      <div class="rpg-zone-body">
+        <div class="rpg-zone-kicker">SECTOR // 区域定位</div>
+        <div class="rpg-zone-name" id="rpg-zone-name">黑曜镜坛 · 里程碑圣殿</div>
+        <div class="rpg-zone-sub" id="rpg-zone-sub">里程碑 · 图形学 · 归档枢纽</div>
+        <div class="rpg-explore-row">
+          <span class="rpg-explore-text">已探索 <b id="rpg-explored-count">0</b> / <span id="rpg-total-count">537</span> 篇</span>
+          <span class="rpg-explore-pct" id="rpg-explore-pct">0%</span>
+        </div>
+        <div class="rpg-explore-track"><div class="rpg-explore-fill" id="rpg-explore-fill"></div></div>
+      </div>
+    </section>
+
+    <!-- Top-Right: Tactical 2D Radar Minimap + Fast-Travel Dock -->
+    <aside id="rpg-radar-panel" class="rpg-radar-panel" aria-label="雷达小地图与快速传送">
+      <div class="rpg-minimap-frame">
+        <canvas id="rpg-minimap" width="168" height="168"></canvas>
+        <span class="radar-cardinal n" aria-hidden="true">N</span>
+        <span class="radar-cardinal e" aria-hidden="true">E</span>
+        <span class="radar-cardinal s" aria-hidden="true">S</span>
+        <span class="radar-cardinal w" aria-hidden="true">W</span>
+        <div class="radar-coords" id="rpg-radar-coords">X 0 · Z 17</div>
+      </div>
+
+      <div class="rpg-ft-bar" id="rpg-fast-travel">
+        <button type="button" class="rpg-ft-toggle" id="rpg-ft-toggle" aria-expanded="false" title="展开/收起快速传送点 (M)">
+          <span>快速传送</span>
+          <kbd>M</kbd>
+        </button>
+        <div class="rpg-ft-list" id="rpg-ft-list" role="menu"></div>
+      </div>
+    </aside>
+
+    <!-- Bottom-Center: Proximity [E] Interaction Prompt -->
+    <div id="rpg-interact-prompt" class="rpg-interact-prompt" aria-hidden="true">
+      <button type="button" class="rpg-interact-btn" id="rpg-interact-btn">
+        <span class="rpg-keycap-wrap"><kbd class="rpg-keycap">E</kbd></span>
+        <span class="rpg-prompt-content">
+          <span class="rpg-prompt-meta">
+            <span class="rpg-prompt-cat" id="rpg-prompt-cat">文章</span>
+            <span class="rpg-prompt-date" id="rpg-prompt-date"></span>
+            <span class="rpg-prompt-badge" id="rpg-prompt-status">未读</span>
+          </span>
+          <span class="rpg-prompt-title" id="rpg-prompt-title">靠近文章水晶即可打开阅读</span>
+        </span>
+        <span class="rpg-prompt-cta" id="rpg-prompt-cta">打开文章</span>
+      </button>
+    </div>
+
+    <!-- Bottom-Left: Desktop Controls Bar -->
+    <div id="rpg-controls-bar" class="rpg-controls-bar" aria-label="操作说明">
+      <span class="ctrl-item"><kbd>WASD</kbd> 移动</span>
+      <span class="ctrl-sep">·</span>
+      <span class="ctrl-item"><kbd>Shift</kbd> 冲刺</span>
+      <span class="ctrl-sep">·</span>
+      <span class="ctrl-item"><kbd>Space</kbd> 跳跃</span>
+      <span class="ctrl-sep">·</span>
+      <span class="ctrl-item">拖拽旋转视角</span>
+      <span class="ctrl-sep">·</span>
+      <span class="ctrl-item"><kbd>E</kbd> 阅读</span>
+      <span class="ctrl-sep">·</span>
+      <button type="button" class="rpg-exit-pill" id="rpg-refresh-btn" title="刷新全图 72 座文章水晶"><kbd>R</kbd> 换一批</button>
+      <span class="ctrl-sep">·</span>
+      <button type="button" class="rpg-exit-pill" id="rpg-exit-btn"><kbd>ESC</kbd> 返回网页</button>
+    </div>
+
+    <!-- Mobile / Touch Virtual Joystick & Actions -->
+    <div id="rpg-touch-controls" class="rpg-touch-controls" aria-hidden="true">
+      <div id="rpg-joystick" class="rpg-joystick" aria-label="虚拟摇杆">
+        <div class="rpg-joystick-ring"></div>
+        <div id="rpg-joystick-nub" class="rpg-joystick-nub"></div>
+      </div>
+      <div class="rpg-touch-actions">
+        <button type="button" id="rpg-touch-sprint" class="rpg-touch-btn sm" aria-pressed="false">冲刺</button>
+        <button type="button" id="rpg-touch-jump" class="rpg-touch-btn sm">跳跃</button>
+        <button type="button" id="rpg-touch-interact" class="rpg-touch-btn primary" disabled>阅读</button>
+      </div>
+    </div>
   </div>
 
   <!-- Right Side Sequencer Telemetry -->
@@ -142,7 +218,7 @@
           <div class="hero-actions">
             <a href="#codex" class="ue-btn primary">所有文章 (<span data-stat-posts>537</span>)</a>
             <a href="#projects" class="ue-btn ghost">个人项目</a>
-            <button type="button" class="ue-btn amber" id="hero-freecam-cta">3D 自由视角</button>
+            <button type="button" class="ue-btn amber" id="hero-rpg-cta">3D 角色漫游</button>
           </div>
 
           <div class="hero-metrics">
@@ -347,7 +423,7 @@
     <div class="cmd-box">
       <div class="cmd-input-row">
         <span>⌘</span>
-        <input type="text" id="cmd-input" placeholder="输入文章标题、分类或 UE5 视口模式..." autocomplete="off" />
+        <input type="text" id="cmd-input" placeholder="输入文章标题、分类或快速传送区域..." autocomplete="off" />
       </div>
       <div class="cmd-list" id="cmd-list"></div>
     </div>
