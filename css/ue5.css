@@ -516,7 +516,8 @@ body.rpg-active.reader-open .rpg-hud {
   pointer-events: none;
   overflow: hidden;
 }
-body.reader-open .rpg-world-labels {
+body.reader-open .rpg-world-labels,
+body.reader-open .rpg-peer-labels {
   opacity: 0;
   pointer-events: none;
 }
@@ -2680,6 +2681,7 @@ body.photo-mode .rpg-radar-panel,
 body.photo-mode .rpg-quick-actions,
 body.photo-mode .rpg-controls-bar,
 body.photo-mode .rpg-world-labels,
+body.photo-mode .rpg-peer-labels,
 body.photo-mode .rpg-interact-prompt,
 body.photo-mode .rpg-zone-discovery,
 body.photo-mode .rpg-stamina-arc,
@@ -2896,7 +2898,8 @@ body.photo-mode .rpg-photo-exit:hover {
 }
 .rpg-peer-tag {
   position: absolute;
-  transform: translate(-50%, -100%);
+  top: 0;
+  left: 0;
   display: inline-flex;
   align-items: center;
   gap: 5px;
@@ -2911,6 +2914,13 @@ body.photo-mode .rpg-photo-exit:hover {
   letter-spacing: 0.02em;
   white-space: nowrap;
   box-shadow: 0 4px 12px rgba(0, 0, 0, 0.35);
+  will-change: transform, opacity;
+}
+.rpg-peer-tag[hidden],
+.rpg-host-wrap[hidden],
+.rpg-host-bubble[hidden],
+.rpg-peer-tag .peer-state[hidden] {
+  display: none !important;
 }
 .rpg-peer-tag .peer-dot {
   width: 6px;
@@ -2927,13 +2937,15 @@ body.photo-mode .rpg-photo-exit:hover {
 /* ---------- Spawn-Point Blogger Host NPC Nameplate, Speech Bubble & Greeting Card ---------- */
 .rpg-host-wrap {
   position: absolute;
-  transform: translate(-50%, -100%);
+  top: 0;
+  left: 0;
   display: flex;
   flex-direction: column;
   align-items: center;
   gap: 8px;
   pointer-events: none;
   z-index: 22;
+  will-change: transform;
 }
 .rpg-host-wrap .rpg-peer-tag.is-host {
   position: static;
