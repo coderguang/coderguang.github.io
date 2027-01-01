@@ -1,8 +1,12 @@
 #!/usr/bin/env python3
 """
-Zero-dependency RFC 6455 AsyncIO WebSocket Open-World Presence & Sync Server
-- Exact wire-protocol parity with main.go (/ws + /health)
-- Runs out-of-the-box on Python 3.11+ with ZERO third-party packages
+Zero-dependency RFC 6455 AsyncIO WebSocket Open-World Presence & Sync Server (Hardened)
+- Routes: /blog, /blog/, /ws (WebSocket) and /blog/health, /health (HTTP JSON)
+- Production Hardening:
+  * Slow-consumer write-buffer backpressure (drop non-critical snapshots > 64KB, evict stalled peers > 256KB)
+  * Dirty-flag + idle throttle (skip broadcasts when <= 1 peer; throttle to 1 Hz when all peers idle)
+  * Bounded per-snapshot peer broadcast cap (default 64 active peers while reporting exact total online count)
+  * 8KB per-connection StreamReader cap + strict handshake/flag validation + self-healing broadcast loop
 """
 
 import argparse
@@ -13,13 +17,16 @@ import json
 import math
 import secrets
 import struct
+import sys
 import time
 
 WS_GUID = "258EAFA5-E914-47DA-95CA-C5AB0DC85B11"
 MAX_PAYLOAD = 512
-MAX_PEERS = 500
 IDLE_TIMEOUT = 28.0
-TICK_INTERVAL = 0.10
+IDLE_BROADCAST_INTERVAL = 1.0
+STREAM_READER_LIMIT = 8192
+WRITE_DROP_THRESHOLD = 65536     # 64 KB: drop stale full-state snapshot frame
+WRITE_KILL_THRESHOLD = 262144    # 256 KB: disconnect stalled slow consumer
 
 
 def clamp_val(v, lo, hi):
@@ -30,6 +37,15 @@ def clamp_val(v, lo, hi):
     if not math.isfinite(f):
         return 0.0
     return round(max(lo, min(hi, f)), 2)
+
+
+def clamp_flags(v) -> int:
+    try:
+        if isinstance(v, bool):
+            return int(v)
+        return int(v) & 0x3F
+    except (TypeError, ValueError):
+        return 1
 
 
 def encode_ws_frame(opcode: int, payload: bytes) -> bytes:
@@ -67,11 +83,25 @@ async def read_ws_frame(reader: asyncio.StreamReader):
 
 
 class WorldSyncServer:
-    def __init__(self, origins: list[str]):
+    def __init__(
+        self,
+        origins: list[str],
+        *,
+        max_peers: int = 500,
+        tick_interval: float = 0.10,
+        max_broadcast_peers: int = 64,
+    ):
         self.origins = origins
+        self.max_peers = max(10, int(max_peers))
+        self.tick_interval = max(0.05, float(tick_interval))
+        self.max_broadcast_peers = max(8, int(max_broadcast_peers))
         self.clients: dict[str, dict] = {}
         self.start_mono = time.monotonic()
         self.next_color = 0
+        self.dirty = False
+        self.last_broadcast_mono = 0.0
+        self.dropped_frames = 0
+        self.slow_kicks = 0
 
     def allow_origin(self, origin: str) -> bool:
         if not origin or not self.origins:
@@ -86,41 +116,104 @@ class WorldSyncServer:
         return False
 
     def _snapshot(self) -> list[dict]:
-        return [c["state"] for c in self.clients.values()]
+        vals = list(self.clients.values())
+        if len(vals) > self.max_broadcast_peers:
+            # Prioritize actively moving / RPG-exploring visitors first, then most recently active
+            vals.sort(
+                key=lambda c: (
+                    1 if (c["state"]["f"] & 8) else 0,
+                    c["state"]["sp"],
+                    c["last_seen"],
+                ),
+                reverse=True,
+            )
+            vals = vals[: self.max_broadcast_peers]
+        return [c["state"] for c in vals]
 
-    def _send_text(self, client: dict, obj: dict):
+    def _safe_write(self, client: dict, frame: bytes, *, critical: bool = False) -> bool:
         writer: asyncio.StreamWriter = client["writer"]
         if writer.is_closing():
-            return
+            return False
+        transport = writer.transport
+        if transport is None or transport.is_closing():
+            return False
+        buf_size = transport.get_write_buffer_size()
+        if buf_size >= WRITE_KILL_THRESHOLD:
+            self.slow_kicks += 1
+            try:
+                writer.close()
+            except Exception:
+                pass
+            return False
+        if not critical and buf_size >= WRITE_DROP_THRESHOLD:
+            self.dropped_frames += 1
+            return False
         try:
-            frame = encode_ws_frame(0x1, json.dumps(obj, separators=(",", ":")).encode("utf-8"))
             writer.write(frame)
+            return True
         except Exception:
-            pass
+            return False
+
+    def _send_text(self, client: dict, obj: dict, *, critical: bool = True) -> bool:
+        frame = encode_ws_frame(0x1, json.dumps(obj, separators=(",", ":")).encode("utf-8"))
+        return self._safe_write(client, frame, critical=critical)
+
+    def _broadcast_leave(self, left_id: str):
+        rem = len(self.clients)
+        if rem == 0:
+            return
+        leave = encode_ws_frame(
+            0x1,
+            json.dumps({"t": "l", "id": left_id, "n": rem}, separators=(",", ":")).encode("utf-8"),
+        )
+        for peer in list(self.clients.values()):
+            self._safe_write(peer, leave, critical=True)
 
     async def broadcast_loop(self):
         while True:
-            await asyncio.sleep(TICK_INTERVAL)
-            now = time.monotonic()
-            stale_ids = [cid for cid, c in self.clients.items() if now - c["last_seen"] > IDLE_TIMEOUT]
-            for cid in stale_ids:
-                c = self.clients.pop(cid, None)
-                if c:
-                    try:
-                        c["writer"].close()
-                    except Exception:
-                        pass
-            if not self.clients:
-                continue
-            peers = self._snapshot()
-            payload = encode_ws_frame(0x1, json.dumps({"t": "u", "n": len(peers), "p": peers}, separators=(",", ":")).encode("utf-8"))
-            for c in list(self.clients.values()):
-                w = c["writer"]
-                if not w.is_closing():
-                    try:
-                        w.write(payload)
-                    except Exception:
-                        pass
+            try:
+                await asyncio.sleep(self.tick_interval)
+                now = time.monotonic()
+
+                # Evict idle/stalled clients cleanly and notify remaining peers
+                stale_ids = [
+                    cid
+                    for cid, c in self.clients.items()
+                    if (now - c["last_seen"] > IDLE_TIMEOUT) or c["writer"].is_closing()
+                ]
+                for cid in stale_ids:
+                    c = self.clients.pop(cid, None)
+                    if c:
+                        try:
+                            c["writer"].close()
+                        except Exception:
+                            pass
+                        self.dirty = True
+                        self._broadcast_leave(cid)
+
+                total = len(self.clients)
+                # Skip periodic snapshots when 0 or 1 client is connected (no remote peers to sync)
+                if total <= 1:
+                    self.dirty = False
+                    continue
+
+                # Dirty-driven high-rate sync when moving; throttle to 1 Hz when all visitors are idle
+                if not self.dirty and (now - self.last_broadcast_mono) < IDLE_BROADCAST_INTERVAL:
+                    continue
+
+                peers = self._snapshot()
+                payload = encode_ws_frame(
+                    0x1,
+                    json.dumps({"t": "u", "n": total, "p": peers}, separators=(",", ":")).encode("utf-8"),
+                )
+                for c in list(self.clients.values()):
+                    self._safe_write(c, payload, critical=False)
+                self.dirty = False
+                self.last_broadcast_mono = now
+            except asyncio.CancelledError:
+                raise
+            except Exception as exc:
+                print(f"[world-sync-py] broadcast_loop error: {exc}", file=sys.stderr, flush=True)
 
     async def handle_client(self, reader: asyncio.StreamReader, writer: asyncio.StreamWriter):
         cid = None
@@ -142,6 +235,8 @@ class WorldSyncServer:
                     "ok": True,
                     "online": len(self.clients),
                     "uptimeSec": int(time.monotonic() - self.start_mono),
+                    "droppedFrames": self.dropped_frames,
+                    "slowKicks": self.slow_kicks,
                 }).encode("utf-8")
                 resp = (
                     b"HTTP/1.1 200 OK\r\nContent-Type: application/json\r\n"
@@ -163,12 +258,17 @@ class WorldSyncServer:
                 await writer.drain()
                 return
 
-            if len(self.clients) >= MAX_PEERS:
+            if len(self.clients) >= self.max_peers:
                 writer.write(b"HTTP/1.1 503 Service Unavailable\r\nContent-Length: 0\r\nConnection: close\r\n\r\n")
                 await writer.drain()
                 return
 
-            ws_key = headers.get("sec-websocket-key", "")
+            ws_key = headers.get("sec-websocket-key", "").strip()
+            if not ws_key or len(ws_key) > 64:
+                writer.write(b"HTTP/1.1 400 Bad Request\r\nContent-Length: 0\r\nConnection: close\r\n\r\n")
+                await writer.drain()
+                return
+
             accept = base64.b64encode(hashlib.sha1((ws_key + WS_GUID).encode("ascii")).digest()).decode("ascii")
             handshake = (
                 "HTTP/1.1 101 Switching Protocols\r\n"
@@ -209,27 +309,34 @@ class WorldSyncServer:
                 "win_n": 0,
             }
             self.clients[cid] = client
+            self.dirty = True
+            total = len(self.clients)
             snap = self._snapshot()
-            self._send_text(client, {"t": "w", "id": cid, "nm": state["nm"], "c": col, "n": len(snap), "p": snap})
-            await writer.drain()
-            join_frame = encode_ws_frame(
-                0x1,
-                json.dumps({"t": "j", "id": cid, "nm": state["nm"], "c": col, "n": len(snap)}, separators=(",", ":")).encode("utf-8"),
+            self._send_text(
+                client,
+                {"t": "w", "id": cid, "nm": state["nm"], "c": col, "n": total, "p": snap},
+                critical=True,
             )
-            for pid, peer in list(self.clients.items()):
-                if pid != cid and not peer["writer"].is_closing():
-                    try:
-                        peer["writer"].write(join_frame)
-                    except Exception:
-                        pass
+            await writer.drain()
+
+            if total > 1:
+                join_frame = encode_ws_frame(
+                    0x1,
+                    json.dumps(
+                        {"t": "j", "id": cid, "nm": state["nm"], "c": col, "n": total},
+                        separators=(",", ":"),
+                    ).encode("utf-8"),
+                )
+                for pid, peer in list(self.clients.items()):
+                    if pid != cid:
+                        self._safe_write(peer, join_frame, critical=True)
 
             while True:
                 opcode, data = await read_ws_frame(reader)
                 if opcode == 0x8:
                     break
                 if opcode == 0x9:
-                    writer.write(encode_ws_frame(0xA, data))
-                    await writer.drain()
+                    self._safe_write(client, encode_ws_frame(0xA, data), critical=True)
                     continue
                 if opcode != 0x1:
                     continue
@@ -244,51 +351,100 @@ class WorldSyncServer:
                     msg = json.loads(data.decode("utf-8"))
                 except Exception:
                     continue
+                if not isinstance(msg, dict):
+                    continue
                 mtype = msg.get("t")
                 if mtype in ("s", "p"):
                     client["last_seen"] = now
                     if mtype == "s":
-                        state["x"] = clamp_val(msg.get("x", state["x"]), -1160.0, 1160.0)
-                        state["y"] = clamp_val(msg.get("y", state["y"]), -10.0, 720.0)
-                        state["z"] = clamp_val(msg.get("z", state["z"]), -1160.0, 1160.0)
-                        state["yaw"] = clamp_val(msg.get("yaw", state["yaw"]), -6.3, 6.3)
-                        state["vx"] = clamp_val(msg.get("vx", 0.0), -60.0, 60.0)
-                        state["vy"] = clamp_val(msg.get("vy", 0.0), -60.0, 60.0)
-                        state["vz"] = clamp_val(msg.get("vz", 0.0), -60.0, 60.0)
-                        state["sp"] = clamp_val(msg.get("sp", 0.0), 0.0, 60.0)
-                        state["f"] = int(msg.get("f", 1)) & 0x3F
-        except (asyncio.TimeoutError, asyncio.IncompleteReadError, ConnectionError, ValueError):
+                        nx = clamp_val(msg.get("x", state["x"]), -1160.0, 1160.0)
+                        ny = clamp_val(msg.get("y", state["y"]), -10.0, 720.0)
+                        nz = clamp_val(msg.get("z", state["z"]), -1160.0, 1160.0)
+                        nyaw = clamp_val(msg.get("yaw", state["yaw"]), -6.3, 6.3)
+                        nvx = clamp_val(msg.get("vx", 0.0), -60.0, 60.0)
+                        nvy = clamp_val(msg.get("vy", 0.0), -60.0, 60.0)
+                        nvz = clamp_val(msg.get("vz", 0.0), -60.0, 60.0)
+                        nsp = clamp_val(msg.get("sp", 0.0), 0.0, 60.0)
+                        nf = clamp_flags(msg.get("f", 1))
+                        if (
+                            nx != state["x"]
+                            or ny != state["y"]
+                            or nz != state["z"]
+                            or nyaw != state["yaw"]
+                            or nf != state["f"]
+                            or nsp > 0.05
+                        ):
+                            self.dirty = True
+                        state["x"] = nx
+                        state["y"] = ny
+                        state["z"] = nz
+                        state["yaw"] = nyaw
+                        state["vx"] = nvx
+                        state["vy"] = nvy
+                        state["vz"] = nvz
+                        state["sp"] = nsp
+                        state["f"] = nf
+        except (
+            asyncio.TimeoutError,
+            asyncio.IncompleteReadError,
+            asyncio.LimitOverrunError,
+            ConnectionError,
+            ValueError,
+            OSError,
+        ):
             pass
         finally:
             if cid and cid in self.clients:
                 self.clients.pop(cid, None)
-                rem = len(self.clients)
-                leave = encode_ws_frame(0x1, json.dumps({"t": "l", "id": cid, "n": rem}, separators=(",", ":")).encode("utf-8"))
-                for peer in list(self.clients.values()):
-                    if not peer["writer"].is_closing():
-                        try:
-                            peer["writer"].write(leave)
-                        except Exception:
-                            pass
+                self.dirty = True
+                self._broadcast_leave(cid)
             try:
                 writer.close()
             except Exception:
                 pass
 
 
-async def run_server(host: str, port: int, origins: list[str]):
-    hub = WorldSyncServer(origins)
-    srv = await asyncio.start_server(hub.handle_client, host, port)
-    asyncio.create_task(hub.broadcast_loop())
-    print(f"[world-sync-py] listening on ws://{host}:{port}/blog (also /ws; health: http://{host}:{port}/blog/health)", flush=True)
-    async with srv:
-        await srv.serve_forever()
+async def run_server(
+    host: str,
+    port: int,
+    origins: list[str],
+    *,
+    max_peers: int = 500,
+    tick_ms: int = 100,
+    max_broadcast_peers: int = 64,
+):
+    hub = WorldSyncServer(
+        origins,
+        max_peers=max_peers,
+        tick_interval=tick_ms / 1000.0,
+        max_broadcast_peers=max_broadcast_peers,
+    )
+    srv = await asyncio.start_server(hub.handle_client, host, port, limit=STREAM_READER_LIMIT)
+    bcast_task = asyncio.create_task(hub.broadcast_loop())
+    print(
+        f"[world-sync-py] listening on ws://{host}:{port}/blog "
+        f"(also /ws; health: http://{host}:{port}/blog/health; "
+        f"max_peers={hub.max_peers}, tick={tick_ms}ms, max_bcast={hub.max_broadcast_peers})",
+        flush=True,
+    )
+    try:
+        async with srv:
+            await srv.serve_forever()
+    finally:
+        bcast_task.cancel()
+        try:
+            await bcast_task
+        except asyncio.CancelledError:
+            pass
 
 
 def main():
     parser = argparse.ArgumentParser(description="Royalchen 3D World WebSocket Presence & Sync Server")
     parser.add_argument("--host", default="127.0.0.1")
     parser.add_argument("--port", type=int, default=8786)
+    parser.add_argument("--max-peers", type=int, default=500)
+    parser.add_argument("--tick-ms", type=int, default=100, help="Active broadcast tick in ms (e.g. 100 or 150)")
+    parser.add_argument("--max-broadcast-peers", type=int, default=64, help="Max peers included per snapshot packet")
     parser.add_argument(
         "--origins",
         default="https://www.royalchen.com,https://royalchen.com,http://127.0.0.1:*,http://localhost:*",
@@ -296,7 +452,16 @@ def main():
     args = parser.parse_args()
     origins = [s.strip() for s in args.origins.split(",") if s.strip()]
     try:
-        asyncio.run(run_server(args.host, args.port, origins))
+        asyncio.run(
+            run_server(
+                args.host,
+                args.port,
+                origins,
+                max_peers=args.max_peers,
+                tick_ms=args.tick_ms,
+                max_broadcast_peers=args.max_broadcast_peers,
+            )
+        )
     except KeyboardInterrupt:
         pass
 
