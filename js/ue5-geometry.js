@@ -1405,6 +1405,8 @@ export function buildWorldLandmarksMesh() {
   mb.addPrism(rearP[0], gdY + 0.56, rearP[2], 0.72, 0.42, 3.85, 8, 3874, 14, 0.0, 0.98);        // fluted alabaster Wind Stele
   mb.addPrism(rearP[0], gdY + 1.85, rearP[2], 0.62, 0.62, 0.18, 8, 2, 18, 0.26, 1.0);           // imperial gold waist collar
   mb.addPrism(rearP[0], gdY + 4.35, rearP[2], 0.52, 0.06, 0.82, 8, 2, 18, 0.32, 1.0);           // gilded stele crown spire
+  colliders.push({ x: rearP[0], z: rearP[2], r: 0.95, bottomY: gdY - 0.5, topY: gdY + 5.1 });
+  WORLD_ROOFS.push({ kind: 'cone', cx: rearP[0], cz: rearP[2], r: 0.85, baseY: gdY + 4.4, peakY: gdY + 5.2, flatTopR: 0.2, surface: 'stone' });
   // Glowing floating Anemo crest diamond + concentric gold halo crowning the Wind Monument!
   const crP = gdPt(0, 5.45, -0.30);
   mb.addPrism(crP[0], crP[1], crP[2], 0.36, 0.02, 0.62, 6, 3874, 4, 1.0, 1.0);
@@ -1487,6 +1489,18 @@ export function buildWorldLandmarksMesh() {
     addBannerFlag(bRear[0], bRear[2], gdYaw + (side > 0 ? Math.PI : 0), gdY, false);
     const bFwd = gdPt(side * 3.42, 0.02, 17.6);
     addBannerFlag(bFwd[0], bFwd[2], gdYaw + (side > 0 ? Math.PI : 0), gdY, false);
+    // Festive Prayer-Flag Garlands uniting the 50m Wind-God Gate eaves with all 4 banner poles!
+    const gEave = gdPt(side * 4.85, 7.22, gateF);
+    for (const [endP, segsG] of [[gdPt(side * 4.35, 5.25, 1.6), 6], [gdPt(side * 3.42, 5.25, 17.6), 5]]) {
+      for (let gi = 0; gi < segsG; gi++) {
+        const t0 = gi / segsG, t1 = (gi + 1) / segsG, tm = (t0 + t1) * 0.5;
+        const lP = (t) => [gEave[0] + (endP[0] - gEave[0]) * t, gEave[1] + (endP[1] - gEave[1]) * t - Math.sin(t * Math.PI) * 1.05, gEave[2] + (endP[2] - gEave[2]) * t];
+        addTaperedLimb(mb, lP(t0), lP(t1), 0.03, 0.03, 4, 18, 0.96, 2);
+        const m = lP(tm);
+        const pm = gi % 3 === 0 ? 15 : gi % 3 === 1 ? 18 : 4;
+        mb.addPrism(m[0], m[1] - 0.44, m[2], 0.02, 0.19, 0.42, 4, pm === 18 ? 2 : 3898 + gi, pm, pm === 4 ? 0.9 : 0.15, 0.98);
+      }
+    }
   }
 
   // (g) Switchback Mountain Skyway Entrance, Scenic Mid-Landing Torii Gates & Lanterns!
@@ -1734,6 +1748,16 @@ export function buildWorldLandmarksMesh() {
   addGrandSkySanctuary(0.0, 960.0, 0.0, 924.0, 285.0, 7.4, 1.08, -1, 4100);
   // Build Mount Everest 350x Supreme Sky-Sanctuary (珠峰350层云巅台, y = 630.0m, openSide = 0 Rear stair entry!)
   addGrandSkySanctuary(-420.0, -562.0, -400.0, -535.0, EVEREST_DECK_Y, 7.2, 1.15, 0, 4200);
+  // Glowing Teleport Anchor Spire on 50m Lakeside Gliding Sanctuary too (all 4 summit decks unified!)
+  const wp50 = gdPt(-2.95, 0.02, 2.8);
+  addTeleportAnchorSpire(wp50[0], wp50[1], wp50[2], 4090);
+  // Scenic Crimson-Gold Mountain Torii Gates & Warm Lanterns on Everest 570m & 600m Switchback Cloud Landings!
+  addLandingTorii(-454.0, 570.0, -583.0, -0.78, 4260);
+  addStoneLantern(mb, -456.5, 570.0, -580.5, 4264);
+  addStoneLantern(mb, -451.5, 570.0, -586.0, 4265);
+  addLandingTorii(-420.5, 600.0, -600.0, 0.32, 4270);
+  addStoneLantern(mb, -424.0, 600.0, -601.5, 4274);
+  addStoneLantern(mb, -417.0, 600.0, -598.5, 4275);
 
   // Colossal Mount Everest Central Celestial Spire Core anchoring 540.0m snow peak -> 630.0m (90m tall!)
   mb.addPrism(EVEREST_CX, EVEREST_PEAK_Y - 12.0, EVEREST_CZ, 12.5, 6.8, 92.0, 12, 4280, 12, 0.0, 0.90);
@@ -3101,11 +3125,12 @@ export function buildRainbowAndShaftsMesh() {
     pushQuad(c1, c0, c3, c2, [1, 0], [0, 0], [0, 1], [1, 1], 2.0);
   }
 
-  // 4. 3 Tall Vertical Celestial Sky-Beacons marking High-Altitude Teleport Anchors (visible from across the 10x map!)
+  // 4. 4 Tall Vertical Celestial Sky-Beacons marking ALL High-Altitude Teleport Anchors (visible across the 10x map!)
   const skyBeacons = [
     { x: -414.5, y: 632.0, z: -560.8, r: 1.5, h: 68.0 }, // 630m Everest 350x Summit Beacon
     { x: -432.6, y: 542.0, z: -547.0, r: 1.4, h: 52.0 }, // 540m Everest 300x Peak Beacon
     { x: 4.1,    y: 287.0, z: 955.8,  r: 1.6, h: 62.0 }, // 285m World-Edge Sanctuary Beacon
+    { x: 14.0,   y: 52.0,  z: -102.0, r: 1.2, h: 38.0 }, // 50m Lakeside Gliding Sanctuary Beacon
   ];
   for (const sb of skyBeacons) {
     for (const ang of [0.0, Math.PI * 0.5]) {

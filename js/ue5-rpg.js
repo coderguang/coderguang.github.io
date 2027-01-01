@@ -833,23 +833,40 @@ export class UE5RpgWorld {
         this.sound.setWaterProximity(Math.max(proxLake, proxWf));
       }
 
-      // Footstep energy dust, wading splashes & Wind Glider Anemo breeze motes!
+      // Footstep energy dust, wading splashes & Symmetrical Dual Wingtip Anemo Glide Contrails!
       if ((p.grounded && (p.speed > 8.2 || (p.surface === 'water' && p.speed > 2.0))) || p.gliding) {
         this._trailSpawnAcc += dt;
-        if (this._trailSpawnAcc >= (p.gliding ? 0.045 : 0.05)) {
+        const interval = p.gliding ? (p.boostTimer > 0 ? 0.025 : 0.042) : 0.05;
+        if (this._trailSpawnAcc >= interval) {
           this._trailSpawnAcc = 0;
-          const yOff = p.gliding ? 1.15 : 0.12;
-          const spread = p.gliding ? 1.15 : 0.36;
-          this._trailParticles.push({
-            x: p.x + (Math.random() - 0.5) * spread,
-            y: p.y + yOff,
-            z: p.z + (Math.random() - 0.5) * spread,
-            vx: -p.vx * 0.12,
-            vy: p.gliding ? 0.18 : 0.34,
-            vz: -p.vz * 0.12,
-            age: 0,
-          });
-          if (this._trailParticles.length > 46) this._trailParticles.shift();
+          if (p.gliding) {
+            // Spawn twin Anemo breeze contrails streaming off LEFT & RIGHT solid Wind Glider wingtips!
+            const wx = Math.cos(p.yaw) * 1.32, wz = -Math.sin(p.yaw) * 1.32;
+            const bx = -Math.sin(p.yaw) * 0.55, bz = -Math.cos(p.yaw) * 0.55;
+            for (const s of [-1, 1]) {
+              this._trailParticles.push({
+                x: p.x + wx * s + bx,
+                y: p.y + 1.32 + (Math.random() - 0.5) * 0.08,
+                z: p.z + wz * s + bz,
+                vx: -p.vx * 0.08,
+                vy: 0.12,
+                vz: -p.vz * 0.08,
+                age: 0,
+              });
+              if (this._trailParticles.length > 46) this._trailParticles.shift();
+            }
+          } else {
+            this._trailParticles.push({
+              x: p.x + (Math.random() - 0.5) * 0.36,
+              y: p.y + 0.12,
+              z: p.z + (Math.random() - 0.5) * 0.36,
+              vx: -p.vx * 0.12,
+              vy: 0.34,
+              vz: -p.vz * 0.12,
+              age: 0,
+            });
+            if (this._trailParticles.length > 46) this._trailParticles.shift();
+          }
         }
       }
     }

@@ -87,7 +87,7 @@ export class RpgHud {
       { name: '珠峰350层云巅 (630m)', x: -412.0, z: -551.0, pinX: -390.0, pinZ: -640.0, showPin: true, tpX: -417.0, tpZ: -557.8, lookX: 0.0, lookZ: 0.0, col: '#e0f2fe' },
       { name: '珠穆朗玛峰顶 (540m)', x: -429.0, z: -545.5, pinX: -460.0, pinZ: -440.0, showPin: true, tpX: -429.0, tpZ: -545.5, lookX: 0.0, lookZ: 0.0, col: '#bae6fd' },
       { name: '天际边缘高台 (285m)', x: 0.0, z: 946.0, pinX: 0.0, pinZ: 930.0, showPin: true, tpX: 0.0, tpZ: 952.2, lookX: 0.0, lookZ: 0.0, col: '#fbbf24' },
-      { name: '摘星滑翔台 (50m)', x: 8.5, z: -94.5, pinX: 0.0, pinZ: 0.0, pinLabel: '星落湖心区 · 50m高台', showPin: true, tpX: 10.6, tpZ: -101.2, lookX: 4.0, lookZ: -80.0, col: '#38bdf8' },
+      { name: '摘星滑翔台 (50m)', x: 8.5, z: -94.5, pinX: 0.0, pinZ: 0.0, pinLabel: '星落湖心区 · 50m高台', showPin: true, tpX: 8.8, tpZ: -95.6, lookX: 4.0, lookZ: -80.0, col: '#38bdf8' },
       { name: '蒙德风车', x: 84.0, z: -34.0, tpX: 74.0, tpZ: -27.0, col: '#f87171' },
       { name: '湖畔木屋', x: -46.5, z: -6.0, tpX: -31.5, tpZ: -11.0, col: '#fb923c' },
       { name: '璃月牌坊', x: 25.5, z: 44.5, tpX: 19.0, tpZ: 39.0, col: '#f59e0b' },

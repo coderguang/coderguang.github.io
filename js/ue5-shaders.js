@@ -1643,7 +1643,7 @@ out float vAge;
 void main() {
   vAge = aAge;
   gl_Position = uViewProj * vec4(aPosition, 1.0);
-  gl_PointSize = mix(11.0, 2.0, clamp(aAge, 0.0, 1.0));
+  gl_PointSize = mix(15.5, 3.0, clamp(aAge, 0.0, 1.0));
 }
 `;
 
@@ -1654,8 +1654,9 @@ out vec4 outColor;
 void main() {
   float d = length(gl_PointCoord - 0.5);
   if (d > 0.5) discard;
-  float alpha = pow(1.0 - d * 2.0, 1.8) * (1.0 - clamp(vAge, 0.0, 1.0)) * 0.72;
-  vec3 col = mix(vec3(0.45, 0.94, 0.88), vec3(1.0, 0.84, 0.36), vAge);
+  float core = pow(1.0 - d * 2.0, 1.45);
+  float alpha = core * (1.0 - clamp(vAge, 0.0, 1.0)) * 0.92;
+  vec3 col = mix(vec3(0.42, 1.0, 0.96), vec3(1.0, 0.86, 0.34), vAge) * 1.45;
   outColor = vec4(col * alpha, alpha);
 }
 `;
