@@ -520,6 +520,10 @@ body.reader-open .rpg-world-labels {
   opacity: 0;
   pointer-events: none;
 }
+body.rpg-active .ue-topbar {
+  background: rgba(8, 13, 22, 0.58);
+  border-bottom-color: rgba(226, 192, 125, 0.26);
+}
 .rpg-world-label {
   position: fixed;
   top: 0;
@@ -527,39 +531,44 @@ body.reader-open .rpg-world-labels {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  padding: 4px 10px;
-  border-radius: 5px;
-  border: 1px solid rgba(255, 255, 255, 0.14);
-  background: rgba(8, 13, 22, 0.84);
-  backdrop-filter: blur(10px);
-  color: #e6f0fb;
+  padding: 3px 10px 3px 8px;
+  border-radius: 999px;
+  border: 1px solid rgba(226, 192, 125, 0.36);
+  background: rgba(11, 18, 28, 0.46);
+  backdrop-filter: blur(8px) saturate(135%);
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.28);
+  color: rgba(246, 239, 224, 0.94);
+  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.72);
   font-family: var(--font-sans);
-  font-size: 12px;
+  font-size: 11px;
+  letter-spacing: 0.02em;
   white-space: nowrap;
   pointer-events: auto;
   cursor: pointer;
   will-change: transform, opacity;
-  transition: border-color 0.18s ease, box-shadow 0.18s ease;
+  transition: border-color 0.18s ease, background 0.18s ease, box-shadow 0.18s ease;
 }
 .rpg-world-label[hidden] {
   display: none !important;
 }
-.rpg-world-label:hover,
-.rpg-world-label.is-target {
-  border-color: var(--accent-cyan);
-  box-shadow: 0 0 18px rgba(56, 189, 248, 0.32);
+.rpg-world-label:hover {
+  border-color: var(--accent-gold);
+  background: rgba(14, 22, 34, 0.78);
+  box-shadow: 0 4px 18px rgba(230, 194, 122, 0.28);
   color: #fff;
 }
 .rwl-dot {
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
+  width: 6px;
+  height: 6px;
+  border-radius: 1px;
+  transform: rotate(45deg);
+  box-shadow: 0 0 6px currentColor;
   flex-shrink: 0;
 }
 .rwl-dist {
   font-family: var(--font-mono);
-  font-size: 10px;
-  color: var(--text-muted);
+  font-size: 9.5px;
+  color: rgba(246, 239, 224, 0.58);
 }
 .rwl-state {
   font-family: var(--font-mono);
@@ -590,15 +599,15 @@ body.reader-open .rpg-world-labels {
   height: 168px;
   border-radius: 50%;
   background: #0d1d18;
-  border: 2px solid rgba(226, 192, 125, 0.62);
-  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.56), inset 0 0 18px rgba(0, 0, 0, 0.35);
+  border: 2px solid rgba(226, 192, 125, 0.74);
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.48), 0 0 0 1px rgba(8, 13, 22, 0.72), inset 0 0 16px rgba(0, 0, 0, 0.42);
   overflow: hidden;
 }
 .radar-gold-ring {
   position: absolute;
-  inset: 4px;
+  inset: 3px;
   border-radius: 50%;
-  border: 1px solid rgba(246, 239, 224, 0.22);
+  border: 1px solid rgba(246, 239, 224, 0.28);
   pointer-events: none;
 }
 #rpg-minimap {
@@ -622,12 +631,12 @@ body.reader-open .rpg-world-labels {
 
 .rpg-map-meta {
   width: 100%;
-  padding: 8px 10px;
+  padding: 7px 10px;
   border-radius: 8px;
-  background: var(--bg-surface-strong);
-  backdrop-filter: blur(16px);
-  border: 1px solid rgba(226, 192, 125, 0.28);
-  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.38);
+  background: rgba(10, 16, 25, 0.68);
+  backdrop-filter: blur(14px);
+  border: 1px solid rgba(226, 192, 125, 0.30);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.32);
 }
 .rpg-map-biome-row {
   display: flex;
@@ -845,17 +854,17 @@ body.reader-open .rpg-world-labels {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  height: 32px;
-  padding: 0 12px;
+  height: 30px;
+  padding: 0 11px;
   border-radius: 999px;
-  border: 1px solid rgba(226, 192, 125, 0.42);
-  background: rgba(10, 16, 26, 0.82);
+  border: 1px solid rgba(226, 192, 125, 0.38);
+  background: rgba(10, 16, 25, 0.56);
   backdrop-filter: blur(14px);
   color: var(--text-ivory);
   font-family: var(--font-sans);
-  font-size: 12px;
+  font-size: 11.5px;
   cursor: pointer;
-  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.36);
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.32);
   transition: all 0.18s ease;
 }
 .rpg-quick-pill:hover {
@@ -931,17 +940,18 @@ body.reader-open .rpg-world-labels {
 .rpg-interact-btn {
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: 11px;
   width: 100%;
-  padding: 11px 14px;
-  border-radius: 8px;
-  border: 1px solid var(--border-gold);
-  background: rgba(11, 17, 27, 0.89);
-  backdrop-filter: blur(20px);
+  padding: 9px 14px 9px 11px;
+  border-radius: 4px 12px 12px 4px;
+  border: 1px solid rgba(226, 192, 125, 0.46);
+  border-left: 3px solid var(--accent-gold);
+  background: linear-gradient(90deg, rgba(12, 18, 28, 0.86) 0%, rgba(12, 18, 28, 0.68) 100%);
+  backdrop-filter: blur(16px);
   color: var(--text-ivory);
   text-align: left;
   cursor: pointer;
-  box-shadow: 0 16px 42px rgba(0, 0, 0, 0.56), 0 0 22px rgba(230, 194, 122, 0.16);
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.46), 0 0 18px rgba(230, 194, 122, 0.16);
   transition: all 0.18s var(--ease-ue);
 }
 .rpg-interact-btn:hover {
@@ -1034,15 +1044,15 @@ body.reader-open .rpg-world-labels {
   display: inline-flex;
   align-items: center;
   gap: 8px;
-  height: 36px;
-  padding: 0 14px;
+  height: 32px;
+  padding: 0 12px;
   border-radius: 999px;
-  background: rgba(8, 13, 22, 0.86);
+  background: rgba(10, 16, 25, 0.58);
   backdrop-filter: blur(14px);
-  border: 1px solid var(--border-subtle);
+  border: 1px solid rgba(226, 192, 125, 0.24);
   font-family: var(--font-mono);
-  font-size: 11px;
-  color: var(--text-secondary);
+  font-size: 10.5px;
+  color: rgba(246, 239, 224, 0.82);
   pointer-events: auto;
   white-space: nowrap;
 }
