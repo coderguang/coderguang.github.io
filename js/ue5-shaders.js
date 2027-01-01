@@ -48,14 +48,15 @@ float cloudShadowAt(vec2 xz, float t) {
 vec3 biomeGrassPalette(vec2 xz) {
   float r = length(xz);
   float ang = atan(xz.y, xz.x);
-  float nMacro = fbm4(xz * 0.030 + vec2(3.1, -2.4));
-  float nMicro = noise2(xz * 0.36);
+  float nMacro = fbm4(xz * 0.028 + vec2(3.1, -2.4));
+  float nMicro = noise2(xz * 0.34);
 
-  vec3 emerald = mix(vec3(0.13, 0.42, 0.16), vec3(0.38, 0.66, 0.17), nMacro * 0.72 + nMicro * 0.28);
-  vec3 pineTurf = mix(vec3(0.09, 0.30, 0.18), vec3(0.22, 0.47, 0.21), nMacro * 0.7 + nMicro * 0.3);
-  vec3 autumnTurf = mix(vec3(0.40, 0.34, 0.12), vec3(0.58, 0.42, 0.12), nMacro * 0.75 + nMicro * 0.25);
-  vec3 jadeTurf = mix(vec3(0.13, 0.39, 0.22), vec3(0.28, 0.54, 0.26), nMacro * 0.7 + nMicro * 0.3);
-  vec3 shoreMeadow = mix(vec3(0.15, 0.46, 0.20), vec3(0.34, 0.60, 0.22), nMacro * 0.7 + nMicro * 0.3);
+  // Authentic Genshin Impact Mondstadt Vibrant Emerald-Lime & Liyue Autumn Palettes
+  vec3 emerald = mix(vec3(0.16, 0.48, 0.22), vec3(0.46, 0.76, 0.20), nMacro * 0.72 + nMicro * 0.28);
+  vec3 pineTurf = mix(vec3(0.11, 0.36, 0.22), vec3(0.28, 0.56, 0.24), nMacro * 0.7 + nMicro * 0.3);
+  vec3 autumnTurf = mix(vec3(0.48, 0.38, 0.12), vec3(0.72, 0.50, 0.14), nMacro * 0.75 + nMicro * 0.25);
+  vec3 jadeTurf = mix(vec3(0.15, 0.44, 0.26), vec3(0.32, 0.62, 0.28), nMacro * 0.7 + nMicro * 0.3);
+  vec3 shoreMeadow = mix(vec3(0.18, 0.52, 0.24), vec3(0.42, 0.70, 0.22), nMacro * 0.7 + nMicro * 0.3);
 
   float wPine = smoothstep(0.3, 0.85, cos(ang - (-1.5708)));
   float wMeadow = smoothstep(0.3, 0.85, cos(ang - (-0.3142)));
@@ -64,15 +65,15 @@ vec3 biomeGrassPalette(vec2 xz) {
   float wCove = smoothstep(0.3, 0.85, cos(ang - (-2.8274)));
 
   vec3 col = emerald;
-  col = mix(col, pineTurf, wPine * 0.78);
-  col = mix(col, emerald * vec3(1.06, 1.08, 0.95), wMeadow * 0.65);
+  col = mix(col, pineTurf, wPine * 0.75);
+  col = mix(col, emerald * vec3(1.06, 1.08, 0.94), wMeadow * 0.65);
   col = mix(col, autumnTurf, wMaple * 0.85);
-  col = mix(col, jadeTurf, wKarst * 0.75);
+  col = mix(col, jadeTurf, wKarst * 0.72);
   col = mix(col, shoreMeadow, wCove * 0.65);
 
   float isl = 1.0 - smoothstep(10.0, 18.0, r);
-  float petal = smoothstep(0.76, 0.90, noise2(xz * 1.15)) * isl;
-  col = mix(col, mix(vec3(0.20, 0.52, 0.20), vec3(0.95, 0.68, 0.78), petal * 0.52), isl);
+  float petal = smoothstep(0.74, 0.88, noise2(xz * 1.15)) * isl;
+  col = mix(col, mix(vec3(0.24, 0.58, 0.24), vec3(0.98, 0.72, 0.84), petal * 0.55), isl);
   return col;
 }
 `;
@@ -257,24 +258,26 @@ void main() {
   float sunDisc = smoothstep(0.9989, 0.9997, sunDot);
   sky += uSunColor * sunDisc * mix(2.6, 1.5, uNightFactor);
 
-  // Painterly Billowing Genshin Cumulus Clouds (Beer-Lambert depth + silver-lining edge)
+  // Crisp Cel-Painted Genshin Mondstadt Cumulus Clouds (sharp billowy white tops + periwinkle undersides!)
   if (rd.y > 0.015) {
-    vec2 cloudUv = rd.xz / (rd.y + 0.16) * 0.56 + vec2(uTime * 0.010, -uTime * 0.007);
+    vec2 cloudUv = rd.xz / (rd.y + 0.16) * 0.54 + vec2(uTime * 0.009, -uTime * 0.006);
     float n1 = fbm4(cloudUv * 1.15);
-    float n2 = fbm4(cloudUv * 2.5 - vec2(uTime * 0.005, 0.0));
-    float density = smoothstep(0.45, 0.78, n1 * 0.72 + n2 * 0.38);
+    float n2 = fbm4(cloudUv * 2.5 - vec2(uTime * 0.004, 0.0));
+    float rawC = n1 * 0.72 + n2 * 0.38;
+    // Crisp anime cloud silhouette instead of fuzzy grey fog!
+    float density = smoothstep(0.50, 0.64, rawC);
 
-    vec2 sunOff = sunDir.xz * 0.088;
+    vec2 sunOff = sunDir.xz * 0.095;
     float dSun = fbm4((cloudUv + sunOff) * 1.15) * 0.72 + fbm4((cloudUv + sunOff) * 2.5) * 0.38;
-    float lit = clamp((n1 * 0.72 + n2 * 0.38 - dSun) * 3.4 + 0.65, 0.0, 1.0);
-    float silver = pow(sunDot, 5.0) * (1.0 - density * 0.48) * 0.95 * (1.0 - uNightFactor * 0.7);
+    float lit = smoothstep(0.28, 0.72, (rawC - dSun) * 3.8 + 0.58);
+    float silver = pow(sunDot, 5.0) * (1.0 - density * 0.45) * 1.05 * (1.0 - uNightFactor * 0.7);
 
-    vec3 cloudShadowCol = mix(vec3(0.48, 0.64, 0.88), vec3(0.10, 0.15, 0.28), uNightFactor);
-    vec3 cloudLitCol = mix(vec3(1.12, 1.08, 1.00) * mix(vec3(1.0), uSunColor * 0.42, 0.50), vec3(0.32, 0.42, 0.64), uNightFactor);
-    vec3 cloudCol = mix(cloudShadowCol, cloudLitCol, lit) + uSunColor * silver * 0.38;
+    vec3 cloudShadowCol = mix(vec3(0.52, 0.70, 0.96), vec3(0.10, 0.15, 0.28), uNightFactor);
+    vec3 cloudLitCol = mix(vec3(1.18, 1.15, 1.08) * mix(vec3(1.0), uSunColor * 0.42, 0.42), vec3(0.32, 0.42, 0.64), uNightFactor);
+    vec3 cloudCol = mix(cloudShadowCol, cloudLitCol, lit) + uSunColor * silver * 0.42;
 
-    float horizonFade = smoothstep(0.015, 0.15, rd.y) * (1.0 - smoothstep(0.75, 0.98, rd.y) * 0.25);
-    sky = mix(sky, cloudCol, density * horizonFade * mix(0.92, 0.54, uNightFactor));
+    float horizonFade = smoothstep(0.015, 0.14, rd.y) * (1.0 - smoothstep(0.75, 0.98, rd.y) * 0.22);
+    sky = mix(sky, cloudCol, density * horizonFade * mix(0.95, 0.55, uNightFactor));
   }
 
   // Distant Layered Liyue/Mondstadt Mountain Silhouettes
@@ -531,43 +534,120 @@ void main() {
     float pulse = 0.85 + 0.15 * sin(uTime * 3.6);
     emissive = mix(vec3(0.22, 0.88, 1.0), vec3(1.0, 0.78, 0.30), 0.25) * emMask * 2.4 * pulse;
   } else if (matId < 8.5) {
-    // 8: Flowing Cerulean-Teal Scarf / Energy Cape with Golden Trim
+    // 8: Genshin Traveler Dual Flowing Ivory-Gold & Anemo-Teal Scarf Tails
     float t = vUv.y;
-    albedo = mix(vec3(0.08, 0.28, 0.48), vec3(0.18, 0.68, 0.88), t);
-    metallic = 0.10;
-    roughness = 0.50;
-    float edge = smoothstep(0.36, 0.50, abs(vUv.x - 0.5));
-    float hem = smoothstep(0.78, 1.0, t);
-    emissive = mix(vec3(0.18, 0.82, 1.0), vec3(1.0, 0.82, 0.34), edge) * (edge * 0.82 + hem * 0.95);
+    albedo = mix(vec3(0.94, 0.91, 0.84), vec3(0.86, 0.82, 0.72), t);
+    metallic = 0.08;
+    roughness = 0.54;
+    float edge = smoothstep(0.34, 0.48, abs(vUv.x - 0.5));
+    float hem = smoothstep(0.82, 1.0, t);
+    albedo = mix(albedo, vec3(0.88, 0.70, 0.30), edge);
+    emissive = vec3(0.18, 0.86, 0.96) * hem * 1.15;
   } else if (matId < 10.5) {
     // 10: Triplanar Textured Mossy Boulders & Liyue Karst Stone Spires
     vec3 rTex, rN;
     sampleTriplanar(vWorldPos, geomN, 1.0, 0.22, rTex, rN);
     float moss = smoothstep(0.50, 0.84, geomN.y) * smoothstep(0.22, 0.76, noise2(vWorldPos.xz * 0.45 + vMeta.x * 7.0));
-    albedo = mix(rTex * vec3(0.78, 0.72, 0.62), vec3(0.18, 0.46, 0.18), moss * 0.84);
+    albedo = mix(rTex * vec3(0.84, 0.76, 0.62), vec3(0.22, 0.54, 0.20), moss * 0.86);
     N = normalize(mix(rN, geomN, moss * 0.5));
-    roughness = mix(0.70, 0.88, moss);
+    roughness = mix(0.68, 0.86, moss);
   } else if (matId < 11.5) {
-    // 11: Textured Weathered Timber Planks (Bridges, Pier, Windmill Roof & Spars)
+    // 11: Textured Weathered Timber Planks & Mondstadt Dark Tudor Beams
     vec3 wTex, wN;
     sampleTriplanar(vWorldPos, geomN, 3.0, 0.48, wTex, wN);
-    albedo = wTex * vec3(0.84, 0.72, 0.58);
+    albedo = wTex * vec3(0.76, 0.60, 0.44);
     N = wN;
     roughness = 0.74;
   } else if (matId < 12.5) {
-    // 12: Textured Carved Mondstadt Sandstone Masonry (Pavilion, Stone Arch Bridge, Ruins, Windmill)
+    // 12: Textured Carved Mondstadt Sandstone Masonry (Bridges, Foundations, Ruins)
     vec3 sTex, sN;
     sampleTriplanar(vWorldPos, geomN, 2.0, 0.38, sTex, sN);
     float moss = smoothstep(0.68, 0.92, geomN.y) * smoothstep(0.42, 0.80, noise2(vWorldPos.xz * 0.55));
-    albedo = mix(sTex * vec3(0.92, 0.89, 0.82), vec3(0.20, 0.46, 0.20), moss * 0.46);
+    albedo = mix(sTex * vec3(0.94, 0.90, 0.82), vec3(0.22, 0.52, 0.22), moss * 0.44);
     N = sN;
     roughness = 0.66;
     emissive = vec3(0.28, 0.82, 1.0) * emMask * 0.7;
+  } else if (matId < 13.5) {
+    // 13: Stone Lantern & Mondstadt Warm Glowing Amber Windows
+    albedo = vec3(1.0, 0.88, 0.56);
+    roughness = 0.36;
+    emissive = vec3(1.0, 0.68, 0.24) * mix(1.45, 3.5, uNightFactor);
+  } else if (matId < 14.5) {
+    // 14: Mondstadt Warm Stucco Cream Plaster & Alabaster Sanctuary Marble
+    float plaster = noise2(vWorldPos.xz * 1.4 + vWorldPos.y * 1.4);
+    albedo = mix(vec3(0.88, 0.85, 0.77), vec3(0.96, 0.94, 0.88), plaster);
+    roughness = 0.72;
+  } else if (matId < 15.5) {
+    // 15: Mondstadt Terracotta-Red Layered Shingle Roof!
+    float row = fract(vWorldPos.y * 3.8);
+    float colTile = fract((atan(vWorldPos.z + 34.0, vWorldPos.x - 84.0) * 6.0) + floor(vWorldPos.y * 3.8) * 0.5);
+    float shingle = smoothstep(0.06, 0.16, row) * smoothstep(0.04, 0.12, colTile);
+    albedo = mix(vec3(0.46, 0.14, 0.10), vec3(0.76, 0.26, 0.19), shingle * (0.85 + 0.15 * noise2(vWorldPos.xz * 2.0)));
+    roughness = 0.64;
+  } else if (matId < 16.5) {
+    // 16: Genshin Traveler Warm Cel-Shaded Anime Skin + Crisp Front-Face Anime Eyes/Brows/Blush!
+    albedo = vec3(0.98, 0.85, 0.76);
+    roughness = 0.62;
+    if (vMeta.x > 0.5 && vUv.x > 0.0 && vUv.x < 1.0) {
+      vec2 f = vUv - vec2(0.5, 0.48);
+      vec2 sf = vec2(abs(f.x), f.y);
+      // Soft peach-rose anime cheek blush
+      float blush = smoothstep(0.11, 0.0, length((sf - vec2(0.17, -0.06)) * vec2(1.0, 1.5)));
+      albedo = mix(albedo, vec3(0.98, 0.64, 0.60), blush * 0.42);
+      // Crisp Genshin amber-gold anime eyes (sclera + golden iris + dark pupil + white catchlight + winged upper lash)
+      vec2 ep = (sf - vec2(0.135, 0.01)) * vec2(1.0, 1.25);
+      float eyeDist = length(ep);
+      float sclera = smoothstep(0.066, 0.056, eyeDist);
+      albedo = mix(albedo, vec3(0.99, 0.99, 1.0), sclera);
+      float iris = smoothstep(0.048, 0.040, length(ep - vec2(0.0, -0.005)));
+      vec3 irisCol = mix(vec3(0.68, 0.36, 0.08), vec3(1.0, 0.78, 0.22), smoothstep(0.03, -0.035, ep.y));
+      albedo = mix(albedo, irisCol, iris);
+      float pupil = smoothstep(0.022, 0.015, length(ep - vec2(0.0, -0.002)));
+      albedo = mix(albedo, vec3(0.12, 0.08, 0.06), pupil);
+      // Bright anime specular eye catchlight
+      float catchL = smoothstep(0.016, 0.009, length(ep - vec2(-0.018, 0.016)));
+      albedo = mix(albedo, vec3(1.0, 1.0, 1.0), catchL);
+      emissive += vec3(0.9, 0.85, 0.7) * catchL * 0.5;
+      // Dark upper eyelash arch & delicate golden eyebrow
+      float lash = smoothstep(0.014, 0.005, abs(ep.y - (0.048 - ep.x * ep.x * 5.0))) * smoothstep(0.072, 0.052, abs(ep.x));
+      albedo = mix(albedo, vec3(0.14, 0.10, 0.08), lash);
+      float brow = smoothstep(0.009, 0.003, abs(sf.y - (0.105 - (sf.x - 0.135) * (sf.x - 0.135) * 4.0))) * smoothstep(0.065, 0.045, abs(sf.x - 0.135));
+      albedo = mix(albedo, vec3(0.56, 0.40, 0.16), brow * 0.85);
+      // Soft delicate anime smile
+      float smile = smoothstep(0.008, 0.002, abs(f.y - (-0.115 + f.x * f.x * 6.0))) * smoothstep(0.050, 0.032, abs(f.x));
+      albedo = mix(albedo, vec3(0.76, 0.42, 0.38), smile * 0.75);
+    }
+  } else if (matId < 17.5) {
+    // 17: Genshin Traveler Golden-Blonde Hair w/ Anime Angel-Ring Specular!
+    albedo = vec3(0.94, 0.76, 0.30);
+    roughness = 0.34;
+    float angelRing = smoothstep(0.45, 0.78, N.y) * pow(max(dot(N, normalize(V + sunDir)), 0.0), 14.0);
+    emissive = vec3(1.0, 0.90, 0.56) * angelRing * 0.55;
+  } else if (matId < 18.5) {
+    // 18: Genshin Traveler Outfit (partId: 0=ivory tunic, 1=charcoal-brown vest/trousers, 2=antique gold, 3=Anemo gem)
+    float pId = vMeta.x;
+    if (pId < 0.5) {
+      albedo = vec3(0.93, 0.90, 0.84);
+      roughness = 0.58;
+    } else if (pId < 1.5) {
+      albedo = vec3(0.18, 0.15, 0.14);
+      roughness = 0.62;
+    } else if (pId < 2.5) {
+      albedo = vec3(0.92, 0.74, 0.32);
+      metallic = 0.82;
+      roughness = 0.26;
+      emissive = vec3(0.95, 0.78, 0.34) * emMask * 0.6;
+    } else {
+      albedo = vec3(0.16, 0.88, 0.84);
+      roughness = 0.16;
+      emissive = vec3(0.24, 0.96, 0.92) * 2.2;
+    }
   } else {
-    // 13: Stone Lantern Warm Glowing Amber Core
-    albedo = vec3(1.0, 0.86, 0.52);
-    roughness = 0.38;
-    emissive = vec3(1.0, 0.66, 0.22) * mix(1.45, 3.5, uNightFactor);
+    // 19: Floating Celestial Seelie / Companion Fairy Spirit
+    albedo = vec3(1.0, 0.98, 0.92);
+    roughness = 0.2;
+    float fres = pow(1.0 - clamp(dot(N, V), 0.0, 1.0), 1.8);
+    emissive = mix(vec3(0.95, 0.96, 1.0), vec3(0.42, 0.92, 1.0), fres) * 2.1;
   }
 
   // Real-Time 9-Tap Poisson PCF Directional Sun Shadow!
@@ -575,10 +655,11 @@ void main() {
   float cShad = mix(cloudShadowAt(vWorldPos.xz, uTime), 1.0, uNightFactor * 0.8);
   float totalSunVis = sunShadow * cShad;
 
-  // Genshin Cel-PBR Lighting with Cool-Indigo Shadow Tint
+  // Signature Genshin Impact Crisp 2-Band Stylized Cel-PBR Ramp!
   float rawNdotL = dot(N, sunDir);
   float NdotL = max(rawNdotL, 0.0);
-  float celDiffuse = mix(NdotL, smoothstep(-0.12, 0.44, rawNdotL), 0.44);
+  float celRamp = smoothstep(-0.06, 0.18, rawNdotL);
+  float celDiffuse = mix(NdotL, celRamp, matId > 15.5 ? 0.78 : 0.60);
   float NdotV = max(dot(N, V), 0.001);
   vec3 hSum = V + sunDir;
   vec3 H = dot(hSum, hSum) > 1e-6 ? normalize(hSum) : N;
@@ -594,14 +675,17 @@ void main() {
 
   vec3 direct = (kD * albedo / PI * celDiffuse + spec * NdotL) * uSunColor * totalSunVis;
 
-  // Iconic Genshin Cool-Cerulean/Indigo Cast Shadows (crisp sky bounce, never muddy grey!)
+  // Iconic Genshin Cool-Periwinkle / Cerulean Cast Shadows + Rosy Skin Shadow!
   float hemiT = N.y * 0.5 + 0.5;
-  vec3 shadowTint = mix(vec3(0.48, 0.65, 0.98), vec3(0.28, 0.38, 0.66), uNightFactor);
+  vec3 shadowTint = (matId > 15.5 && matId < 16.5)
+    ? vec3(0.84, 0.62, 0.60)
+    : mix(vec3(0.46, 0.64, 0.98), vec3(0.28, 0.38, 0.66), uNightFactor);
   vec3 ambient = mix(uAmbientGround, uAmbientSky, hemiT) * albedo * cavityAO * (1.0 - metallic * 0.55) * mix(shadowTint, vec3(1.0), sunShadow);
 
-  // Subtle Grazing Sun/Sky Fresnel Rim
-  float rim = pow(1.0 - NdotV, 3.6) * (0.14 + 0.14 * (1.0 - roughness));
-  ambient += mix(uSkyHorizon, uSunColor * 0.45, 0.35) * rim * (0.45 + 0.55 * totalSunVis);
+  // Crisp Anime Rim Light on Character & Sculpted Landmarks
+  float rimPow = matId > 15.5 ? 2.6 : 3.6;
+  float rim = pow(1.0 - NdotV, rimPow) * (matId > 15.5 ? 0.34 : (0.14 + 0.14 * (1.0 - roughness)));
+  ambient += mix(uSkyHorizon, uSunColor * 0.52, 0.40) * rim * (0.45 + 0.55 * totalSunVis);
 
   vec3 toCore = uCorePos - vWorldPos;
   float coreD2 = dot(toCore, toCore) + 12.0;
@@ -982,21 +1066,26 @@ void main() {
   vec3 tipCol = groundCol * vec3(1.38, 1.44, 0.96) + vec3(0.06, 0.08, 0.0);
   vec3 baseCol = mix(groundCol * 0.86, tipCol, smoothstep(0.14, 0.94, vUv.y));
 
+  vec3 flowerEmissive = vec3(0.0);
   if (isFlower > 0.5) {
-    if (flowerType < 1.5) baseCol = vec3(1.00, 0.98, 0.92);       // White Daisy
-    else if (flowerType < 2.5) baseCol = vec3(1.00, 0.82, 0.20);  // Sweet Flower Gold
-    else if (flowerType < 3.5) baseCol = vec3(0.45, 0.86, 1.00);  // Sky Mint Blossom
-    else baseCol = vec3(1.00, 0.70, 0.82);                        // Sakura Petal Bud
+    if (flowerType < 1.5) baseCol = vec3(1.00, 0.99, 0.95);       // Cecilia Pure White
+    else if (flowerType < 2.5) baseCol = vec3(1.00, 0.80, 0.16);  // Sweet Flower Gold
+    else if (flowerType < 3.5) {
+      baseCol = vec3(0.32, 0.92, 1.00);                           // Small Lamp Grass (glows luminous cyan!)
+      flowerEmissive = vec3(0.24, 0.96, 1.00) * (0.65 + 2.55 * uNightFactor);
+    } else {
+      baseCol = vec3(0.98, 0.36, 0.20);                           // Windwheel Aster Crimson-Orange
+    }
   }
 
   float sunShadow = sampleSunShadow(vWorldPos, vec3(0.0, 1.0, 0.0), sunDir);
   float cShad = mix(cloudShadowAt(vWorldPos.xz, uTime), 1.0, uNightFactor * 0.8);
-  vec3 shadowTint = mix(vec3(0.48, 0.66, 0.98), vec3(0.28, 0.38, 0.66), uNightFactor);
+  vec3 shadowTint = mix(vec3(0.46, 0.65, 0.98), vec3(0.28, 0.38, 0.66), uNightFactor);
 
-  float backlit = pow(max(dot(-V, sunDir), 0.0), 3.0) * 0.42 * vUv.y * (1.0 - uNightFactor * 0.8);
-  vec3 direct = baseCol * uSunColor * (0.28 + 0.16 * vUv.y + backlit) * sunShadow * cShad;
+  float backlit = pow(max(dot(-V, sunDir), 0.0), 3.0) * 0.44 * vUv.y * (1.0 - uNightFactor * 0.8);
+  vec3 direct = baseCol * uSunColor * (0.29 + 0.16 * vUv.y + backlit) * sunShadow * cShad;
   vec3 ambient = mix(uAmbientGround, uAmbientSky, 0.35 + 0.65 * vUv.y) * baseCol * (0.68 + 0.34 * vUv.y) * mix(shadowTint, vec3(1.0), sunShadow);
-  vec3 col = direct + ambient;
+  vec3 col = direct + ambient + flowerEmissive;
 
   float fogAmt = clamp(1.0 - exp(-pow(dist * 0.0022, 1.65)), 0.0, 0.52);
   col = mix(col, uFogColor, fogAmt);

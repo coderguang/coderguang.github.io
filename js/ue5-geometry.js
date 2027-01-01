@@ -410,6 +410,40 @@ class MeshBuilder {
     }
   }
 
+  addSmoothSphere(cx, cy, cz, rx, ry, rz, partId, matId, em = 0, ao = 0.98, sub = 2) {
+    let faces = [
+      [[0, 1, 0], [0, 0, 1], [1, 0, 0]],
+      [[0, 1, 0], [1, 0, 0], [0, 0, -1]],
+      [[0, 1, 0], [0, 0, -1], [-1, 0, 0]],
+      [[0, 1, 0], [-1, 0, 0], [0, 0, 1]],
+      [[0, -1, 0], [1, 0, 0], [0, 0, 1]],
+      [[0, -1, 0], [0, 0, -1], [1, 0, 0]],
+      [[0, -1, 0], [-1, 0, 0], [0, 0, -1]],
+      [[0, -1, 0], [0, 0, 1], [-1, 0, 0]],
+    ];
+    for (let s = 0; s < sub; s++) {
+      const next = [];
+      for (const [a, b, c] of faces) {
+        const ab = normalizeVec([(a[0] + b[0]) * 0.5, (a[1] + b[1]) * 0.5, (a[2] + b[2]) * 0.5]);
+        const bc = normalizeVec([(b[0] + c[0]) * 0.5, (b[1] + c[1]) * 0.5, (b[2] + c[2]) * 0.5]);
+        const ca = normalizeVec([(c[0] + a[0]) * 0.5, (c[1] + a[1]) * 0.5, (c[2] + a[2]) * 0.5]);
+        next.push([a, ab, ca], [b, bc, ab], [c, ca, bc], [ab, bc, ca]);
+      }
+      faces = next;
+    }
+    for (const [a, b, c] of faces) {
+      const toW = (v) => [cx + v[0] * rx, cy + v[1] * ry, cz + v[2] * rz];
+      const isFront = (a[2] + b[2] + c[2]) > 0.25;
+      const toUv = (v) => (isFront ? [0.5 + v[0] * 0.5, 0.5 + v[1] * 0.5] : [-2.0, -2.0]);
+      this.addTriangle(
+        toW(a), toW(b), toW(c),
+        a, b, c,
+        toUv(a), toUv(b), toUv(c),
+        partId, matId, em, em, em, ao, ao, ao
+      );
+    }
+  }
+
   build() {
     return {
       positions: new Float32Array(this.positions),
@@ -713,39 +747,55 @@ export function buildWorldLandmarksMesh() {
     }
   }
 
-  // 2. Central Blossom Island Sanctuary Pavilion (4 ornate pillars at r = 5.4m framing the Server Core)
+  // 2. Central Starfell Lake Anemo Sanctuary (Statue of the Seven inspired alabaster-gold pavilion)
   const islY = sampleTerrainHeight(0, 0);
-  mb.addPrism(0, islY - 0.35, 0, 7.6, 7.1, 0.50, 12, 3200, 12, 0.0, 0.93);
+  mb.addPrism(0, islY - 0.55, 0, 8.2, 7.6, 0.55, 16, 3200, 14, 0.0, 0.94); // lower alabaster terrace
+  mb.addPrism(0, islY - 0.04, 0, 6.8, 6.5, 0.36, 16, 3201, 14, 0.0, 0.96); // upper sanctuary dais
+  mb.addPrism(0, islY + 0.28, 0, 4.9, 4.8, 0.07, 24, 3202, 4, 0.85, 1.0);  // glowing Anemo floor rune ring
   for (let i = 0; i < 4; i++) {
     const a = (i / 4) * Math.PI * 2 + Math.PI * 0.25;
     const px = Math.cos(a) * 5.6;
     const pz = Math.sin(a) * 5.6;
-    mb.addPrism(px, islY + 0.10, pz, 0.52, 0.42, 0.55, 8, 3210 + i, 12, 0.0, 0.95);
-    mb.addPrism(px, islY + 0.60, pz, 0.34, 0.28, 6.2, 8, 3220 + i, 12, 0.0, 0.96);
-    mb.addPrism(px, islY + 6.75, pz, 0.52, 0.38, 0.40, 8, 3230 + i, 4, 0.35, 1.0);
+    mb.addPrism(px, islY + 0.26, pz, 0.56, 0.44, 0.52, 10, 3210 + i, 14, 0.0, 0.95); // alabaster plinth
+    mb.addPrism(px, islY + 0.74, pz, 0.42, 0.42, 0.16, 10, 3215 + i, 2, 0.0, 0.98);  // gold collar
+    mb.addPrism(px, islY + 0.86, pz, 0.33, 0.27, 6.0, 10, 3220 + i, 14, 0.0, 0.96);  // fluted alabaster column
+    mb.addPrism(px, islY + 6.80, pz, 0.50, 0.38, 0.38, 10, 3230 + i, 2, 0.20, 1.0);  // antique gold capital
     colliders.push({ x: px, z: pz, r: 0.62 });
   }
-  // Open-top octagonal sanctuary ring beam above pillars so the glowing Core & Gyro Rings remain prominently visible!
+  // Ornate Alabaster & Gold celestial crown ring beam above pillars
   for (let i = 0; i < 8; i++) {
     const a0 = (i / 8) * Math.PI * 2;
     const a1 = ((i + 1) / 8) * Math.PI * 2;
     const mx = (Math.cos(a0) + Math.cos(a1)) * 2.85;
     const mz = (Math.sin(a0) + Math.sin(a1)) * 2.85;
-    mb.addRotatedBox(mx, islY + 7.15, mz, 4.55, 0.42, 0.58, -a0 - Math.PI * 0.125, 3240 + i, 12, 0.10, 0.96);
+    mb.addRotatedBox(mx, islY + 7.18, mz, 4.55, 0.38, 0.54, -a0 - Math.PI * 0.125, 3240 + i, 14, 0.0, 0.96);
+    mb.addRotatedBox(mx, islY + 7.42, mz, 4.45, 0.14, 0.62, -a0 - Math.PI * 0.125, 3248 + i, 2, 0.15, 0.98);
   }
 
-  // 3. Mondstadt Windmill Tower overlooking Qinglan Meadow (84.0, -34.0) — sails animated separately!
+  // 3. Authentic Mondstadt Windmill Tower (Stone Base + Cream Stucco + Tudor Timber Beams + Terracotta Red Roof!)
   const wmX = 84.0, wmZ = -34.0;
   const wmY = sampleTerrainHeight(wmX, wmZ);
-  mb.addPrism(wmX, wmY - 0.9, wmZ, 3.85, 3.05, 3.5, 10, 3300, 12, 0.0, 0.92);
-  mb.addPrism(wmX, wmY + 2.5, wmZ, 2.95, 2.25, 9.6, 10, 3301, 12, 0.0, 0.96);
-  mb.addPrism(wmX, wmY + 12.0, wmZ, 2.85, 0.25, 4.3, 10, 3302, 11, 0.0, 0.94); // timber conical roof
+  mb.addPrism(wmX, wmY - 3.6, wmZ, 4.35, 3.25, 6.4, 12, 3300, 12, 0.0, 0.92);   // deep grounded cobblestone foundation
+  mb.addPrism(wmX, wmY + 2.7, wmZ, 3.10, 2.35, 9.4, 12, 3301, 14, 0.0, 0.97);  // warm cream stucco plaster wall
+  mb.addPrism(wmX, wmY + 2.75, wmZ, 3.18, 3.15, 0.28, 12, 3304, 11, 0.0, 0.95); // lower timber belt
+  mb.addPrism(wmX, wmY + 7.40, wmZ, 2.82, 2.78, 0.28, 12, 3305, 11, 0.0, 0.95); // mid Tudor timber belt
+  mb.addPrism(wmX, wmY + 11.85, wmZ, 2.50, 2.48, 0.34, 12, 3306, 11, 0.0, 0.95);// upper timber eaves ring
+  mb.addPrism(wmX, wmY + 12.10, wmZ, 3.25, 0.18, 4.6, 12, 3302, 15, 0.0, 0.95); // Mondstadt terracotta-red shingle roof!
+  mb.addPrism(wmX, wmY + 16.55, wmZ, 0.18, 0.04, 0.95, 8, 3307, 2, 0.15, 1.0);  // golden weathervane finial
   const wmYaw = Math.atan2(-wmX, -wmZ);
-  const hubX = wmX + Math.sin(wmYaw) * 2.65;
-  const hubZ = wmZ + Math.cos(wmYaw) * 2.65;
+  // Warm glowing Mondstadt arched windows & timber vertical ribs
+  for (let wi = 0; wi < 4; wi++) {
+    const wa = wmYaw + wi * Math.PI * 0.5;
+    const wx = wmX + Math.sin(wa) * 2.76;
+    const wz = wmZ + Math.cos(wa) * 2.76;
+    mb.addRotatedBox(wx, wmY + 5.6, wz, 0.85, 1.35, 0.22, -wa, 3308 + wi, 13, 0.92, 1.0); // warm amber window
+    mb.addRotatedBox(wx, wmY + 5.6, wz, 1.02, 0.16, 0.30, -wa, 3312 + wi, 11, 0.0, 0.95); // timber lintel
+  }
+  const hubX = wmX + Math.sin(wmYaw) * 2.72;
+  const hubZ = wmZ + Math.cos(wmYaw) * 2.72;
   const hubY = wmY + 10.6;
   mb.addBox(hubX, hubY, hubZ, 0.78, 0.78, 0.78, 3303, 11, 0.0, 0.95);
-  colliders.push({ x: wmX, z: wmZ, r: 3.9 });
+  colliders.push({ x: wmX, z: wmZ, r: 4.0 });
 
   // 4. 4 Mossy Ruined Stone Arches framing scenic trail entries (walk cleanly underneath, grounded deep on slopes!)
   const archAngles = [-Math.PI * 0.5, -Math.PI * 0.1, Math.PI * 0.3, Math.PI * 0.7];
@@ -828,10 +878,10 @@ export function buildWindmillSailsMesh() {
     pushQuad(s3, s2, sb2, sb3, 11);
     pushQuad(sb0, sb1, s1, s0, 11);
 
-    // Cream canvas lattice sail panel attached along spar
-    const c0 = xf(1.15, 0.08, 0.06), c1 = xf(5.45, 0.06, 0.06), c2 = xf(5.45, 1.38, -0.18), c3 = xf(1.15, 1.24, -0.18);
-    pushQuad(c0, c1, c2, c3, 12);
-    pushQuad(c1, c0, c3, c2, 12);
+    // Cream cloth lattice sail panel attached along timber spar (Mondstadt white canvas!)
+    const c0 = xf(1.15, 0.08, 0.06), c1 = xf(5.65, 0.06, 0.06), c2 = xf(5.65, 1.48, -0.18), c3 = xf(1.15, 1.32, -0.18);
+    pushQuad(c0, c1, c2, c3, 14);
+    pushQuad(c1, c0, c3, c2, 14);
   }
   return mb.build();
 }
@@ -1002,6 +1052,13 @@ export function buildTreeInstances(landmarkColliders = []) {
     if (r > PLAYABLE_RADIUS - 4.0) return false;
     const y = sampleTerrainHeight(x, z);
     if (y < WATER_Y + 0.42) return false;
+    // Reject steep cliff walls and lake embankments so tree trunks never protrude from rock faces
+    const hRx = sampleTerrainHeight(x + 1.4, z);
+    const hDz = sampleTerrainHeight(x, z + 1.4);
+    const hLx = sampleTerrainHeight(x - 1.4, z);
+    const hUz = sampleTerrainHeight(x, z - 1.4);
+    const maxSlope = Math.max(Math.abs(hRx - y), Math.abs(hDz - y), Math.abs(hLx - y), Math.abs(hUz - y));
+    if (maxSlope > 0.65) return false;
     const { flatMask } = sampleRoadAndPlazaMask(x, z);
     if (r > 15.0 && flatMask > 0.44) return false;
     if (r <= 15.0 && r < 6.8) return false; // keep central pavilion clear
@@ -1240,9 +1297,9 @@ export function buildGrassMesh() {
 }
 
 /**
- * 16,000 GPU-Instanced Slender Grass & Delicate Wildflower Tufts (80,000 wind-rippled blades!)
+ * 24,000 GPU-Instanced Dense Genshin Grass & Teyvat Wildflower Carpet (120,000 wind-rippled blades!)
  */
-export function buildGrassInstances(maxCount = 16000) {
+export function buildGrassInstances(maxCount = 24000) {
   const data = new Float32Array(maxCount * 8);
   let count = 0;
   let iter = 0;
@@ -1252,13 +1309,18 @@ export function buildGrassInstances(maxCount = 16000) {
     const u = hash2(iter * 1.17, 4.31);
     const ang = hash2(iter * 2.53, 9.17) * Math.PI * 2;
     let x, z;
-    if (u < 0.12) {
-      const rad = 6.0 + hash2(iter, 1.7) * 8.0;
+    if (u < 0.14) {
+      const rad = 5.8 + hash2(iter, 1.7) * 8.4;
       x = Math.cos(ang) * rad;
       z = Math.sin(ang) * rad;
-    } else if (u < 0.42) {
-      // Extra dense lush foreground lakefront & south meadow banks
-      const rad = 26.0 + hash2(iter * 1.9, 5.3) * 28.0;
+    } else if (u < 0.28) {
+      // Lush meadow grass & wildflowers framing the spawn overlook hilltop (no bare patch!)
+      const rad = 2.6 + hash2(iter * 1.6, 3.7) * 16.0;
+      x = SPAWN_POS.x + Math.cos(ang) * rad;
+      z = SPAWN_POS.z + Math.sin(ang) * rad;
+    } else if (u < 0.56) {
+      // Extra dense lush foreground lakefront & south meadow carpet
+      const rad = 25.0 + hash2(iter * 1.9, 5.3) * 30.0;
       x = Math.cos(ang) * rad;
       z = Math.sin(ang) * rad;
     } else {
@@ -1268,26 +1330,27 @@ export function buildGrassInstances(maxCount = 16000) {
     }
 
     const y = sampleTerrainHeight(x, z);
-    if (y < WATER_Y + 0.18) continue;
+    if (y < WATER_Y + 0.16) continue;
 
     const { roadMask } = sampleRoadAndPlazaMask(x, z);
-    if (roadMask > 0.56) continue;
+    if (roadMask > 0.68) continue;
     const hR = sampleTerrainHeight(x + 0.8, z);
     const hU = sampleTerrainHeight(x, z + 0.8);
     if (Math.hypot(hR - y, hU - y) > 0.48) continue;
-    if (isNearBridgeOrPier(x, z, 1.1)) continue;
+    if (isNearBridgeOrPier(x, z, 1.0)) continue;
 
     const biome = getBiomeIdAt(x, z);
-    const sc = 0.78 + hash2(iter * 4.7, 6.1) * 0.68;
+    const sc = 0.76 + hash2(iter * 4.7, 6.1) * 0.66;
     const yaw = hash2(iter * 5.9, 1.3) * Math.PI * 2;
     const flRand = hash2(iter * 7.1, 8.9);
     let flowerType = 0;
-    if (flRand < 0.18) {
-      if (biome === 0) flowerType = flRand < 0.09 ? 4 : 2;
-      else if (biome === 2) flowerType = flRand < 0.09 ? 1 : 3;
-      else if (biome === 3) flowerType = 2;
-      else if (biome === 4) flowerType = 4;
-      else flowerType = flRand < 0.09 ? 1 : 3;
+    // 1=Cecilia White, 2=Sweet Flower Gold, 3=Small Lamp Grass (glowing cyan!), 4=Windwheel Aster Crimson-Orange
+    if (flRand < 0.24) {
+      if (biome === 0) flowerType = flRand < 0.08 ? 1 : flRand < 0.17 ? 3 : 2;
+      else if (biome === 2) flowerType = flRand < 0.07 ? 4 : flRand < 0.15 ? 3 : flRand < 0.20 ? 1 : 2;
+      else if (biome === 3) flowerType = flRand < 0.10 ? 4 : flRand < 0.17 ? 3 : 2;
+      else if (biome === 4) flowerType = flRand < 0.14 ? 3 : 1;
+      else flowerType = flRand < 0.14 ? 3 : 1;
     }
 
     const base = count * 8;
@@ -1434,6 +1497,15 @@ export function buildClusterSatellites(count = 5, orbitR = 9.2) {
   return mb.build();
 }
 
+/**
+ * Sculpted Genshin Impact Traveler-Inspired Playable Character Rig (Zero Blocky Robot Parts!)
+ * Materials:
+ *   16 = Warm anime skin
+ *   17 = Sunlit golden-blonde sculpted hair & flowing braid
+ *   18 = Traveler ivory-white & charcoal-gold tunic/outfit (partId: 0=ivory, 1=charcoal-brown, 2=antique gold, 3=Anemo-teal gem)
+ *    8 = Dual billowing ivory-gold & Anemo-teal scarf ribbons (GPU wind-animated)
+ *   19 = Floating luminous Seelie / Celestial Fairy companion orbiting shoulder!
+ */
 export function buildCharacterRig() {
   const mb = new MeshBuilder();
   const ranges = {};
@@ -1444,59 +1516,90 @@ export function buildCharacterRig() {
   };
 
   record('torso', () => {
-    mb.addPrism(0, -0.04, 0, 0.20, 0.30, 0.56, 8, 0, 7, 0.0, 0.96);
-    mb.addBox(0, 0.28, 0.22, 0.28, 0.24, 0.14, 0, 7, 0.0, 0.95);
-    mb.addBox(0, 0.29, 0.30, 0.16, 0.14, 0.04, 0, 7, 1.0, 1.0);
-    mb.addBox(0, 0.22, -0.22, 0.30, 0.36, 0.14, 0, 7, 0.25, 0.9);
-    mb.addBox(0, 0.24, -0.30, 0.10, 0.24, 0.04, 0, 7, 0.95, 1.0);
-    mb.addBox(-0.34, 0.44, 0.0, 0.24, 0.18, 0.28, 0, 7, 0.15, 0.98);
-    mb.addBox(0.34, 0.44, 0.0, 0.24, 0.18, 0.28, 0, 7, 0.15, 0.98);
-    mb.addPrism(0, -0.14, 0, 0.22, 0.20, 0.12, 8, 0, 7, 0.35, 0.95);
+    // Slender sculpted Traveler waist & fitted charcoal-brown vest (matId 18, partId 1)
+    mb.addPrism(0, -0.04, 0, 0.145, 0.195, 0.46, 12, 1, 18, 0.0, 0.96);
+    // Ivory-white Traveler shoulder mantle & collared chest tunic (partId 0)
+    mb.addPrism(0, 0.34, 0, 0.215, 0.155, 0.18, 12, 0, 18, 0.0, 0.98);
+    // Antique-gold shoulder clasps & waist sash trim (partId 2)
+    mb.addPrism(0, -0.06, 0, 0.165, 0.158, 0.09, 12, 2, 18, 0.0, 0.98);
+    mb.addSphereCluster(-0.21, 0.45, 0.0, 0.09, 0.07, 0.10, 2, 18, 0.0, 0.98, 1);
+    mb.addSphereCluster(0.21, 0.45, 0.0, 0.09, 0.07, 0.10, 2, 18, 0.0, 0.98, 1);
+    // Glowing Anemo-Teal Elemental Vision Gem on chest & back clasp (partId 3)
+    mb.addSphereCluster(0, 0.36, 0.19, 0.055, 0.065, 0.035, 3, 18, 1.0, 1.0, 1);
+    mb.addSphereCluster(0, 0.38, -0.18, 0.05, 0.05, 0.03, 3, 18, 1.0, 1.0, 1);
+    // Flared Traveler coat-tail skirt panels around hips (partId 0 ivory + gold hem)
+    mb.addPrism(0, -0.22, 0, 0.23, 0.165, 0.20, 12, 0, 18, 0.0, 0.95);
+    mb.addPrism(0, -0.24, 0, 0.24, 0.23, 0.035, 12, 2, 18, 0.0, 0.98);
   });
 
   record('head', () => {
-    mb.addPrism(0, 0.0, 0, 0.10, 0.10, 0.10, 6, 0, 7, 0.0, 0.9);
-    mb.addPrism(0, 0.08, 0, 0.20, 0.18, 0.30, 8, 0, 7, 0.0, 0.98);
-    mb.addPrism(0, 0.36, 0, 0.18, 0.09, 0.08, 8, 0, 7, 0.0, 1.0);
-    mb.addBox(0, 0.24, 0.17, 0.26, 0.08, 0.06, 0, 7, 1.0, 1.0);
-    mb.addBox(0, 0.42, -0.02, 0.05, 0.10, 0.26, 0, 7, 0.55, 1.0);
+    // Slender anime neck (skin mat 16, partId 0)
+    mb.addPrism(0, -0.02, 0, 0.058, 0.054, 0.11, 10, 0, 16, 0.0, 0.94);
+    // Smooth zero-jitter anime head with front-face UV projection for crisp anime eyes (skin mat 16, partId 1)
+    mb.addSmoothSphere(0, 0.22, 0.01, 0.152, 0.166, 0.152, 1, 16, 0.0, 0.99, 3);
+    // Lush sculpted golden-blonde anime hair crown + side framing locks + bangs (hair mat 17)
+    mb.addSmoothSphere(0, 0.26, -0.025, 0.168, 0.166, 0.172, 0, 17, 0.0, 0.98, 2);
+    mb.addSmoothSphere(-0.135, 0.16, 0.045, 0.055, 0.13, 0.068, 0, 17, 0.0, 0.95, 1);
+    mb.addSmoothSphere(0.135, 0.16, 0.045, 0.055, 0.13, 0.068, 0, 17, 0.0, 0.95, 1);
+    mb.addSmoothSphere(0.0, 0.355, 0.085, 0.135, 0.062, 0.088, 0, 17, 0.0, 1.0, 1);
+    // Iconic Genshin Traveler long golden braided ponytail flowing down the back!
+    addTaperedLimb(mb, [0, 0.18, -0.15], [0, -0.14, -0.24], 0.068, 0.046, 8, 17, 0.96);
+    addTaperedLimb(mb, [0, -0.14, -0.24], [0, -0.44, -0.28], 0.046, 0.018, 7, 17, 0.94);
+    // Tiny antique-gold hair tie + glowing Anemo hair ornament
+    mb.addSmoothSphere(0, 0.17, -0.16, 0.045, 0.035, 0.045, 2, 18, 0.0, 1.0, 1);
   });
 
   const buildArm = () => {
-    mb.addPrism(0, -0.32, 0, 0.075, 0.095, 0.32, 6, 0, 7, 0.0, 0.95);
-    mb.addPrism(0, -0.60, 0, 0.068, 0.082, 0.28, 6, 0, 7, 0.22, 0.96);
-    mb.addBox(0, -0.58, 0.05, 0.09, 0.12, 0.06, 0, 7, 0.85, 1.0);
+    mb.addPrism(0, -0.28, 0, 0.052, 0.066, 0.28, 8, 0, 18, 0.0, 0.95); // ivory sleeve
+    mb.addPrism(0, -0.52, 0, 0.046, 0.056, 0.24, 8, 1, 18, 0.0, 0.96); // dark traveler bracer
+    mb.addPrism(0, -0.30, 0, 0.060, 0.058, 0.04, 8, 2, 18, 0.0, 0.98); // gold cuff ring
+    mb.addSphereCluster(0, -0.56, 0.0, 0.044, 0.048, 0.044, 0, 16, 0.0, 0.96, 1); // hand
   };
   record('armL', buildArm);
   record('armR', buildArm);
 
   const buildLeg = () => {
-    mb.addPrism(0, -0.38, 0, 0.085, 0.105, 0.38, 6, 0, 7, 0.0, 0.95);
-    mb.addPrism(0, -0.72, 0, 0.075, 0.095, 0.34, 6, 0, 7, 0.0, 0.95);
-    mb.addBox(0, -0.38, 0.075, 0.11, 0.10, 0.06, 0, 7, 0.75, 1.0);
-    mb.addBox(0, -0.74, 0.05, 0.14, 0.10, 0.24, 0, 7, 0.15, 0.95);
+    mb.addPrism(0, -0.38, 0, 0.068, 0.088, 0.38, 10, 1, 18, 0.0, 0.94); // dark traveler trousers
+    mb.addPrism(0, -0.74, 0, 0.060, 0.072, 0.36, 10, 0, 18, 0.0, 0.96); // ivory-gold traveler boot shaft
+    mb.addPrism(0, -0.40, 0, 0.078, 0.075, 0.045, 10, 2, 18, 0.0, 0.98); // gold knee trim
+    mb.addSphereCluster(0, -0.75, 0.055, 0.064, 0.052, 0.115, 1, 18, 0.0, 0.95, 1); // sleek boot toe
   };
   record('legL', buildLeg);
   record('legR', buildLeg);
 
+  // Dual flowing Genshin Traveler golden-trimmed ivory/teal scarf tails (GPU wind-animated!)
   record('cape', () => {
-    const cols = 4, rows = 9;
-    const widthTop = 0.44, widthBot = 0.74, length = 1.18;
-    for (let r = 0; r < rows; r++) {
-      const v0 = r / rows, v1 = (r + 1) / rows;
-      const w0 = widthTop + (widthBot - widthTop) * v0;
-      const w1 = widthTop + (widthBot - widthTop) * v1;
-      const y0 = 0.40 - v0 * length, y1 = 0.40 - v1 * length;
-      const z0 = -0.22 - v0 * 0.16, z1 = -0.22 - v1 * 0.16;
-      for (let c = 0; c < cols; c++) {
-        const u0 = c / cols, u1 = (c + 1) / cols;
-        const x00 = (u0 - 0.5) * w0, x10 = (u1 - 0.5) * w0;
-        const x01 = (u0 - 0.5) * w1, x11 = (u1 - 0.5) * w1;
-        const n = [0, 0.15, -0.98];
-        mb.addTriangle([x00, y0, z0], [x01, y1, z1], [x10, y0, z0], n, n, n, [u0, v0], [u0, v1], [u1, v0], 0, 8, v0, v1, v0, 1, 1, 1);
-        mb.addTriangle([x10, y0, z0], [x01, y1, z1], [x11, y1, z1], n, n, n, [u1, v0], [u0, v1], [u1, v1], 0, 8, v0, v1, v1, 1, 1, 1);
+    const cols = 3, rows = 9;
+    const length = 1.08;
+    for (const side of [-1, 1]) {
+      for (let r = 0; r < rows; r++) {
+        const v0 = r / rows, v1 = (r + 1) / rows;
+        const w0 = 0.13 + v0 * 0.08, w1 = 0.13 + v1 * 0.08;
+        const xOff0 = side * (0.11 + v0 * 0.11), xOff1 = side * (0.11 + v1 * 0.11);
+        const y0 = 0.42 - v0 * length, y1 = 0.42 - v1 * length;
+        const z0 = -0.17 - v0 * 0.14, z1 = -0.17 - v1 * 0.14;
+        for (let c = 0; c < cols; c++) {
+          const u0 = c / cols, u1 = (c + 1) / cols;
+          const x00 = xOff0 + (u0 - 0.5) * w0, x10 = xOff0 + (u1 - 0.5) * w0;
+          const x01 = xOff1 + (u0 - 0.5) * w1, x11 = xOff1 + (u1 - 0.5) * w1;
+          const n = [0, 0.15, -0.98];
+          mb.addTriangle([x00, y0, z0], [x01, y1, z1], [x10, y0, z0], n, n, n, [u0, v0], [u0, v1], [u1, v0], 0, 8, v0, v1, v0, 1, 1, 1);
+          mb.addTriangle([x10, y0, z0], [x01, y1, z1], [x11, y1, z1], n, n, n, [u1, v0], [u0, v1], [u1, v1], 0, 8, v0, v1, v1, 1, 1, 1);
+        }
       }
     }
+  });
+
+  // Floating Luminous Celestial Fairy / Seelie Companion with wispy spirit tail & golden crown halo!
+  record('companion', () => {
+    mb.addSmoothSphere(0, 0.02, 0, 0.095, 0.105, 0.095, 0, 19, 1.0, 1.0, 2);
+    // Graceful curved Seelie wispy spirit tail + tiny ear-wisps
+    addTaperedLimb(mb, [0, -0.04, -0.02], [0, -0.18, -0.11], 0.065, 0.030, 8, 19, 1.0);
+    addTaperedLimb(mb, [0, -0.18, -0.11], [0, -0.32, -0.20], 0.030, 0.006, 6, 19, 1.0);
+    addTaperedLimb(mb, [-0.06, 0.07, -0.02], [-0.13, 0.16, -0.08], 0.025, 0.006, 5, 19, 1.0);
+    addTaperedLimb(mb, [0.06, 0.07, -0.02], [0.13, 0.16, -0.08], 0.025, 0.006, 5, 19, 1.0);
+    // Delicate antique-gold floating crown ring above Seelie
+    mb.addPrism(0, 0.16, 0, 0.105, 0.105, 0.018, 12, 2, 18, 0.72, 1.0);
   });
 
   const mesh = mb.build();
@@ -1504,26 +1607,35 @@ export function buildCharacterRig() {
   return mesh;
 }
 
+/**
+ * Sleek Genshin Teleport Waypoint Inspired Article Spire (Alabaster + Obsidian-Gold + Glowing Core!)
+ */
 export function buildMonolithMesh() {
   const mb = new MeshBuilder();
-  // Deep grounded pedestal skirt (-1.15) so steep hillsides never expose a floating edge
-  mb.addPrism(0, -1.15, 0, 1.15, 0.85, 1.45, 8, 0, 9, 0.0, 0.92);
-  mb.addPrism(0, 0.27, 0, 0.72, 0.62, 0.21, 8, 0, 9, 0.95, 1.0);
+  // Part 0: Stepped Alabaster-Obsidian Waypoint Base (deep grounded skirt -1.15)
+  mb.addPrism(0, -1.15, 0, 1.08, 0.86, 1.38, 10, 0, 9, 0.0, 0.92);
+  mb.addPrism(0, 0.20, 0, 0.72, 0.56, 0.22, 10, 0, 9, 0.92, 1.0);
+  // 4 sleek upward-tapering stone framing fins around the base
+  for (let i = 0; i < 4; i++) {
+    const a = (i / 4) * Math.PI * 2 + Math.PI * 0.25;
+    addTaperedLimb(mb, [Math.cos(a) * 0.62, 0.22, Math.sin(a) * 0.62], [Math.cos(a) * 0.40, 1.32, Math.sin(a) * 0.40], 0.12, 0.04, 5, 9, 0.96);
+  }
 
-  const sides = 6, rMid = 0.42, hTop = 1.05, hBot = -0.82;
+  // Part 1: Sleek Elongated Genshin Waypoint Floating Diamond Spire
+  const sides = 6, rMid = 0.28, hTop = 1.28, hBot = -0.92;
   const topPt = [0, hTop, 0], botPt = [0, hBot, 0];
   for (let i = 0; i < sides; i++) {
     const a0 = (i / sides) * Math.PI * 2;
     const a1 = ((i + 1) / sides) * Math.PI * 2;
-    const m0 = [Math.cos(a0) * rMid, 0.12, Math.sin(a0) * rMid];
-    const m1 = [Math.cos(a1) * rMid, 0.12, Math.sin(a1) * rMid];
+    const m0 = [Math.cos(a0) * rMid, 0.18, Math.sin(a0) * rMid];
+    const m1 = [Math.cos(a1) * rMid, 0.18, Math.sin(a1) * rMid];
     mb.addFlatTriangle(topPt, m1, m0, 1, 9, 0.95, 1.0, [i / sides, 1], [(i + 1) / sides, 0.5], [i / sides, 0.5]);
     mb.addFlatTriangle(botPt, m0, m1, 1, 9, 0.65, 0.95, [i / sides, 0], [i / sides, 0.5], [(i + 1) / sides, 0.5]);
   }
   for (const sign of [-1, 1]) {
-    const ox = sign * 0.72;
-    const st = [ox, 0.42, 0], sb = [ox, -0.35, 0];
-    const p0 = [ox - 0.11, 0.05, 0], p1 = [ox, 0.05, 0.11], p2 = [ox + 0.11, 0.05, 0], p3 = [ox, 0.05, -0.11];
+    const ox = sign * 0.54;
+    const st = [ox, 0.44, 0], sb = [ox, -0.34, 0];
+    const p0 = [ox - 0.08, 0.06, 0], p1 = [ox, 0.06, 0.08], p2 = [ox + 0.08, 0.06, 0], p3 = [ox, 0.06, -0.08];
     mb.addFlatTriangle(st, p0, p1, 1, 9, 0.85, 1);
     mb.addFlatTriangle(st, p1, p2, 1, 9, 0.85, 1);
     mb.addFlatTriangle(st, p2, p3, 1, 9, 0.85, 1);
@@ -1534,7 +1646,8 @@ export function buildMonolithMesh() {
     mb.addFlatTriangle(sb, p0, p3, 1, 9, 0.55, 0.9);
   }
 
-  const hSegs = 16, rMaj = 0.78, rMin = 0.055;
+  // Part 2: Already-Read Golden Halo Ring
+  const hSegs = 16, rMaj = 0.68, rMin = 0.048;
   for (let i = 0; i < hSegs; i++) {
     const u0 = (i / hSegs) * Math.PI * 2, u1 = ((i + 1) / hSegs) * Math.PI * 2;
     const c0 = Math.cos(u0), s0 = Math.sin(u0), c1 = Math.cos(u1), s1 = Math.sin(u1);

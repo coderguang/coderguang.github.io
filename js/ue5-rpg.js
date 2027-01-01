@@ -792,7 +792,7 @@ export class UE5RpgWorld {
     };
   }
 
-  getCharacterMatrices() {
+  getCharacterMatrices(elapsed = 0) {
     const p = this.player;
     const moving = p.grounded && p.speed > 0.65;
     const swingAmp = moving ? clamp(p.speed / 11.0, 0.25, 1.0) * 0.78 : 0.0;
@@ -819,15 +819,26 @@ export class UE5RpgWorld {
       return out;
     };
 
+    // Floating Celestial Fairy / Seelie companion gently bobbing beside Traveler's right shoulder!
+    const compBob = Math.sin(elapsed * 2.8) * 0.14;
+    const compOrbitX = 0.56 + Math.cos(elapsed * 1.35) * 0.10;
+    const compOrbitZ = -0.18 + Math.sin(elapsed * 1.35) * 0.12;
+    const compLoc = mat4Create();
+    mat4FromTranslation(compLoc, compOrbitX, 0.78 + compBob, compOrbitZ);
+    mat4RotateY(compLoc, compLoc, elapsed * 1.6);
+    const companion = mat4Create();
+    mat4Multiply(root, compLoc, companion);
+
     const airLegs = p.grounded ? 0 : 0.32;
     const airArms = p.grounded ? 0 : -0.45;
     return {
       torso: root,
-      head: child(0, 0.54, 0, -p.sprintTilt * 0.45, 0),
-      armL: child(-0.34, 0.42, 0, armSwing + airArms, 0.10),
-      armR: child(0.34, 0.42, 0, -armSwing + airArms, -0.10),
-      legL: child(-0.14, -0.10, 0, legSwing + airLegs, 0),
-      legR: child(0.14, -0.10, 0, -legSwing - airLegs * 0.5, 0),
+      head: child(0, 0.50, 0, -p.sprintTilt * 0.45, 0),
+      armL: child(-0.24, 0.42, 0, armSwing + airArms, 0.12),
+      armR: child(0.24, 0.42, 0, -armSwing + airArms, -0.12),
+      legL: child(-0.10, -0.10, 0, legSwing + airLegs, 0),
+      legR: child(0.10, -0.10, 0, -legSwing - airLegs * 0.5, 0),
+      companion,
     };
   }
 

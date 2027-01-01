@@ -234,18 +234,19 @@ function synthesizeLeafLayer(size, isPine) {
       const leafW = leafLen * (0.42 + rnd() * 0.16);
       const rot = a + (rnd() - 0.5) * 1.1;
 
-      // Radial depth shading: inner leaves slightly darker, outer sunlit tips bright neutral-white (tinted by species palette in shader!)
+      // Radial depth shading: Genshin hand-painted cel leaf clusters (deep crisp base, luminous bright sunlit tips)
       const radial = Math.min(1, r / (size * 0.36));
-      const vBase = Math.round(145 + radial * 96 + (rnd() - 0.4) * 32);
-      const vC = Math.max(110, Math.min(255, vBase));
-      const vTip = Math.min(255, vC + 28);
+      const vBase = Math.round(132 + Math.pow(radial, 0.85) * 114 + (rnd() - 0.35) * 28);
+      const vC = Math.max(108, Math.min(255, vBase));
+      const vTip = Math.min(255, vC + 36);
 
       ctx.save();
       ctx.translate(lx, ly);
       ctx.rotate(rot);
       const grad = ctx.createLinearGradient(-leafLen * 0.5, 0, leafLen * 0.5, 0);
-      grad.addColorStop(0, `rgb(${Math.round(vC * 0.86)}, ${vC}, ${Math.round(vC * 0.88)})`);
-      grad.addColorStop(1, `rgb(${vTip}, ${Math.min(255, vTip + 6)}, ${Math.round(vTip * 0.90)})`);
+      grad.addColorStop(0, `rgb(${Math.round(vC * 0.82)}, ${vC}, ${Math.round(vC * 0.86)})`);
+      grad.addColorStop(0.55, `rgb(${Math.round((vC + vTip) * 0.48)}, ${Math.min(255, Math.round((vC + vTip) * 0.52))}, ${Math.round((vC + vTip) * 0.46)})`);
+      grad.addColorStop(1, `rgb(${vTip}, ${Math.min(255, vTip + 8)}, ${Math.round(vTip * 0.90)})`);
       ctx.fillStyle = grad;
       ctx.beginPath();
       ctx.moveTo(-leafLen * 0.52, 0);
@@ -254,12 +255,12 @@ function synthesizeLeafLayer(size, isPine) {
       ctx.closePath();
       ctx.fill();
 
-      // Subtle painted central leaf vein
-      ctx.strokeStyle = `rgba(255, 255, 240, 0.28)`;
-      ctx.lineWidth = 1.4;
+      // Crisp anime sunlit rim edge & central leaf vein
+      ctx.strokeStyle = `rgba(255, 255, 232, 0.38)`;
+      ctx.lineWidth = 1.6;
       ctx.beginPath();
       ctx.moveTo(-leafLen * 0.38, 0);
-      ctx.lineTo(leafLen * 0.36, 0);
+      ctx.lineTo(leafLen * 0.38, 0);
       ctx.stroke();
       ctx.restore();
     }

@@ -36,9 +36,9 @@ import {
 } from './ue5-geometry.js';
 
 export const QUALITY_PRESETS = {
-  epic: { maxDpr: 2.0, bloomScale: 0.50, shadowSize: 2048, particleRatio: 1.0, grassRatio: 1.0, grassFade: [54.0, 84.0], treeRatio: 1.0 },
-  high: { maxDpr: 1.5, bloomScale: 0.45, shadowSize: 2048, particleRatio: 0.78, grassRatio: 0.85, grassFade: [46.0, 74.0], treeRatio: 1.0 },
-  balanced: { maxDpr: 1.0, bloomScale: 0.35, shadowSize: 1024, particleRatio: 0.50, grassRatio: 0.48, grassFade: [36.0, 58.0], treeRatio: 0.75 },
+  epic: { maxDpr: 2.0, bloomScale: 0.50, shadowSize: 2048, msaa: 4, particleRatio: 1.0, grassRatio: 1.0, grassFade: [56.0, 86.0], treeRatio: 1.0 },
+  high: { maxDpr: 2.0, bloomScale: 0.45, shadowSize: 2048, msaa: 4, particleRatio: 0.80, grassRatio: 0.85, grassFade: [48.0, 76.0], treeRatio: 1.0 },
+  balanced: { maxDpr: 1.0, bloomScale: 0.35, shadowSize: 1024, msaa: 0, particleRatio: 0.50, grassRatio: 0.45, grassFade: [36.0, 58.0], treeRatio: 0.75 },
 };
 
 export const TOD_PRESETS = {
@@ -360,7 +360,7 @@ export class UE5Engine {
     this.worldColliders = [...landmarks.colliders, ...treeInst.colliders, ...boulderInst.colliders];
     this.pylons = this.worldColliders;
 
-    const grassInst = buildGrassInstances(16000);
+    const grassInst = buildGrassInstances(24000);
     this.instGrass = this._uploadStaticInstancedMesh(buildGrassMesh(), grassInst.instanceData, grassInst.count, true);
 
     this.meshCore = this._uploadMesh(buildServerCore(2.05, 3));
@@ -468,6 +468,7 @@ export class UE5Engine {
 
     const fbo = gl.createFramebuffer();
     gl.bindFramebuffer(gl.FRAMEBUFFER, fbo);
+    let internalFmt = ldrOnly ? gl.RGBA8 : gl.RGBA16F;
     let tex = ldrOnly ? createTex(gl.RGBA8, gl.UNSIGNED_BYTE) : createTex(gl.RGBA16F, gl.HALF_FLOAT);
     gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, tex, 0);
 
@@ -481,13 +482,14 @@ export class UE5Engine {
 
     if (gl.checkFramebufferStatus(gl.FRAMEBUFFER) !== gl.FRAMEBUFFER_COMPLETE) {
       gl.deleteTexture(tex);
+      internalFmt = gl.RGBA8;
       tex = createTex(gl.RGBA8, gl.UNSIGNED_BYTE);
       gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, tex, 0);
     }
 
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
     gl.bindTexture(gl.TEXTURE_2D, null);
-    return { fbo, tex, depthRb, w, h };
+    return { fbo, tex, depthRb, w, h, internalFmt };
   }
 
   _createShadowTarget(size) {
@@ -513,6 +515,35 @@ export class UE5Engine {
     return { fbo, tex, size };
   }
 
+  _createMsaaTarget(w, h, samples, internalFmt) {
+    if (samples <= 0) return null;
+    const gl = this.gl;
+    const maxS = gl.getParameter(gl.MAX_SAMPLES) || 0;
+    const s = Math.min(samples, maxS);
+    if (s < 2) return null;
+    const fbo = gl.createFramebuffer();
+    gl.bindFramebuffer(gl.FRAMEBUFFER, fbo);
+    const colorRb = gl.createRenderbuffer();
+    gl.bindRenderbuffer(gl.RENDERBUFFER, colorRb);
+    gl.renderbufferStorageMultisample(gl.RENDERBUFFER, s, internalFmt || gl.RGBA8, w, h);
+    gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.RENDERBUFFER, colorRb);
+
+    const depthRb = gl.createRenderbuffer();
+    gl.bindRenderbuffer(gl.RENDERBUFFER, depthRb);
+    gl.renderbufferStorageMultisample(gl.RENDERBUFFER, s, gl.DEPTH_COMPONENT24, w, h);
+    gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.RENDERBUFFER, depthRb);
+
+    if (gl.checkFramebufferStatus(gl.FRAMEBUFFER) !== gl.FRAMEBUFFER_COMPLETE) {
+      gl.deleteRenderbuffer(colorRb);
+      gl.deleteRenderbuffer(depthRb);
+      gl.deleteFramebuffer(fbo);
+      gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+      return null;
+    }
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    return { fbo, colorRb, depthRb, w, h, samples: s };
+  }
+
   _disposeTargets() {
     const gl = this.gl;
     for (const t of [this.hdrTarget, this.bloomA, this.bloomB, this.ldrTarget]) {
@@ -521,11 +552,16 @@ export class UE5Engine {
       if (t.tex) gl.deleteTexture(t.tex);
       if (t.depthRb) gl.deleteRenderbuffer(t.depthRb);
     }
+    if (this.msaaTarget) {
+      gl.deleteFramebuffer(this.msaaTarget.fbo);
+      gl.deleteRenderbuffer(this.msaaTarget.colorRb);
+      gl.deleteRenderbuffer(this.msaaTarget.depthRb);
+    }
     if (this.shadowTarget) {
       gl.deleteFramebuffer(this.shadowTarget.fbo);
       gl.deleteTexture(this.shadowTarget.tex);
     }
-    this.hdrTarget = this.bloomA = this.bloomB = this.ldrTarget = this.shadowTarget = null;
+    this.hdrTarget = this.bloomA = this.bloomB = this.ldrTarget = this.msaaTarget = this.shadowTarget = null;
   }
 
   _initTargets() {
@@ -542,6 +578,7 @@ export class UE5Engine {
     this.canvas.height = h;
     this._disposeTargets();
     this.hdrTarget = this._createColorTarget(w, h, true, false);
+    this.msaaTarget = this._createMsaaTarget(w, h, preset.msaa || 0, this.hdrTarget.internalFmt);
     this.ldrTarget = this._createColorTarget(w, h, false, true);
     const bw = Math.max(64, Math.floor(w * preset.bloomScale));
     const bh = Math.max(64, Math.floor(h * preset.bloomScale));
@@ -737,7 +774,7 @@ export class UE5Engine {
     mat4RotateY(mSails, mSails, this.windmillHub.yaw);
     mat4RotateZ(mSails, mSails, -elapsed * 0.42);
 
-    const pMats = this.rpg?.active ? this.rpg.getCharacterMatrices() : null;
+    const pMats = this.rpg?.active ? this.rpg.getCharacterMatrices(elapsed) : null;
     const broadCount = Math.max(1, Math.floor(this.instBroadleaf.count * preset.treeRatio));
     const pineCount = Math.max(1, Math.floor(this.instPine.count * preset.treeRatio));
 
@@ -813,10 +850,11 @@ export class UE5Engine {
     gl.disable(gl.POLYGON_OFFSET_FILL);
     gl.colorMask(true, true, true, true);
 
-    // ==================== PASS 1: HDR 3D OPEN-WORLD SCENE ====================
+    // ==================== PASS 1: HDR 3D OPEN-WORLD SCENE (4x HARDWARE MSAA!) ====================
     this._bindSharedTextures();
-    gl.bindFramebuffer(gl.FRAMEBUFFER, this.hdrTarget.fbo);
-    gl.viewport(0, 0, this.hdrTarget.w, this.hdrTarget.h);
+    const sceneTarget = this.msaaTarget || this.hdrTarget;
+    gl.bindFramebuffer(gl.FRAMEBUFFER, sceneTarget.fbo);
+    gl.viewport(0, 0, sceneTarget.w, sceneTarget.h);
     gl.clearColor(0.05, 0.14, 0.28, 1);
     gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
 
@@ -858,6 +896,9 @@ export class UE5Engine {
       this._drawMeshRange(this.progScene, this.meshChar, pMats.armR, r.armR.start, r.armR.count);
       this._drawMeshRange(this.progScene, this.meshChar, pMats.legL, r.legL.start, r.legL.count);
       this._drawMeshRange(this.progScene, this.meshChar, pMats.legR, r.legR.start, r.legR.count);
+      if (r.companion && pMats.companion) {
+        this._drawMeshRange(this.progScene, this.meshChar, pMats.companion, r.companion.start, r.companion.count);
+      }
       gl.disable(gl.CULL_FACE);
       this._drawMeshRange(this.progScene, this.meshChar, pMats.torso, r.cape.start, r.cape.count);
       gl.enable(gl.CULL_FACE);
@@ -956,6 +997,15 @@ export class UE5Engine {
 
     gl.depthMask(true);
     gl.disable(gl.BLEND);
+
+    // Resolve 4x Hardware MSAA Renderbuffer into hdrTarget texture (razor-sharp zero-blur edges!)
+    if (this.msaaTarget) {
+      gl.bindFramebuffer(gl.READ_FRAMEBUFFER, this.msaaTarget.fbo);
+      gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, this.hdrTarget.fbo);
+      gl.blitFramebuffer(0, 0, this.msaaTarget.w, this.msaaTarget.h, 0, 0, this.hdrTarget.w, this.hdrTarget.h, gl.COLOR_BUFFER_BIT, gl.NEAREST);
+      gl.bindFramebuffer(gl.READ_FRAMEBUFFER, null);
+      gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, null);
+    }
 
     // ==================== PASS 2-5: BLOOM -> GOD-RAYS + ACES -> FXAA 3.11 ====================
     gl.disable(gl.DEPTH_TEST);
