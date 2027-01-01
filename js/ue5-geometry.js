@@ -2211,16 +2211,48 @@ export function buildWildlifeInstances() {
   return { instanceData: new Float32Array(data), count: data.length / 8 };
 }
 
-export function buildNiagaraParticles(count = 3600) {
+export function buildNiagaraParticles(count = 3800) {
   const seeds = new Float32Array(count * 4);
-  for (let i = 0; i < count; i++) {
-    const isIsland = i < count * 0.22;
-    seeds[i * 4 + 0] = isIsland ? 2.8 + Math.random() * 14.0 : 16.0 + Math.random() * 88.0;
-    seeds[i * 4 + 1] = Math.random() * Math.PI * 2;
-    seeds[i * 4 + 2] = isIsland ? 1.5 + Math.random() * 9.5 : 0.4 + Math.random() * 18.0;
-    seeds[i * 4 + 3] = Math.random();
+  let idx = 0;
+  // 1. 140 Chimney Hearth Smoke wisps rising from the Mondstadt Lakeside Cottage chimney (kind = 2.x)
+  const cotX = -46.5, cotZ = -6.0;
+  const cotY = sampleTerrainHeight(cotX, cotZ);
+  const cotYaw = Math.atan2(-cotX, -cotZ);
+  const chX = cotX + (-2.2) * Math.cos(cotYaw) - (-1.35) * Math.sin(cotYaw);
+  const chZ = cotZ + (-2.2) * Math.sin(cotYaw) + (-1.35) * Math.cos(cotYaw);
+  for (let i = 0; i < 140 && idx < count; i++, idx++) {
+    seeds[idx * 4 + 0] = chX + (Math.random() - 0.5) * 0.55;
+    seeds[idx * 4 + 1] = cotY + 8.95;
+    seeds[idx * 4 + 2] = chZ + (Math.random() - 0.5) * 0.55;
+    seeds[idx * 4 + 3] = 2.0 + Math.random() * 0.95;
   }
-  return { seeds, count };
+  // 2. 160 Northern Waterfall Plunge-Pool Mist Spray clouds (kind = 3.x)
+  for (let i = 0; i < 160 && idx < count; i++, idx++) {
+    seeds[idx * 4 + 0] = -9.5 + (Math.random() - 0.5) * 6.8;
+    seeds[idx * 4 + 1] = POND_Y + 0.35;
+    seeds[idx * 4 + 2] = -93.0 + (Math.random() - 0.5) * 5.2;
+    seeds[idx * 4 + 3] = 3.0 + Math.random() * 0.95;
+  }
+  // 3. 100 Warm Rising Orange Embers from the 3 Adventurer Campfires (kind = 4.x)
+  const camps = [[7.4, 42.6], [73.5, -30.5], [-41.2, -16.8]];
+  for (let i = 0; i < 100 && idx < count; i++, idx++) {
+    const [fx, fz] = camps[i % camps.length];
+    const fy = sampleTerrainHeight(fx, fz);
+    seeds[idx * 4 + 0] = fx + (Math.random() - 0.5) * 0.65;
+    seeds[idx * 4 + 1] = fy + 0.45;
+    seeds[idx * 4 + 2] = fz + (Math.random() - 0.5) * 0.65;
+    seeds[idx * 4 + 3] = 4.0 + Math.random() * 0.95;
+  }
+  // 4. Ambient drifting dandelions, sakura petals & golden/Anemo spirit motes across the open world
+  const remain = count - idx;
+  for (let i = 0; i < remain; i++, idx++) {
+    const isIsland = i < remain * 0.22;
+    seeds[idx * 4 + 0] = isIsland ? 2.8 + Math.random() * 14.0 : 16.0 + Math.random() * 88.0;
+    seeds[idx * 4 + 1] = Math.random() * Math.PI * 2;
+    seeds[idx * 4 + 2] = isIsland ? 1.5 + Math.random() * 9.5 : 0.4 + Math.random() * 18.0;
+    seeds[idx * 4 + 3] = Math.random() * 0.99;
+  }
+  return { seeds, count: idx };
 }
 
 function normalizeVec(v) {

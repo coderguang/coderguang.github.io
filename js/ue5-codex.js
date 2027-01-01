@@ -236,7 +236,8 @@ export class CodexReader {
     const wasOpen = this.elModal.classList.contains('open');
     if (!wasOpen) {
       this._prevFocusEl = document.activeElement;
-      this._returnHash = location.hash && !location.hash.startsWith('#/post/') ? location.hash : '#codex';
+      const inRpg = document.body.classList.contains('rpg-active');
+      this._returnHash = location.hash && !location.hash.startsWith('#/post/') ? location.hash : (inRpg ? '' : '#codex');
     }
     const reqSlug = slug;
     this.currentSlug = reqSlug;
@@ -344,8 +345,11 @@ export class CodexReader {
     if (this.engine) this.engine.readerDim = 0.0;
     this.currentSlug = null;
     if (updateHash && location.hash.startsWith('#/post/')) {
-      const fallbackHash = this._returnHash && !this._returnHash.startsWith('#/post/') ? this._returnHash : '#codex';
-      history.replaceState(null, '', fallbackHash);
+      const inRpg = document.body.classList.contains('rpg-active');
+      const fallbackUrl = inRpg
+        ? (this._returnHash && !this._returnHash.startsWith('#/post/') ? this._returnHash : `${location.pathname}${location.search}`)
+        : (this._returnHash && !this._returnHash.startsWith('#/post/') ? this._returnHash : '#codex');
+      history.replaceState(null, '', fallbackUrl);
     }
     const prev = this._prevFocusEl;
     this._prevFocusEl = null;

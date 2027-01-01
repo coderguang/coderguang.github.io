@@ -435,7 +435,7 @@ export class UE5Engine {
     gl.enableVertexAttribArray(1); gl.vertexAttribPointer(1, 1, gl.FLOAT, false, 16, 12);
     gl.bindVertexArray(null);
 
-    const particles = buildNiagaraParticles(3400);
+    const particles = buildNiagaraParticles(3800);
     this.particleCount = particles.count;
     this.particleVao = gl.createVertexArray();
     gl.bindVertexArray(this.particleVao);

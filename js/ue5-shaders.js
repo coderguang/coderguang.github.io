@@ -1502,18 +1502,46 @@ out float vAlpha;
 out float vKind;
 out float vRot;
 void main() {
+  float kind = aSeed.w;
+  vec3 pos;
+  float dist;
+  if (kind >= 1.5) {
+    // Localized Environmental VFX: 2.x=Cottage Chimney Smoke, 3.x=Waterfall Mist, 4.x=Campfire Embers
+    float ph = fract(kind);
+    float age = fract(uTime * (kind < 2.5 ? 0.16 : kind < 3.5 ? 0.34 : 0.48) + ph);
+    if (kind < 2.5) {
+      pos = aSeed.xyz + vec3(age * 2.8 + sin(uTime * 1.1 + ph * 6.28) * 0.45 * age, age * 7.8, -age * 1.6 + cos(uTime * 0.9 + ph * 6.28) * 0.45 * age);
+      dist = length(uCameraPos - pos);
+      gl_PointSize = clamp((24.0 + age * 42.0) / max(dist * 0.12, 1.0), 3.0, 26.0);
+      vAlpha = sin(age * 3.14159) * smoothstep(130.0, 20.0, dist) * 0.42;
+    } else if (kind < 3.5) {
+      pos = aSeed.xyz + vec3(sin(ph * 18.0 + uTime) * 1.6 * age, age * 4.2, cos(ph * 14.0 + uTime) * 1.6 * age);
+      dist = length(uCameraPos - pos);
+      gl_PointSize = clamp((28.0 + age * 48.0) / max(dist * 0.12, 1.0), 3.0, 28.0);
+      vAlpha = sin(age * 3.14159) * smoothstep(130.0, 16.0, dist) * 0.46;
+    } else {
+      pos = aSeed.xyz + vec3(sin(uTime * 3.8 + ph * 25.0) * 0.35 * age, age * 3.2, cos(uTime * 3.2 + ph * 19.0) * 0.35 * age);
+      dist = length(uCameraPos - pos);
+      gl_PointSize = clamp(24.0 / max(dist * 0.14, 1.0), 2.0, 9.0);
+      vAlpha = (1.0 - age) * smoothstep(110.0, 12.0, dist) * 0.92;
+    }
+    gl_Position = uViewProj * vec4(pos, 1.0);
+    vKind = floor(kind);
+    vRot = uTime + ph * 6.28;
+    return;
+  }
+
   float radius = aSeed.x;
   float baseAngle = aSeed.y;
   float baseY = aSeed.z;
-  float kind = aSeed.w;
   float speed = mix(0.035, 0.014, clamp(radius / 95.0, 0.0, 1.0));
   float ang = baseAngle + uTime * speed + sin(uTime * 0.4 + kind * 12.0) * 0.08;
   float driftY = baseY + sin(uTime * 0.85 + baseAngle * 3.0) * 1.15;
   if (kind > 0.35 && kind < 0.72) {
     driftY = mod(baseY - uTime * 0.55 + 20.0, 16.0) + 0.5;
   }
-  vec3 pos = vec3(cos(ang) * radius, driftY, sin(ang) * radius);
-  float dist = length(uCameraPos - pos);
+  pos = vec3(cos(ang) * radius, driftY, sin(ang) * radius);
+  dist = length(uCameraPos - pos);
   gl_Position = uViewProj * vec4(pos, 1.0);
   gl_PointSize = clamp((kind > 0.72 ? 28.0 : 22.0) / max(dist * 0.14, 1.0), 1.6, 11.0);
   vAlpha = smoothstep(135.0, 18.0, dist) * (0.48 + 0.35 * sin(uTime * 1.8 + baseAngle * 7.0));
@@ -1533,6 +1561,22 @@ void main() {
   vec2 p = gl_PointCoord - 0.5;
   float c = cos(vRot), s = sin(vRot);
   vec2 rp = vec2(p.x * c - p.y * s, p.x * s + p.y * c);
+  if (vKind >= 1.5) {
+    float d = length(p);
+    if (d > 0.5) discard;
+    float soft = pow(1.0 - d * 2.0, 1.8);
+    if (vKind < 2.5) {
+      vec3 col = mix(vec3(0.95, 0.94, 0.92), vec3(0.36, 0.42, 0.54), uNightFactor);
+      outColor = vec4(col * soft * vAlpha * 0.55, soft * vAlpha * 0.55);
+    } else if (vKind < 3.5) {
+      vec3 col = mix(vec3(0.76, 0.96, 1.0), vec3(0.28, 0.52, 0.68), uNightFactor);
+      outColor = vec4(col * soft * vAlpha * 0.62, soft * vAlpha * 0.62);
+    } else {
+      vec3 col = vec3(1.0, 0.62, 0.16) * mix(1.3, 2.2, uNightFactor);
+      outColor = vec4(col * soft * vAlpha, soft * vAlpha);
+    }
+    return;
+  }
   if (vKind < 0.35) {
     float d = length(p);
     if (d > 0.5) discard;
