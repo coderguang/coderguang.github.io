@@ -9,7 +9,7 @@
 
 import { RPG_ZONES } from './ue5-rpg.js';
 import {
-  PLAYABLE_RADIUS, WATER_Y, BRIDGE_DEFS,
+  PLAYABLE_RADIUS, WATER_Y, BRIDGE_DEFS, PLAYER_HEIGHT,
   sampleTerrainHeight, sampleRoadAndPlazaMask, getBiomeIdAt,
 } from './ue5-geometry.js';
 
@@ -67,12 +67,14 @@ export class RpgHud {
     this.photoMode = false;
     this.worldMapOpen = false;
     this._landmarksMeta = [
-      { name: '摘星滑翔台', x: 8.5, z: -94.5, tpX: 10.6, tpZ: -101.2, lookX: 4.0, lookZ: -80.0, col: '#38bdf8' },
+      { name: '珠峰350层云巅 (630m)', x: -412.0, z: -551.0, pinX: -390.0, pinZ: -640.0, showPin: true, tpX: -417.0, tpZ: -557.8, lookX: 0.0, lookZ: 0.0, col: '#e0f2fe' },
+      { name: '珠穆朗玛峰顶 (540m)', x: -429.0, z: -545.5, pinX: -460.0, pinZ: -440.0, showPin: true, tpX: -429.0, tpZ: -545.5, lookX: 0.0, lookZ: 0.0, col: '#bae6fd' },
+      { name: '天际边缘高台 (285m)', x: 0.0, z: 946.0, pinX: 0.0, pinZ: 930.0, showPin: true, tpX: 0.0, tpZ: 954.8, lookX: 0.0, lookZ: 0.0, col: '#fbbf24' },
+      { name: '摘星滑翔台 (50m)', x: 8.5, z: -94.5, pinX: 0.0, pinZ: 0.0, pinLabel: '星落湖心区 · 50m高台', showPin: true, tpX: 10.6, tpZ: -101.2, lookX: 4.0, lookZ: -80.0, col: '#38bdf8' },
       { name: '蒙德风车', x: 84.0, z: -34.0, tpX: 74.0, tpZ: -27.0, col: '#f87171' },
       { name: '湖畔木屋', x: -46.5, z: -6.0, tpX: -31.5, tpZ: -11.0, col: '#fb923c' },
       { name: '璃月牌坊', x: 25.5, z: 44.5, tpX: 19.0, tpZ: 39.0, col: '#f59e0b' },
       { name: '飞瀑彩虹亭', x: -21.5, z: -74.0, tpX: -12.0, tpZ: -75.0, col: '#f472b6' },
-      { name: '风场起飞台', x: 10.6, z: 4.4, tpX: 7.5, tpZ: 6.2, col: '#2dd4bf' },
     ];
 
     // Proximity [E] Prompt
@@ -175,11 +177,18 @@ export class RpgHud {
         } else if (h < WATER_Y + 0.42) {
           // Warm sandy shoreline
           r = 178; g = 160; b = 114;
+        } else if (h >= 155.0) {
+          // Snow-Capped Mount Everest & High Alpine Peaks (crisp glacial white-blue!)
+          const snowT = Math.min(1, (h - 155.0) / 280.0);
+          const contour = Math.abs((h % 45.0) - 22.5) < 2.2 ? 0.91 : 1.0;
+          r = Math.round((184 + snowT * 66) * contour);
+          g = Math.round((204 + snowT * 48) * contour);
+          b = Math.round((224 + snowT * 31) * contour);
         } else {
           // Multi-biome lush hills with gentle elevation contour shading
           const biome = getBiomeIdAt(wx, wz);
-          const elevShade = Math.max(0.76, Math.min(1.22, 0.88 + h * 0.025));
-          const contour = Math.abs((h % 3.2) - 1.6) < 0.14 ? 0.90 : 1.0;
+          const elevShade = Math.max(0.76, Math.min(1.24, 0.88 + h * 0.0045));
+          const contour = Math.abs((h % 18.0) - 9.0) < 0.85 ? 0.92 : 1.0;
           if (biome === 1) { r = 34; g = 86; b = 62; }      // Pine
           else if (biome === 3) { r = 128; g = 96; b = 46; } // Autumn Maple/Ginkgo
           else if (biome === 4) { r = 48; g = 104; b = 74; } // Jade Bamboo/Karst
@@ -237,14 +246,14 @@ export class RpgHud {
       octx.fill();
     }
 
-    // Bake Crisp Architectural Landmark Icons (Windmill, Cottage, Liyue Gate, Waterfall Pavilion, Boat)
+    // Bake Crisp Architectural & High-Altitude Landmark Icons onto Minimap/World Map
     const landmarks = [
-      { x: 25.0, z: -98.0, col: '#38bdf8', r: 3.3 },  // Skyward Gliding Deck
-      { x: 84.0, z: -34.0, col: '#f87171', r: 3.1 },  // Mondstadt Windmill
-      { x: -46.5, z: -6.0, col: '#fb923c', r: 2.9 },  // Lakeside Cottage
-      { x: 25.5, z: 44.5, col: '#f59e0b', r: 2.7 },   // Liyue Archway Gate
-      { x: -21.5, z: -74.0, col: '#f472b6', r: 2.6 }, // Waterfall Pavilion
-      { x: -20.5, z: -9.5, col: '#e2e8f0', r: 2.1 },  // Docked Lake Boat
+      { x: -412.0, z: -551.0, col: '#e0f2fe', r: 4.5 }, // Everest 630m 350x Summit Deck
+      { x: 0.0, z: 946.0, col: '#fbbf24', r: 4.2 },     // 10x Edge Overlook Sanctuary (220m)
+      { x: 8.5, z: -94.5, col: '#38bdf8', r: 3.3 },     // Lakeside 50m Gliding Deck
+      { x: 84.0, z: -34.0, col: '#f87171', r: 2.8 },    // Mondstadt Windmill
+      { x: -46.5, z: -6.0, col: '#fb923c', r: 2.6 },    // Lakeside Cottage
+      { x: 25.5, z: 44.5, col: '#f59e0b', r: 2.5 },     // Liyue Archway Gate
     ];
     for (const lm of landmarks) {
       const lx = cx + lm.x * scale;
@@ -303,13 +312,22 @@ export class RpgHud {
 
   _renderFastTravel() {
     if (!this.elFtList) return;
-    this.elFtList.innerHTML = RPG_ZONES.map(
+    const summitShortcuts = [0, 1, 2, 3].map((idx) => {
+      const lm = this._landmarksMeta[idx];
+      return `
+      <button type="button" role="menuitem" class="rpg-ft-pill" data-ft-lm="${idx}">
+        <span class="ft-dot" style="background:${lm.col}"></span>
+        <span>${lm.name}</span>
+      </button>`;
+    }).join('');
+    const zoneButtons = RPG_ZONES.map(
       (z) => `
       <button type="button" role="menuitem" class="rpg-ft-pill ${z.id === 0 ? 'is-current' : ''}" data-ft-zone="${z.id}">
         <span class="ft-dot" style="background:${z.color}"></span>
         <span>${z.shortName}</span>
       </button>`
     ).join('');
+    this.elFtList.innerHTML = summitShortcuts + zoneButtons;
   }
 
   _bindEvents() {
@@ -344,6 +362,15 @@ export class RpgHud {
     });
 
     this.elFtList?.addEventListener('click', (e) => {
+      const lmBtn = e.target.closest('[data-ft-lm]');
+      if (lmBtn) {
+        const lm = this._landmarksMeta[Number(lmBtn.dataset.ftLm)];
+        if (lm) this.rpg.teleportToPoint(lm.tpX, lm.tpZ, lm.name, lm.lookX ?? lm.x, lm.lookZ ?? lm.z);
+        this.ftOpen = false;
+        this.elFtList.classList.remove('open');
+        this.elFtToggle?.setAttribute('aria-expanded', 'false');
+        return;
+      }
       const btn = e.target.closest('[data-ft-zone]');
       if (!btn) return;
       this.rpg.teleportToZone(Number(btn.dataset.ftZone));
@@ -461,9 +488,12 @@ export class RpgHud {
     }
     if (this.elWorldMapPins) {
       const toPct = (v) => `${(50 + (v / PLAYABLE_RADIUS) * 48).toFixed(2)}%`;
-      this.elWorldMapPins.innerHTML = this._landmarksMeta.map(
-        (lm, i) => `<button type="button" class="wm-pin" data-wm-lm="${i}" style="left:${toPct(lm.x)};top:${toPct(lm.z)}"><span class="wm-pin-dot" style="background:${lm.col}"></span><span>${lm.name}</span></button>`
-      ).join('');
+      this.elWorldMapPins.innerHTML = this._landmarksMeta
+        .map((lm, i) => ({ lm, i }))
+        .filter(({ lm }) => lm.showPin)
+        .map(
+          ({ lm, i }) => `<button type="button" class="wm-pin" data-wm-lm="${i}" style="left:${toPct(lm.pinX ?? lm.x)};top:${toPct(lm.pinZ ?? lm.z)}"><span class="wm-pin-dot" style="background:${lm.col}"></span><span>${lm.pinLabel || lm.name}</span></button>`
+        ).join('');
       this.elWorldMapPins.addEventListener('click', (e) => {
         const b = e.target.closest('[data-wm-lm]');
         if (!b) return;
@@ -802,7 +832,11 @@ export class RpgHud {
     ctx.restore();
 
     if (this.elCoords) {
-      this.elCoords.textContent = `${Math.round(rpg.player.x)}, ${Math.round(rpg.player.z)}`;
+      const alt = Math.max(0, Math.round(rpg.player.y));
+      const hMult = Math.round(rpg.player.y / PLAYER_HEIGHT);
+      this.elCoords.textContent = alt >= 18
+        ? `${alt}m (${hMult}×)`
+        : `${Math.round(rpg.player.x)}, ${Math.round(rpg.player.z)}`;
     }
   }
 }

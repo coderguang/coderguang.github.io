@@ -540,6 +540,21 @@ void main() {
     N = normalize(mix(grassN, rockN, cliffMask));
     roughness = mix(0.86, 0.64, cliffMask);
 
+    // High-Altitude Himalayan / Dragonspine Alpine Snow & Glacial Ice Cap (above y = 145m up to 540m Everest!)
+    float snowAlt = smoothstep(140.0, 225.0, vWorldPos.y);
+    if (snowAlt > 0.005) {
+      float snowNoise = fbm4(vWorldPos.xz * 0.035 + vWorldPos.y * 0.018);
+      float slopeSnow = smoothstep(0.24, 0.64, geomN.y + (snowNoise - 0.5) * 0.35);
+      float peakBlanket = smoothstep(420.0, 525.0, vWorldPos.y) * 0.65;
+      float snowMask = clamp(snowAlt * max(slopeSnow, peakBlanket), 0.0, 1.0);
+      // Exposed dark Himalayan granite on steep Everest faces contrasting with dazzling sunlit snow!
+      vec3 alpineRock = rockTex * vec3(0.34, 0.38, 0.46);
+      albedo = mix(albedo, alpineRock, snowAlt * cliffMask * (1.0 - snowMask * 0.85));
+      vec3 snowCol = mix(vec3(0.86, 0.93, 1.00), vec3(0.99, 0.99, 1.00), snowNoise);
+      albedo = mix(albedo, snowCol, snowMask);
+      roughness = mix(roughness, 0.42, snowMask);
+    }
+
     // Warm Sandy & Pebble Shoreline + Glossy Wet-Rock Waterline near Starfell Lake
     float shoreDist = vWorldPos.y - uWaterY;
     float wetBand = 1.0 - smoothstep(-0.08, 0.46, shoreDist);
@@ -706,10 +721,12 @@ void main() {
       albedo = vec3(0.17, 0.14, 0.14);
       roughness = 0.58;
     } else if (pId < 2.5) {
-      albedo = vec3(0.95, 0.76, 0.30);
-      metallic = 0.86;
-      roughness = 0.22;
-      emissive = vec3(0.98, 0.80, 0.34) * (emMask * 0.65 + 0.06);
+      // Rich Genshin Liyue Imperial Sun-Gold (warm golden diffuse + golden Fresnel rim sheen, never olive!)
+      albedo = vec3(1.00, 0.78, 0.24);
+      metallic = 0.56;
+      roughness = 0.24;
+      float goldRim = pow(1.0 - clamp(dot(N, V), 0.0, 1.0), 2.2);
+      emissive = vec3(1.00, 0.74, 0.18) * (emMask * 0.72 + 0.16 + goldRim * 0.30);
     } else {
       albedo = vec3(0.14, 0.90, 0.86);
       roughness = 0.14;
@@ -773,10 +790,10 @@ void main() {
 
   vec3 color = direct + ambient + coreGlow + emissive;
 
-  // Crystal-Clear Genshin Aerial Perspective
-  float fogDist = 1.0 - exp(-pow(dist * 0.0022, 1.65));
-  float heightFog = exp(-max(vWorldPos.y + 2.0, 0.0) * 0.14) * 0.09;
-  float fogAmt = clamp(fogDist + heightFog * smoothstep(52.0, 145.0, dist), 0.0, 0.52);
+  // Crystal-Clear 10x Continental Genshin Aerial Perspective (clear vista from 630m Everest across 2600m!)
+  float fogDist = 1.0 - exp(-pow(dist * 0.00056, 1.55));
+  float heightFog = exp(-max(vWorldPos.y + 2.0, 0.0) * 0.032) * 0.10;
+  float fogAmt = clamp(fogDist + heightFog * smoothstep(90.0, 420.0, dist), 0.0, 0.48);
   vec3 fogCol = mix(uFogColor, uSunColor * 0.42, pow(max(dot(-V, sunDir), 0.0), 5.0) * 0.25 * (1.0 - uNightFactor));
   color = mix(color, fogCol, fogAmt);
 
@@ -1173,7 +1190,7 @@ void main() {
     col = cattail * (uSunColor * diff * 0.42 * sunShadow * cShad + mix(uAmbientGround, uAmbientSky, 0.55) * 0.95);
   }
 
-  float fogAmt = clamp(1.0 - exp(-pow(dist * 0.0022, 1.65)), 0.0, 0.52);
+  float fogAmt = clamp(1.0 - exp(-pow(dist * 0.00056, 1.55)), 0.0, 0.48);
   col = mix(col, uFogColor, fogAmt);
   outColor = vec4(col, 1.0);
 }
@@ -1549,7 +1566,7 @@ void main() {
     float a = clamp(bandFade * arcFade * dayVis * shimmer * 0.52, 0.0, 0.62);
     vec3 col = rainbowSpectrum(u);
     outColor = vec4(col * a * 1.38, a);
-  } else {
+  } else if (kind < 1.5) {
     // Diagonal Sun-Dappled Volumetric Crepuscular Light Shafts (warm gold day -> silver moonbeams night!)
     float sideFade = pow(max(sin(clamp(u, 0.0, 1.0) * 3.14159), 0.0), 1.8);
     float vertFade = smoothstep(0.0, 0.24, v) * pow(max(1.0 - v, 0.0), 1.4);
@@ -1558,6 +1575,18 @@ void main() {
     vec3 beamCol = mix(normalize(uSunColor + vec3(0.01)) * vec3(1.15, 1.02, 0.78), vec3(0.45, 0.72, 1.0), uNightFactor);
     float a = clamp(sideFade * vertFade * nearFade * mote * mix(0.13, 0.08, uNightFactor), 0.0, 0.25);
     outColor = vec4(beamCol * a * 1.35, a);
+  } else {
+    // High-Altitude Drifting Cloud-Sea Layers ringing Starsnatch Peak (y = 26..42m, Qingyun Peak sea-of-clouds!)
+    vec2 p = vec2(u - 0.5, v - 0.5) * 2.0;
+    float rMask = smoothstep(1.0, 0.18, length(p));
+    float w1 = sin((u * 5.2 + uTime * 0.045) * 3.14159) * cos((v * 4.4 - uTime * 0.032) * 3.14159);
+    float w2 = sin((u * 9.5 - uTime * 0.065 + v * 4.0) * 3.14159) * 0.5;
+    float puff = smoothstep(-0.35, 0.85, w1 * 0.65 + w2 * 0.35 + 0.38);
+    float nearFade = smoothstep(5.5, 22.0, dist) * smoothstep(1800.0, 260.0, dist);
+    float a = clamp(rMask * puff * nearFade * mix(0.36, 0.20, uNightFactor), 0.0, 0.46);
+    vec3 dayCloud = mix(vec3(0.92, 0.96, 1.0), normalize(uSunColor + vec3(0.01)) * vec3(1.08, 1.02, 0.92), 0.45);
+    vec3 cloudCol = mix(dayCloud, vec3(0.36, 0.48, 0.72), uNightFactor);
+    outColor = vec4(cloudCol * a * 1.15, a);
   }
 }
 `;

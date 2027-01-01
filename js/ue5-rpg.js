@@ -154,6 +154,7 @@ export class UE5RpgWorld {
       staminaRegenDelay: 0,
       gliding: false,
       gliderOpen: 0,
+      manualFolded: false,
       boostTimer: 0,
       surface: 'stone',
     };
@@ -476,14 +477,16 @@ export class UE5RpgWorld {
       p.staminaRegenDelay = 0.60;
       this.sound?.playJump();
     } else if (!p.gliding && p.stamina > 0.05 && p.y > WATER_Y + 0.45) {
-      // Genshin Wind Glider deploy in mid-air (single Space press works even right off a 50m cliff!)
+      // Genshin Wind Glider deploy in mid-air (single Space press works even right off a 630m cliff!)
       p.gliding = true;
+      p.manualFolded = false;
       p.coyoteTimer = 0;
       p.vy = Math.max(p.vy, -1.6);
       this._spawnResonanceBurst(p.x, p.y + 1.1, p.z, 10);
       this.sound?.playGliderOpen ? this.sound.playGliderOpen() : this.sound?.playJump();
     } else if (p.gliding) {
       p.gliding = false;
+      p.manualFolded = true;
     }
   }
 
@@ -617,7 +620,9 @@ export class UE5RpgWorld {
         p.staminaRegenDelay = 0.70;
         if (p.stamina <= 0.01) p.staminaExhausted = true;
       } else if (p.gliding) {
-        p.stamina = Math.max(0, p.stamina - dt * 0.042);
+        // High-altitude alpine jetstream reduces stamina drain so 630m Everest flights soar across the 10x map!
+        const altDrain = p.y > 140.0 ? 0.011 : p.y > 40.0 ? 0.028 : 0.042;
+        p.stamina = Math.max(0, p.stamina - dt * altDrain);
         p.staminaRegenDelay = 0.45;
         if (p.stamina <= 0.01) {
           p.gliding = false;
@@ -630,8 +635,10 @@ export class UE5RpgWorld {
 
       if (p.boostTimer > 0) p.boostTimer = Math.max(0, p.boostTimer - dt);
       const inWater = p.y <= WATER_Y + 0.06;
+      const altJet = p.y > 60.0 ? Math.min(24.0, (p.y - 60.0) * 0.052) : 0.0;
+      const glideBase = 10.4 + altJet;
       const targetSpeed = p.gliding
-        ? (p.boostTimer > 0 ? 16.4 : 10.4)
+        ? (p.boostTimer > 0 ? glideBase * 1.55 : glideBase)
         : (canSprint ? 13.4 : 7.2) * (inWater ? 0.68 : 1.0);
 
       let wishX = 0, wishZ = 0;
@@ -738,12 +745,21 @@ export class UE5RpgWorld {
           p.stamina = Math.min(1.0, p.stamina + 0.28);
           p.staminaExhausted = false;
           const bDirX = Math.sin(p.yaw), bDirZ = Math.cos(p.yaw);
-          p.vx = bDirX * 16.2;
-          p.vz = bDirZ * 16.2;
+          const boostSpd = Math.max(16.8, glideBase * 1.55);
+          p.vx = bDirX * boostSpd;
+          p.vz = bDirZ * boostSpd;
           this._spawnResonanceBurst(ring.x, ring.y, ring.z, 18);
           this.sound?.playGliderOpen ? this.sound.playGliderOpen() : this.sound?.playJump();
           this.onNotify?.('风环加速 · 乘风破云！');
         }
+      }
+
+      // High-altitude cliff launch updraft auto-glide safety (running straight off 50m/285m/630m deck spreads wings smoothly!)
+      if (!p.grounded && !p.gliding && !p.manualFolded && !inUpdraft && p.vy < -6.2 && p.y - groundY > 12.0 && p.stamina > 0.12) {
+        p.gliding = true;
+        p.vy = Math.max(p.vy, -1.8);
+        this._spawnResonanceBurst(p.x, p.y + 1.1, p.z, 10);
+        this.sound?.playGliderOpen ? this.sound.playGliderOpen() : this.sound?.playJump();
       }
 
       if (!inUpdraft) {
@@ -765,6 +781,7 @@ export class UE5RpgWorld {
         p.vy = 0;
         p.grounded = true;
         p.gliding = false;
+        p.manualFolded = false;
         p.coyoteTimer = 0.14;
       } else {
         if (wasGrounded && p.y - groundY < snapTol && p.vy <= 0) {
@@ -849,14 +866,15 @@ export class UE5RpgWorld {
       this.sound?.playBiomeDiscover?.();
     }
 
-    // Proximity detection: 72 Article Monoliths + 5 District Shrines
+    // Proximity detection: 72 Article Monoliths + 5 District Shrines (3D altitude-aware so flying 45m above never triggers!)
     let bestTarget = null;
     let bestDist = 4.9;
     for (const m of this.monoliths) {
       const d = Math.hypot(p.x - m.x, p.z - m.z);
-      const wantsHl = d < 6.5 ? 1.0 : 0.0;
+      const dy = Math.abs(p.y - m.y);
+      const wantsHl = d < 6.5 && dy < 5.5 ? 1.0 : 0.0;
       m.highlight += (wantsHl - m.highlight) * Math.min(1, dt * 8);
-      if (d < bestDist && m.post) {
+      if (d < bestDist && dy < 4.2 && m.post) {
         bestDist = d;
         bestTarget = { type: 'post', monolith: m, dist: d };
       }
@@ -865,7 +883,8 @@ export class UE5RpgWorld {
       for (let i = 1; i < RPG_ZONES.length; i++) {
         const z = RPG_ZONES[i];
         const d = Math.hypot(p.x - z.x, p.z - z.z);
-        if (d < 5.4) {
+        const sy = sampleTerrainHeight(z.x, z.z);
+        if (d < 5.4 && Math.abs(p.y - sy) < 4.8) {
           bestTarget = { type: 'shrine', zone: z, dist: d };
           break;
         }

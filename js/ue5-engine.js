@@ -670,8 +670,8 @@ export class UE5Engine {
     const focus = this.rpg?.active
       ? [this.rpg.player.x, this.rpg.player.y, this.rpg.player.z]
       : [this.cameraTarget[0], this.cameraTarget[1], this.cameraTarget[2]];
-    const halfExt = this.rpg?.active ? 64.0 : 76.0;
-    const eye = [focus[0] + sunDir[0] * 135.0, focus[1] + sunDir[1] * 135.0, focus[2] + sunDir[2] * 135.0];
+    const halfExt = this.rpg?.active ? 72.0 : 82.0;
+    const eye = [focus[0] + sunDir[0] * 195.0, focus[1] + sunDir[1] * 195.0, focus[2] + sunDir[2] * 195.0];
     const up = Math.abs(sunDir[1]) > 0.98 ? [0, 0, 1] : [0, 1, 0];
     mat4LookAt(eye, focus, up, this.lightView);
 
@@ -681,7 +681,7 @@ export class UE5Engine {
     this.lightView[12] += Math.floor(lx / texelWorld) * texelWorld - lx;
     this.lightView[13] += Math.floor(ly / texelWorld) * texelWorld - ly;
 
-    mat4Ortho(-halfExt, halfExt, -halfExt, halfExt, 1.0, 280.0, this.lightProj);
+    mat4Ortho(-halfExt, halfExt, -halfExt, halfExt, 1.0, 440.0, this.lightProj);
     mat4Multiply(this.lightProj, this.lightView, this.lightViewProj);
   }
 
@@ -694,7 +694,7 @@ export class UE5Engine {
       this.cameraPos = cam.eye;
       this.cameraTarget = cam.target;
       this.currentFov = cam.fov;
-      mat4Perspective((cam.fov * Math.PI) / 180, aspect, 0.25, 360.0, this.proj);
+      mat4Perspective((cam.fov * Math.PI) / 180, aspect, 0.30, 4200.0, this.proj);
       mat4LookAt(cam.eye, cam.target, [0, 1, 0], this.view);
       mat4Multiply(this.proj, this.view, this.viewProj);
       mat4Invert(this.viewProj, this.invViewProj);
@@ -725,7 +725,7 @@ export class UE5Engine {
     this.cameraPos = pos;
     this.cameraTarget = target;
     this.currentFov = fov;
-    mat4Perspective((fov * Math.PI) / 180, aspect, 0.3, 360.0, this.proj);
+    mat4Perspective((fov * Math.PI) / 180, aspect, 0.35, 4200.0, this.proj);
     mat4LookAt(pos, target, [0, 1, 0], this.view);
     mat4Multiply(this.proj, this.view, this.viewProj);
     mat4Invert(this.viewProj, this.invViewProj);
