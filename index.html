@@ -118,7 +118,7 @@
 
     <!-- Top-Left: Genshin-Style Ecological Circular Minimap + Biome Meta + Waypoint Dock -->
     <aside id="rpg-radar-panel" class="rpg-radar-panel" aria-label="地图雷达与区域传送">
-      <div class="rpg-minimap-frame">
+      <div class="rpg-minimap-frame" id="rpg-minimap-btn" role="button" tabindex="0" title="点击或按 M 打开提瓦特交互大地图">
         <canvas id="rpg-minimap" width="168" height="168"></canvas>
         <div class="radar-gold-ring" aria-hidden="true"></div>
         <span class="radar-cardinal n" aria-hidden="true">N</span>
@@ -186,6 +186,34 @@
     <button type="button" id="rpg-photo-exit" class="rpg-photo-exit" aria-hidden="true" title="退出拍照模式 (H)">
       <kbd>H</kbd> 退出拍照
     </button>
+
+    <!-- Genshin Interactive Parchment-Gold World Map Modal (click Minimap or press M) -->
+    <div id="rpg-worldmap-modal" class="rpg-worldmap-modal" role="dialog" aria-modal="true" aria-label="提瓦特大世界地图" aria-hidden="true">
+      <div class="wm-card">
+        <header class="wm-header">
+          <div class="wm-title-group">
+            <span class="wm-diamond" aria-hidden="true">◆</span>
+            <div>
+              <h2 class="wm-title">星落提瓦特 · 大世界地图</h2>
+              <p class="wm-sub">点击地图任意区域、传送锚点或风景地标即可瞬移</p>
+            </div>
+          </div>
+          <button type="button" class="wm-close" id="rpg-worldmap-close" aria-label="关闭地图"><kbd>M</kbd> / <kbd>ESC</kbd> 关闭</button>
+        </header>
+        <div class="wm-body">
+          <div class="wm-canvas-wrap">
+            <canvas id="rpg-worldmap-canvas" width="440" height="440"></canvas>
+            <div id="rpg-worldmap-pins" class="wm-pins"></div>
+          </div>
+          <aside class="wm-sidebar">
+            <div class="wm-sec-title">六大区域锚点</div>
+            <div id="rpg-wm-zones" class="wm-btn-list"></div>
+            <div class="wm-sec-title">五大风景地标</div>
+            <div id="rpg-wm-landmarks" class="wm-btn-list"></div>
+          </aside>
+        </div>
+      </div>
+    </div>
 
     <!-- Auto-Hiding Genshin Stamina Crescent Arc (visible only while sprinting / jumping) -->
     <div id="rpg-stamina-arc" class="rpg-stamina-arc is-full" aria-hidden="true">
