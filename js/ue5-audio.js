@@ -424,6 +424,36 @@ export class SoundEngine {
     osc.start(now); osc.stop(now + 0.19);
   }
 
+  playGliderOpen() {
+    if (!this._isReady()) return;
+    const now = this.ctx.currentTime;
+    // Silky feathered Wind Glider canopy snap + airy Anemo shimmer!
+    const n = this._noiseSrc(0.95);
+    const f = this.ctx.createBiquadFilter();
+    f.type = 'bandpass'; f.Q.value = 1.4;
+    f.frequency.setValueAtTime(520, now);
+    f.frequency.exponentialRampToValueAtTime(2200, now + 0.12);
+    f.frequency.exponentialRampToValueAtTime(780, now + 0.38);
+    const ng = this.ctx.createGain();
+    ng.gain.setValueAtTime(0.0001, now);
+    ng.gain.linearRampToValueAtTime(0.11, now + 0.03);
+    ng.gain.exponentialRampToValueAtTime(0.0001, now + 0.42);
+    n.connect(f); f.connect(ng); ng.connect(this._sfxBus);
+    n.start(now); n.stop(now + 0.45);
+
+    [659.25, 987.77].forEach((freq, i) => {
+      const o = this.ctx.createOscillator();
+      const g = this.ctx.createGain();
+      o.type = 'sine';
+      o.frequency.value = freq;
+      g.gain.setValueAtTime(0.0001, now + i * 0.03);
+      g.gain.linearRampToValueAtTime(0.032, now + 0.04 + i * 0.03);
+      g.gain.exponentialRampToValueAtTime(0.0001, now + 0.52 + i * 0.04);
+      o.connect(g); g.connect(this._sfxBus);
+      o.start(now + i * 0.03); o.stop(now + 0.60);
+    });
+  }
+
   playLand(intensity = 0.6) {
     if (!this._isReady()) return;
     const now = this.ctx.currentTime;

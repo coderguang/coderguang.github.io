@@ -189,7 +189,7 @@ export class UE5RpgWorld {
     this.projectedLabels = [];
     this._waterProxTick = 0;
 
-    this.trailData = new Float32Array(32 * 4);
+    this.trailData = new Float32Array(48 * 4);
     this.trailCount = 0;
     this._trailParticles = [];
     this._trailSpawnAcc = 0;
@@ -389,6 +389,7 @@ export class UE5RpgWorld {
     this.currentZoneId = zoneId;
     this.zoneDiscoverySeq++;
     this.sound?.playTeleport();
+    this._spawnResonanceBurst(tx, this.player.y + 0.85, tz, 14);
     this.onNotify?.(`已传送至：${z.name}`);
   }
 
@@ -440,7 +441,8 @@ export class UE5RpgWorld {
       // Genshin Wind Glider deploy in mid-air!
       p.gliding = true;
       p.vy = Math.max(p.vy, -1.6);
-      this.sound?.playJump();
+      this._spawnResonanceBurst(p.x, p.y + 1.1, p.z, 10);
+      this.sound?.playGliderOpen ? this.sound.playGliderOpen() : this.sound?.playJump();
     } else if (p.gliding) {
       p.gliding = false;
     }
@@ -451,10 +453,29 @@ export class UE5RpgWorld {
     if (this.activeTarget.type === 'post' && this.activeTarget.monolith?.post) {
       const slug = this.activeTarget.monolith.post.slug;
       this.markExplored(slug);
+      this._spawnResonanceBurst(this.activeTarget.monolith.x, this.activeTarget.monolith.y + 1.9, this.activeTarget.monolith.z, 16);
       this.sound?.playCrystalOpen();
       this.onOpenPost?.(slug);
     } else if (this.activeTarget.type === 'shrine') {
+      this._spawnResonanceBurst(this.activeTarget.zone.x, this.player.y + 1.2, this.activeTarget.zone.z, 14);
       this.cycleZoneBatch(this.activeTarget.zone.id);
+    }
+  }
+
+  _spawnResonanceBurst(cx, cy, cz, count = 14) {
+    for (let i = 0; i < count; i++) {
+      const a = (i / count) * Math.PI * 2 + Math.random() * 0.35;
+      const spd = 1.6 + Math.random() * 2.2;
+      this._trailParticles.push({
+        x: cx + Math.cos(a) * 0.35,
+        y: cy + (Math.random() - 0.5) * 0.4,
+        z: cz + Math.sin(a) * 0.35,
+        vx: Math.cos(a) * spd,
+        vy: 0.7 + Math.random() * 1.4,
+        vz: Math.sin(a) * spd,
+        age: 0,
+      });
+      if (this._trailParticles.length > 46) this._trailParticles.shift();
     }
   }
 
@@ -699,26 +720,34 @@ export class UE5RpgWorld {
         this.sound.setWaterProximity(Math.max(proxLake, proxWf));
       }
 
-      // Footstep energy dust trail while sprinting or wading
-      if (p.grounded && (p.speed > 8.2 || (p.surface === 'water' && p.speed > 2.0))) {
+      // Footstep energy dust, wading splashes & Wind Glider Anemo breeze motes!
+      if ((p.grounded && (p.speed > 8.2 || (p.surface === 'water' && p.speed > 2.0))) || p.gliding) {
         this._trailSpawnAcc += dt;
-        if (this._trailSpawnAcc >= 0.05) {
+        if (this._trailSpawnAcc >= (p.gliding ? 0.045 : 0.05)) {
           this._trailSpawnAcc = 0;
+          const yOff = p.gliding ? 1.15 : 0.12;
+          const spread = p.gliding ? 1.15 : 0.36;
           this._trailParticles.push({
-            x: p.x + (Math.random() - 0.5) * 0.36,
-            y: p.y + 0.12,
-            z: p.z + (Math.random() - 0.5) * 0.36,
+            x: p.x + (Math.random() - 0.5) * spread,
+            y: p.y + yOff,
+            z: p.z + (Math.random() - 0.5) * spread,
+            vx: -p.vx * 0.12,
+            vy: p.gliding ? 0.18 : 0.34,
+            vz: -p.vz * 0.12,
             age: 0,
           });
-          if (this._trailParticles.length > 30) this._trailParticles.shift();
+          if (this._trailParticles.length > 46) this._trailParticles.shift();
         }
       }
     }
 
     for (let i = this._trailParticles.length - 1; i >= 0; i--) {
-      this._trailParticles[i].age += dt * 1.6;
-      this._trailParticles[i].y += dt * 0.32;
-      if (this._trailParticles[i].age >= 1.0) this._trailParticles.splice(i, 1);
+      const tp = this._trailParticles[i];
+      tp.age += dt * 1.45;
+      tp.x += (tp.vx || 0) * dt;
+      tp.y += (tp.vy !== undefined ? tp.vy : 0.32) * dt;
+      tp.z += (tp.vz || 0) * dt;
+      if (tp.age >= 1.0) this._trailParticles.splice(i, 1);
     }
     this.trailCount = this._trailParticles.length;
     for (let i = 0; i < this.trailCount; i++) {

@@ -152,6 +152,10 @@ export class ViewportHUD {
         this.sound?.playTick();
         return;
       }
+      if (this.rpgHud?.photoMode) {
+        this.rpgHud.setPhotoMode(false);
+        return;
+      }
       if (this.rpg?.active) {
         this.toggleRpgMode(false);
       }

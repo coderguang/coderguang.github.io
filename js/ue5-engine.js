@@ -430,7 +430,7 @@ export class UE5Engine {
     gl.bindVertexArray(this.trailVao);
     this.trailBuf = gl.createBuffer();
     gl.bindBuffer(gl.ARRAY_BUFFER, this.trailBuf);
-    gl.bufferData(gl.ARRAY_BUFFER, 32 * 4 * 4, gl.DYNAMIC_DRAW);
+    gl.bufferData(gl.ARRAY_BUFFER, 48 * 4 * 4, gl.DYNAMIC_DRAW);
     gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 3, gl.FLOAT, false, 16, 0);
     gl.enableVertexAttribArray(1); gl.vertexAttribPointer(1, 1, gl.FLOAT, false, 16, 12);
     gl.bindVertexArray(null);
@@ -637,7 +637,7 @@ export class UE5Engine {
     const focus = this.rpg?.active
       ? [this.rpg.player.x, this.rpg.player.y, this.rpg.player.z]
       : [this.cameraTarget[0], this.cameraTarget[1], this.cameraTarget[2]];
-    const halfExt = 76.0;
+    const halfExt = this.rpg?.active ? 64.0 : 76.0;
     const eye = [focus[0] + sunDir[0] * 135.0, focus[1] + sunDir[1] * 135.0, focus[2] + sunDir[2] * 135.0];
     const up = Math.abs(sunDir[1]) > 0.98 ? [0, 0, 1] : [0, 1, 0];
     mat4LookAt(eye, focus, up, this.lightView);
@@ -866,8 +866,10 @@ export class UE5Engine {
     gl.bindVertexArray(this.instPine.vao);
     gl.drawArraysInstanced(gl.TRIANGLES, 0, this.instPine.vertexCount, pineCount);
     const shrubCount = Math.max(1, Math.floor(this.instShrubs.count * preset.treeRatio));
-    gl.bindVertexArray(this.instShrubs.vao);
-    gl.drawArraysInstanced(gl.TRIANGLES, 0, this.instShrubs.vertexCount, shrubCount);
+    if (this.quality !== 'balanced') {
+      gl.bindVertexArray(this.instShrubs.vao);
+      gl.drawArraysInstanced(gl.TRIANGLES, 0, this.instShrubs.vertexCount, shrubCount);
+    }
     gl.enable(gl.CULL_FACE);
 
     // 0D. Instanced Article Monoliths

@@ -50,10 +50,13 @@ export class RpgHud {
     this.elStaminaFill = document.getElementById('rpg-stamina-fill');
     this._lastStamina = 1.0;
 
-    // Top-Right Quick Action Pills
+    // Top-Right Quick Action Pills + Photo Mode
     this.elTodBtn = document.getElementById('rpg-tod-btn');
     this.elTodLabel = document.getElementById('rpg-tod-label');
     this.elQuickRefreshBtn = document.getElementById('rpg-quick-refresh-btn');
+    this.elPhotoBtn = document.getElementById('rpg-photo-btn');
+    this.elPhotoExit = document.getElementById('rpg-photo-exit');
+    this.photoMode = false;
 
     // Proximity [E] Prompt
     this.elPrompt = document.getElementById('rpg-interact-prompt');
@@ -216,6 +219,26 @@ export class RpgHud {
       octx.fill();
     }
 
+    // Bake Crisp Architectural Landmark Icons (Windmill, Cottage, Liyue Gate, Waterfall Pavilion, Boat)
+    const landmarks = [
+      { x: 84.0, z: -34.0, col: '#f87171', r: 3.1 },  // Mondstadt Windmill
+      { x: -46.5, z: -6.0, col: '#fb923c', r: 2.9 },  // Lakeside Cottage
+      { x: 25.5, z: 44.5, col: '#f59e0b', r: 2.7 },   // Liyue Archway Gate
+      { x: -21.5, z: -74.0, col: '#f472b6', r: 2.6 }, // Waterfall Pavilion
+      { x: -20.5, z: -9.5, col: '#e2e8f0', r: 2.1 },  // Docked Lake Boat
+    ];
+    for (const lm of landmarks) {
+      const lx = cx + lm.x * scale;
+      const ly = cy + lm.z * scale;
+      octx.fillStyle = lm.col;
+      octx.strokeStyle = 'rgba(12, 20, 30, 0.85)';
+      octx.lineWidth = 1.1;
+      octx.beginPath();
+      octx.arc(lx, ly, lm.r, 0, Math.PI * 2);
+      octx.fill();
+      octx.stroke();
+    }
+
     // Subtle circular edge vignette
     const vg = octx.createRadialGradient(cx, cy, maxR * 0.72, cx, cy, S * 0.5);
     vg.addColorStop(0, 'rgba(6, 12, 18, 0)');
@@ -275,6 +298,8 @@ export class RpgHud {
     this.elRefreshBtn?.addEventListener('click', () => this.rpg.cycleAllBatches());
     this.elQuickRefreshBtn?.addEventListener('click', () => this.rpg.cycleAllBatches());
     this.elTodBtn?.addEventListener('click', () => this.onCycleTod?.());
+    this.elPhotoBtn?.addEventListener('click', () => this.setPhotoMode(!this.photoMode));
+    this.elPhotoExit?.addEventListener('click', () => this.setPhotoMode(false));
     this.elPromptBtn?.addEventListener('click', () => this.rpg.triggerInteract());
 
     this.elFtToggle?.addEventListener('click', () => {
@@ -302,6 +327,9 @@ export class RpgHud {
         this.elFtList?.classList.toggle('open', this.ftOpen);
         this.elFtToggle?.setAttribute('aria-expanded', String(this.ftOpen));
         this.sound?.playTick();
+      } else if (e.key.toLowerCase() === 'h') {
+        e.preventDefault();
+        this.setPhotoMode(!this.photoMode);
       }
     });
 
@@ -370,8 +398,16 @@ export class RpgHud {
     this.elTouchSprint?.classList.remove('active');
   }
 
+  setPhotoMode(enabled) {
+    this.photoMode = Boolean(enabled);
+    document.body.classList.toggle('photo-mode', this.photoMode);
+    this.elPhotoExit?.setAttribute('aria-hidden', String(!this.photoMode));
+    this.sound?.playTick();
+  }
+
   setVisible(visible) {
     if (!visible) {
+      this.setPhotoMode(false);
       this.resetTouch();
       clearTimeout(this._discoveryTimer);
       this.elDiscovery?.classList.remove('is-showing');
