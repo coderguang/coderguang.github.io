@@ -1,29 +1,32 @@
 /**
- * UE5 x Genshin Impact Real-Time WebGL2 Open-World Renderer
- * - Sunlit Teyvat Time-of-Day Engine (Dawn / Noon [Default] / Golden Hour / Starlight)
- * - 260m x 260m Multi-Biome Terrain + Starfell Emerald Lake + Northern Waterfall + 3 Bridges + Pavilion + Windmill
- * - 240 GPU-Instanced Multi-Species Trees + 72 Mossy Boulders/Karst Pillars + 8,400 Wind-Swaying Grass & Wildflowers
- * - 72 GPU-Instanced Article Monoliths & Sky-Beams + Articulated Playable RPG Character
- * - Daylight-Calibrated HDR ACES Filmic Bloom Pipeline
+ * UE5 x Genshin Impact Max-Settings WebGL2 Open-World Engine
+ * - Pass 0: Real-Time 2048x2048 Texel-Snapped Directional Sun Shadow Map w/ Alpha-Cutout Dappled Leaf Shadows
+ * - Procedural 256px/512px Mipmapped Hand-Painted Albedo + Normal Maps (Terrain, Rock, Cobble, Timber, Leaves, Water)
+ * - 240 Alpha-Cutout Leaf-Card Trees + 16,000 Slender Ground-Blended Grass Tufts + Rotating Windmill Sails
+ * - Screen-Space Volumetric Sun God-Rays + Split-Tone Genshin ACES Filmic Bloom + FXAA 3.11 Edge Smoothing
  */
 
 import {
-  mat4Create, mat4Perspective, mat4LookAt, mat4Multiply, mat4Invert,
+  mat4Create, mat4Ortho, mat4Perspective, mat4LookAt, mat4Multiply, mat4Invert,
   mat4TRS, mat4FromTranslation, mat4RotateY, mat4RotateX, mat4RotateZ,
   vec3Lerp, clamp,
 } from './ue5-math.js';
 
+import { createProceduralTextures } from './ue5-textures.js';
+
 import {
+  SHADOW_DEPTH_VERT, SHADOW_DEPTH_FRAG, BOULDER_SHADOW_VERT,
+  TREE_SHADOW_VERT, TREE_SHADOW_FRAG, MONOLITH_SHADOW_VERT,
   SKY_FRAG, FULLSCREEN_VERT, SCENE_VERT, BOULDER_VERT, SCENE_FRAG,
   WATER_VERT, WATER_FRAG, TREE_VERT, TREE_FRAG, GRASS_VERT, GRASS_FRAG,
   MONOLITH_VERT, MONOLITH_FRAG, BEAM_VERT, BEAM_FRAG,
   SHADOW_VERT, SHADOW_FRAG, TRAIL_VERT, TRAIL_FRAG,
-  NIAGARA_VERT, NIAGARA_FRAG, BRIGHTPASS_FRAG, BLUR_FRAG, COMPOSITE_FRAG,
+  NIAGARA_VERT, NIAGARA_FRAG, BRIGHTPASS_FRAG, BLUR_FRAG, COMPOSITE_FRAG, FXAA_FRAG,
 } from './ue5-shaders.js';
 
 import {
-  WATER_Y,
-  buildCanyonWorld, buildWaterMesh, buildWorldLandmarksMesh,
+  WATER_Y, getWindmillHub,
+  buildCanyonWorld, buildWaterMesh, buildWorldLandmarksMesh, buildWindmillSailsMesh,
   buildBroadleafTreeMesh, buildPineTreeMesh, buildTreeInstances,
   buildBoulderMesh, buildBoulderInstances,
   buildGrassMesh, buildGrassInstances,
@@ -33,9 +36,9 @@ import {
 } from './ue5-geometry.js';
 
 export const QUALITY_PRESETS = {
-  epic: { maxDpr: 2.0, bloomScale: 0.50, particleRatio: 1.0, grassRatio: 1.0, grassFade: [52.0, 82.0], treeRatio: 1.0 },
-  high: { maxDpr: 1.5, bloomScale: 0.45, particleRatio: 0.78, grassRatio: 0.82, grassFade: [46.0, 74.0], treeRatio: 1.0 },
-  balanced: { maxDpr: 1.0, bloomScale: 0.35, particleRatio: 0.50, grassRatio: 0.48, grassFade: [36.0, 58.0], treeRatio: 0.72 },
+  epic: { maxDpr: 2.0, bloomScale: 0.50, shadowSize: 2048, particleRatio: 1.0, grassRatio: 1.0, grassFade: [54.0, 84.0], treeRatio: 1.0 },
+  high: { maxDpr: 1.5, bloomScale: 0.45, shadowSize: 2048, particleRatio: 0.78, grassRatio: 0.85, grassFade: [46.0, 74.0], treeRatio: 1.0 },
+  balanced: { maxDpr: 1.0, bloomScale: 0.35, shadowSize: 1024, particleRatio: 0.50, grassRatio: 0.48, grassFade: [36.0, 58.0], treeRatio: 0.75 },
 };
 
 export const TOD_PRESETS = {
@@ -43,53 +46,53 @@ export const TOD_PRESETS = {
     label: '晨曦',
     sunElevation: 0.24,
     sunAzimuth: 1.12,
-    exposure: 1.08,
-    bloomIntensity: 0.80,
+    exposure: 1.04,
+    bloomIntensity: 0.75,
     nightFactor: 0.0,
-    skyZenith: [0.14, 0.40, 0.82],
-    skyMid: [0.42, 0.64, 0.90],
+    skyZenith: [0.12, 0.38, 0.82],
+    skyMid: [0.40, 0.62, 0.90],
     skyHorizon: [0.94, 0.78, 0.68],
     sunColor: [2.75, 2.05, 1.48],
-    ambientSky: [0.34, 0.46, 0.68],
-    ambientGround: [0.24, 0.28, 0.18],
-    fogColor: [0.84, 0.75, 0.70],
+    ambientSky: [0.30, 0.44, 0.68],
+    ambientGround: [0.22, 0.26, 0.16],
+    fogColor: [0.80, 0.72, 0.68],
   },
   noon: {
     label: '晴昼',
-    sunElevation: 0.76,
+    sunElevation: 0.72,
     sunAzimuth: 0.62,
     exposure: 1.02,
-    bloomIntensity: 0.45,
+    bloomIntensity: 0.46,
     nightFactor: 0.0,
-    skyZenith: [0.04, 0.28, 0.82],
-    skyMid: [0.16, 0.54, 0.94],
-    skyHorizon: [0.56, 0.82, 0.97],
-    sunColor: [2.85, 2.55, 2.02],
-    ambientSky: [0.24, 0.46, 0.78],
+    skyZenith: [0.04, 0.26, 0.84],
+    skyMid: [0.14, 0.52, 0.94],
+    skyHorizon: [0.54, 0.82, 0.98],
+    sunColor: [2.90, 2.60, 2.04],
+    ambientSky: [0.25, 0.48, 0.82],
     ambientGround: [0.18, 0.28, 0.14],
-    fogColor: [0.46, 0.74, 0.94],
+    fogColor: [0.46, 0.75, 0.95],
   },
   golden: {
     label: '落日',
-    sunElevation: 0.14,
+    sunElevation: 0.15,
     sunAzimuth: -1.08,
-    exposure: 1.18,
-    bloomIntensity: 0.96,
-    nightFactor: 0.16,
-    skyZenith: [0.09, 0.18, 0.46],
-    skyMid: [0.44, 0.34, 0.52],
+    exposure: 1.12,
+    bloomIntensity: 0.92,
+    nightFactor: 0.15,
+    skyZenith: [0.08, 0.17, 0.46],
+    skyMid: [0.44, 0.33, 0.52],
     skyHorizon: [1.02, 0.54, 0.28],
-    sunColor: [3.15, 1.42, 0.56],
-    ambientSky: [0.38, 0.30, 0.46],
-    ambientGround: [0.24, 0.18, 0.12],
-    fogColor: [0.88, 0.52, 0.34],
+    sunColor: [3.20, 1.42, 0.54],
+    ambientSky: [0.36, 0.28, 0.46],
+    ambientGround: [0.22, 0.17, 0.11],
+    fogColor: [0.86, 0.52, 0.34],
   },
   starlight: {
     label: '星夜',
-    sunElevation: 0.52,
+    sunElevation: 0.54,
     sunAzimuth: 0.68,
     exposure: 1.06,
-    bloomIntensity: 1.15,
+    bloomIntensity: 1.12,
     nightFactor: 1.0,
     skyZenith: [0.012, 0.025, 0.068],
     skyMid: [0.036, 0.080, 0.160],
@@ -101,13 +104,12 @@ export const TOD_PRESETS = {
   },
 };
 
-// Scenic webpage camera keyframes orbiting Starfell Lake, Blossom Island, Stone Bridge & Mountains
 const CAMERA_KEYFRAMES = [
-  { pos: [18.0, 12.0, 46.0], target: [-2.0, 3.8, -2.0], fov: 48 },  // 01 Hero: Clear lake, bridge, blossom island & sky vista
-  { pos: [42.0, 14.0, 26.0], target: [2.0, 3.8, -6.0], fov: 46 },  // 02 About: Qinglan Meadow & Windmill overlook
-  { pos: [-44.0, 16.0, 24.0], target: [0.0, 3.5, -10.0], fov: 48 },// 03 Projects: Lakeside Cove & Bridges vista
-  { pos: [26.0, 22.0, -48.0], target: [0.0, 2.5, 4.0], fov: 50 },  // 04 Articles: Highland Pine & Waterfall panoramic
-  { pos: [-16.0, 11.5, 44.0], target: [0.0, 4.6, 0.0], fov: 46 },  // 05 Contact: Golden Lakefront framing
+  { pos: [18.0, 12.0, 46.0], target: [-2.0, 3.8, -2.0], fov: 48 },
+  { pos: [42.0, 14.0, 26.0], target: [2.0, 3.8, -6.0], fov: 46 },
+  { pos: [-44.0, 16.0, 24.0], target: [0.0, 3.5, -10.0], fov: 48 },
+  { pos: [26.0, 22.0, -48.0], target: [0.0, 2.5, 4.0], fov: 50 },
+  { pos: [-16.0, 11.5, 44.0], target: [0.0, 4.6, 0.0], fov: 46 },
 ];
 
 const CORE_POS = [0.0, 4.6, 0.0];
@@ -122,7 +124,6 @@ export class UE5Engine {
     this.gl.getExtension('EXT_color_buffer_float');
     this.gl.getExtension('OES_texture_float_linear');
 
-    // Default to bright sunlit Genshin afternoon ("晴昼")
     this.todKey = 'noon';
     const d = TOD_PRESETS.noon;
     this.quality = window.innerWidth < 820 ? 'balanced' : 'high';
@@ -161,9 +162,15 @@ export class UE5Engine {
     this.invViewProj = mat4Create();
     this.proj = mat4Create();
     this.view = mat4Create();
-    this.cameraPos = [14.0, 12.5, 48.0];
+    this.lightView = mat4Create();
+    this.lightProj = mat4Create();
+    this.lightViewProj = mat4Create();
+    this.cameraPos = [18.0, 12.0, 46.0];
+    this.cameraTarget = [-2.0, 3.8, -2.0];
     this.currentFov = 48;
+    this.windmillHub = getWindmillHub();
 
+    this.textures = createProceduralTextures(this.gl);
     this._initPrograms();
     this._initGeometry();
     this._initTargets();
@@ -237,6 +244,11 @@ export class UE5Engine {
   }
 
   _initPrograms() {
+    this.progShadowDepth = this._createProgram(SHADOW_DEPTH_VERT, SHADOW_DEPTH_FRAG);
+    this.progBoulderShadow = this._createProgram(BOULDER_SHADOW_VERT, SHADOW_DEPTH_FRAG);
+    this.progTreeShadow = this._createProgram(TREE_SHADOW_VERT, TREE_SHADOW_FRAG);
+    this.progMonoShadow = this._createProgram(MONOLITH_SHADOW_VERT, SHADOW_DEPTH_FRAG);
+
     this.progSky = this._createProgram(FULLSCREEN_VERT, SKY_FRAG);
     this.progScene = this._createProgram(SCENE_VERT, SCENE_FRAG);
     this.progBoulder = this._createProgram(BOULDER_VERT, SCENE_FRAG);
@@ -251,6 +263,7 @@ export class UE5Engine {
     this.progBright = this._createProgram(FULLSCREEN_VERT, BRIGHTPASS_FRAG);
     this.progBlur = this._createProgram(FULLSCREEN_VERT, BLUR_FRAG);
     this.progComposite = this._createProgram(FULLSCREEN_VERT, COMPOSITE_FRAG);
+    this.progFxaa = this._createProgram(FULLSCREEN_VERT, FXAA_FRAG);
   }
 
   _uploadMesh(mesh) {
@@ -313,14 +326,12 @@ export class UE5Engine {
 
   _initGeometry() {
     const gl = this.gl;
-    const terrainMesh = buildCanyonWorld(176);
-    this.meshTerrain = this._uploadMesh(terrainMesh);
+    this.meshTerrain = this._uploadMesh(buildCanyonWorld(176));
 
-    // Architectural Landmarks (3 Arched Bridges, NW Pier, Central Pavilion, Windmill, 4 Ruin Arches, 18 Lanterns)
     const landmarks = buildWorldLandmarksMesh();
     this.meshLandmarks = this._uploadMesh(landmarks.mesh);
+    this.meshWindmillSails = this._uploadMesh(buildWindmillSailsMesh());
 
-    // Crystal Lake Water + Highland Plunge Pool + Waterfall Cascade
     const waterMesh = buildWaterMesh();
     const waterVao = gl.createVertexArray();
     gl.bindVertexArray(waterVao);
@@ -337,26 +348,21 @@ export class UE5Engine {
     gl.bindVertexArray(null);
     this.meshWater = { vao: waterVao, vertexCount: waterMesh.vertexCount, triangleCount: waterMesh.triangleCount };
 
-    // 240 Multi-Species GPU-Instanced Trees (Broadleaf / Maple / Ginkgo / Sakura + Alpine Pine)
     const treeInst = buildTreeInstances(landmarks.colliders);
     this.treeMapPoints = treeInst.mapPoints;
     this.instBroadleaf = this._uploadStaticInstancedMesh(buildBroadleafTreeMesh(), treeInst.broadleafData, treeInst.broadleafCount);
     this.instPine = this._uploadStaticInstancedMesh(buildPineTreeMesh(), treeInst.pineData, treeInst.pineCount);
 
-    // 72 Mossy Boulders & Liyue Karst Stone Spires
     const allPreColliders = [...landmarks.colliders, ...treeInst.colliders];
     const boulderInst = buildBoulderInstances(allPreColliders);
     this.instBoulders = this._uploadStaticInstancedMesh(buildBoulderMesh(), boulderInst.instanceData, boulderInst.count);
 
-    // Export unified physical colliders to UE5RpgWorld
     this.worldColliders = [...landmarks.colliders, ...treeInst.colliders, ...boulderInst.colliders];
     this.pylons = this.worldColliders;
 
-    // 12,000 GPU-Instanced Wind-Swaying Grass & Wildflower Clumps
-    const grassInst = buildGrassInstances(12000);
+    const grassInst = buildGrassInstances(16000);
     this.instGrass = this._uploadStaticInstancedMesh(buildGrassMesh(), grassInst.instanceData, grassInst.count, true);
 
-    // Central Island Server Core, Gyro Rings, Shards & Satellites
     this.meshCore = this._uploadMesh(buildServerCore(2.05, 3));
     this.meshRing1 = this._uploadMesh(buildGyroRing(3.9, 0.13, 64, 6));
     this.meshRing2 = this._uploadMesh(buildGyroRing(5.1, 0.11, 64, 6));
@@ -365,7 +371,6 @@ export class UE5Engine {
     this.meshSatellites = this._uploadMesh(buildClusterSatellites(5, 8.8));
     this.meshChar = this._uploadMesh(buildCharacterRig());
 
-    // GPU-Instanced Article Monoliths & Sky-Beams (72 instances)
     const monoMesh = buildMonolithMesh();
     const beamMesh = buildSkyBeamMesh();
     this.monoInstanceCapacity = 80;
@@ -398,7 +403,6 @@ export class UE5Engine {
     this.meshMonolith = makeDynamicInstVao(monoMesh);
     this.meshBeam = makeDynamicInstVao(beamMesh);
 
-    // Character Contact Shadow Quad
     const sh = buildContactShadowMesh();
     this.shadowVao = gl.createVertexArray();
     gl.bindVertexArray(this.shadowVao);
@@ -408,7 +412,6 @@ export class UE5Engine {
     gl.enableVertexAttribArray(1); gl.vertexAttribPointer(1, 2, gl.FLOAT, false, 0, 0);
     gl.bindVertexArray(null);
 
-    // Sprint Footstep Energy Trail Points
     this.trailVao = gl.createVertexArray();
     gl.bindVertexArray(this.trailVao);
     this.trailBuf = gl.createBuffer();
@@ -418,7 +421,6 @@ export class UE5Engine {
     gl.enableVertexAttribArray(1); gl.vertexAttribPointer(1, 1, gl.FLOAT, false, 16, 12);
     gl.bindVertexArray(null);
 
-    // Nature Particles (Dandelions, Sakura/Maple Petals & Elemental Wisps)
     const particles = buildNiagaraParticles(3400);
     this.particleCount = particles.count;
     this.particleVao = gl.createVertexArray();
@@ -434,6 +436,7 @@ export class UE5Engine {
     this.totalTriangles =
       this.meshTerrain.triangleCount +
       this.meshLandmarks.triangleCount +
+      this.meshWindmillSails.triangleCount +
       this.meshWater.triangleCount +
       this.instBroadleaf.triangleCount * this.instBroadleaf.count +
       this.instPine.triangleCount * this.instPine.count +
@@ -449,7 +452,7 @@ export class UE5Engine {
       (this.meshMonolith.triangleCount + this.meshBeam.triangleCount) * 72;
   }
 
-  _createColorTarget(w, h, withDepth = false) {
+  _createColorTarget(w, h, withDepth = false, ldrOnly = false) {
     const gl = this.gl;
     gl.activeTexture(gl.TEXTURE0);
     const createTex = (internalFmt, type) => {
@@ -465,7 +468,7 @@ export class UE5Engine {
 
     const fbo = gl.createFramebuffer();
     gl.bindFramebuffer(gl.FRAMEBUFFER, fbo);
-    let tex = createTex(gl.RGBA16F, gl.HALF_FLOAT);
+    let tex = ldrOnly ? createTex(gl.RGBA8, gl.UNSIGNED_BYTE) : createTex(gl.RGBA16F, gl.HALF_FLOAT);
     gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, tex, 0);
 
     let depthRb = null;
@@ -487,15 +490,42 @@ export class UE5Engine {
     return { fbo, tex, depthRb, w, h };
   }
 
+  _createShadowTarget(size) {
+    const gl = this.gl;
+    gl.activeTexture(gl.TEXTURE7);
+    const tex = gl.createTexture();
+    gl.bindTexture(gl.TEXTURE_2D, tex);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.DEPTH_COMPONENT24, size, size, 0, gl.DEPTH_COMPONENT, gl.UNSIGNED_INT, null);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_COMPARE_MODE, gl.COMPARE_REF_TO_TEXTURE);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_COMPARE_FUNC, gl.LEQUAL);
+
+    const fbo = gl.createFramebuffer();
+    gl.bindFramebuffer(gl.FRAMEBUFFER, fbo);
+    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.TEXTURE_2D, tex, 0);
+    gl.drawBuffers([gl.NONE]);
+    gl.readBuffer(gl.NONE);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    gl.activeTexture(gl.TEXTURE0);
+    return { fbo, tex, size };
+  }
+
   _disposeTargets() {
     const gl = this.gl;
-    for (const t of [this.hdrTarget, this.bloomA, this.bloomB]) {
+    for (const t of [this.hdrTarget, this.bloomA, this.bloomB, this.ldrTarget]) {
       if (!t) continue;
       if (t.fbo) gl.deleteFramebuffer(t.fbo);
       if (t.tex) gl.deleteTexture(t.tex);
       if (t.depthRb) gl.deleteRenderbuffer(t.depthRb);
     }
-    this.hdrTarget = this.bloomA = this.bloomB = null;
+    if (this.shadowTarget) {
+      gl.deleteFramebuffer(this.shadowTarget.fbo);
+      gl.deleteTexture(this.shadowTarget.tex);
+    }
+    this.hdrTarget = this.bloomA = this.bloomB = this.ldrTarget = this.shadowTarget = null;
   }
 
   _initTargets() {
@@ -511,11 +541,13 @@ export class UE5Engine {
     this.canvas.width = w;
     this.canvas.height = h;
     this._disposeTargets();
-    this.hdrTarget = this._createColorTarget(w, h, true);
+    this.hdrTarget = this._createColorTarget(w, h, true, false);
+    this.ldrTarget = this._createColorTarget(w, h, false, true);
     const bw = Math.max(64, Math.floor(w * preset.bloomScale));
     const bh = Math.max(64, Math.floor(h * preset.bloomScale));
-    this.bloomA = this._createColorTarget(bw, bh, false);
-    this.bloomB = this._createColorTarget(bw, bh, false);
+    this.bloomA = this._createColorTarget(bw, bh, false, false);
+    this.bloomB = this._createColorTarget(bw, bh, false, false);
+    this.shadowTarget = this._createShadowTarget(preset.shadowSize);
   }
 
   setQuality(q) {
@@ -545,6 +577,26 @@ export class UE5Engine {
     return [ce * Math.cos(this.sunAzimuth), Math.sin(this.sunElevation), ce * Math.sin(this.sunAzimuth)];
   }
 
+  _updateLightMatrix(sunDir) {
+    // Texel-snapped directional shadow frustum centered around active explorer / vista focus
+    const focus = this.rpg?.active
+      ? [this.rpg.player.x, this.rpg.player.y, this.rpg.player.z]
+      : [this.cameraTarget[0], this.cameraTarget[1], this.cameraTarget[2]];
+    const halfExt = 76.0;
+    const eye = [focus[0] + sunDir[0] * 135.0, focus[1] + sunDir[1] * 135.0, focus[2] + sunDir[2] * 135.0];
+    const up = Math.abs(sunDir[1]) > 0.98 ? [0, 0, 1] : [0, 1, 0];
+    mat4LookAt(eye, focus, up, this.lightView);
+
+    const texelWorld = (halfExt * 2.0) / this.shadowTarget.size;
+    const lx = this.lightView[0] * focus[0] + this.lightView[4] * focus[1] + this.lightView[8] * focus[2] + this.lightView[12];
+    const ly = this.lightView[1] * focus[0] + this.lightView[5] * focus[1] + this.lightView[9] * focus[2] + this.lightView[13];
+    this.lightView[12] += Math.floor(lx / texelWorld) * texelWorld - lx;
+    this.lightView[13] += Math.floor(ly / texelWorld) * texelWorld - ly;
+
+    mat4Ortho(-halfExt, halfExt, -halfExt, halfExt, 1.0, 280.0, this.lightProj);
+    mat4Multiply(this.lightProj, this.lightView, this.lightViewProj);
+  }
+
   _updateCamera(dt, elapsed) {
     const aspect = this.canvas.width / Math.max(1, this.canvas.height);
 
@@ -552,6 +604,7 @@ export class UE5Engine {
       this.rpg.update(dt, elapsed);
       const cam = this.rpg.getCamera();
       this.cameraPos = cam.eye;
+      this.cameraTarget = cam.target;
       this.currentFov = cam.fov;
       mat4Perspective((cam.fov * Math.PI) / 180, aspect, 0.25, 360.0, this.proj);
       mat4LookAt(cam.eye, cam.target, [0, 1, 0], this.view);
@@ -582,6 +635,7 @@ export class UE5Engine {
     pos[1] += Math.cos(elapsed * 0.30) * 0.45 - this.mouseSmooth[1] * 0.9;
 
     this.cameraPos = pos;
+    this.cameraTarget = target;
     this.currentFov = fov;
     mat4Perspective((fov * Math.PI) / 180, aspect, 0.3, 360.0, this.proj);
     mat4LookAt(pos, target, [0, 1, 0], this.view);
@@ -589,9 +643,29 @@ export class UE5Engine {
     mat4Invert(this.viewProj, this.invViewProj);
   }
 
+  _bindSharedTextures() {
+    const gl = this.gl;
+    gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D_ARRAY, this.textures.texTerrainAlbedo);
+    gl.activeTexture(gl.TEXTURE2); gl.bindTexture(gl.TEXTURE_2D_ARRAY, this.textures.texTerrainNormal);
+    gl.activeTexture(gl.TEXTURE3); gl.bindTexture(gl.TEXTURE_2D_ARRAY, this.textures.texLeafArray);
+    gl.activeTexture(gl.TEXTURE4); gl.bindTexture(gl.TEXTURE_2D, this.textures.texWaterNormal);
+    gl.activeTexture(gl.TEXTURE5); gl.bindTexture(gl.TEXTURE_2D, this.textures.texWaterCaustic);
+    gl.activeTexture(gl.TEXTURE7); gl.bindTexture(gl.TEXTURE_2D, this.shadowTarget.tex);
+    gl.activeTexture(gl.TEXTURE0);
+  }
+
   _bindLightingUniforms(u, sunDir, elapsed) {
     const gl = this.gl;
     const pal = this.palette;
+    if (u.uTexTerrainAlbedo) gl.uniform1i(u.uTexTerrainAlbedo, 1);
+    if (u.uTexTerrainNormal) gl.uniform1i(u.uTexTerrainNormal, 2);
+    if (u.uTexLeafArray) gl.uniform1i(u.uTexLeafArray, 3);
+    if (u.uTexWaterNormal) gl.uniform1i(u.uTexWaterNormal, 4);
+    if (u.uTexWaterCaustic) gl.uniform1i(u.uTexWaterCaustic, 5);
+    if (u.uTexShadow) gl.uniform1i(u.uTexShadow, 7);
+    if (u.uLightViewProj) gl.uniformMatrix4fv(u.uLightViewProj, false, this.lightViewProj);
+    if (u.uShadowTexel) gl.uniform1f(u.uShadowTexel, 1.0 / this.shadowTarget.size);
+
     if (u.uCameraPos) gl.uniform3fv(u.uCameraPos, this.cameraPos);
     if (u.uSunDir) gl.uniform3fv(u.uSunDir, sunDir);
     if (u.uSunColor) gl.uniform3fv(u.uSunColor, pal.sunColor);
@@ -607,9 +681,9 @@ export class UE5Engine {
     if (u.uTime) gl.uniform1f(u.uTime, elapsed);
   }
 
-  _drawMeshRange(mesh, modelMat, start = 0, count = mesh.vertexCount) {
+  _drawMeshRange(prog, mesh, modelMat, start = 0, count = mesh.vertexCount) {
     const gl = this.gl;
-    gl.uniformMatrix4fv(this.progScene.u.uModel, false, modelMat);
+    gl.uniformMatrix4fv(prog.u.uModel, false, modelMat);
     gl.bindVertexArray(mesh.vao);
     gl.drawArrays(gl.TRIANGLES, start, count);
   }
@@ -644,16 +718,109 @@ export class UE5Engine {
 
     const gl = this.gl;
     const sunDir = this._computeSunDir();
+    this._updateLightMatrix(sunDir);
     const preset = QUALITY_PRESETS[this.quality] || QUALITY_PRESETS.high;
     const identity = mat4Create();
 
+    // Shared animated world matrices
+    const bob = Math.sin(elapsed * 1.15) * 0.26;
+    const mCore = mat4TRS([CORE_POS[0], CORE_POS[1] + bob, CORE_POS[2]], [elapsed * 0.20, elapsed * 0.36, 0], [1, 1, 1]);
+    const mR1 = mat4Create(); mat4FromTranslation(mR1, CORE_POS[0], CORE_POS[1] + bob, CORE_POS[2]); mat4RotateY(mR1, mR1, elapsed * 0.26); mat4RotateX(mR1, mR1, 0.38);
+    const mR2 = mat4Create(); mat4FromTranslation(mR2, CORE_POS[0], CORE_POS[1] + bob, CORE_POS[2]); mat4RotateY(mR2, mR2, -elapsed * 0.19); mat4RotateZ(mR2, mR2, 0.56);
+    const mR3 = mat4Create(); mat4FromTranslation(mR3, CORE_POS[0], CORE_POS[1] + bob, CORE_POS[2]); mat4RotateX(mR3, mR3, 1.08 + Math.sin(elapsed * 0.22) * 0.16); mat4RotateY(mR3, mR3, elapsed * 0.14);
+    const mShards = mat4TRS([CORE_POS[0], CORE_POS[1] + bob * 0.6, CORE_POS[2]], [0, -elapsed * 0.12, 0], [1, 1, 1]);
+    const mSat = mat4TRS([CORE_POS[0], CORE_POS[1] + 2.4, CORE_POS[2]], [0, elapsed * 0.06, 0], [1, 1, 1]);
+
+    // Real-time rotating Mondstadt Windmill Sails!
+    const mSails = mat4Create();
+    mat4FromTranslation(mSails, this.windmillHub.x, this.windmillHub.y, this.windmillHub.z);
+    mat4RotateY(mSails, mSails, this.windmillHub.yaw);
+    mat4RotateZ(mSails, mSails, -elapsed * 0.42);
+
+    const pMats = this.rpg?.active ? this.rpg.getCharacterMatrices() : null;
+    const broadCount = Math.max(1, Math.floor(this.instBroadleaf.count * preset.treeRatio));
+    const pineCount = Math.max(1, Math.floor(this.instPine.count * preset.treeRatio));
+
+    let monoCount = 0;
+    if (this.rpg && this.rpg.monoliths.length > 0) {
+      monoCount = Math.min(this.rpg.monoliths.length, this.monoInstanceCapacity);
+      const packed = this.rpg.getPackedMonolithBuffer();
+      gl.bindBuffer(gl.ARRAY_BUFFER, this.monoInstanceBuf);
+      gl.bufferSubData(gl.ARRAY_BUFFER, 0, packed.subarray(0, monoCount * 10));
+    }
+
+    // ==================== PASS 0: 2048x2048 REAL-TIME SUN SHADOW MAP ====================
+    gl.activeTexture(gl.TEXTURE3);
+    gl.bindTexture(gl.TEXTURE_2D_ARRAY, this.textures.texLeafArray);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, this.shadowTarget.fbo);
+    gl.viewport(0, 0, this.shadowTarget.size, this.shadowTarget.size);
+    gl.colorMask(false, false, false, false);
+    gl.depthMask(true);
+    gl.enable(gl.DEPTH_TEST);
+    gl.enable(gl.CULL_FACE);
+    gl.cullFace(gl.BACK);
+    gl.enable(gl.POLYGON_OFFSET_FILL);
+    gl.polygonOffset(2.2, 4.0);
+    gl.clear(gl.DEPTH_BUFFER_BIT);
+
+    // 0A. Static Terrain, Landmarks, Rotating Windmill, Core & Character into Shadow Map
+    gl.useProgram(this.progShadowDepth.program);
+    gl.uniformMatrix4fv(this.progShadowDepth.u.uLightViewProj, false, this.lightViewProj);
+    this._drawMeshRange(this.progShadowDepth, this.meshTerrain, identity);
+    this._drawMeshRange(this.progShadowDepth, this.meshLandmarks, identity);
+    this._drawMeshRange(this.progShadowDepth, this.meshWindmillSails, mSails);
+    this._drawMeshRange(this.progShadowDepth, this.meshCore, mCore);
+    this._drawMeshRange(this.progShadowDepth, this.meshRing1, mR1);
+    this._drawMeshRange(this.progShadowDepth, this.meshRing2, mR2);
+    this._drawMeshRange(this.progShadowDepth, this.meshRing3, mR3);
+    if (pMats) {
+      const r = this.meshChar.ranges;
+      this._drawMeshRange(this.progShadowDepth, this.meshChar, pMats.torso, r.torso.start, r.torso.count);
+      this._drawMeshRange(this.progShadowDepth, this.meshChar, pMats.head, r.head.start, r.head.count);
+      this._drawMeshRange(this.progShadowDepth, this.meshChar, pMats.armL, r.armL.start, r.armL.count);
+      this._drawMeshRange(this.progShadowDepth, this.meshChar, pMats.armR, r.armR.start, r.armR.count);
+      this._drawMeshRange(this.progShadowDepth, this.meshChar, pMats.legL, r.legL.start, r.legL.count);
+      this._drawMeshRange(this.progShadowDepth, this.meshChar, pMats.legR, r.legR.start, r.legR.count);
+    }
+
+    // 0B. Instanced Boulders & Karst Pillars
+    gl.useProgram(this.progBoulderShadow.program);
+    gl.uniformMatrix4fv(this.progBoulderShadow.u.uLightViewProj, false, this.lightViewProj);
+    gl.bindVertexArray(this.instBoulders.vao);
+    gl.drawArraysInstanced(gl.TRIANGLES, 0, this.instBoulders.vertexCount, this.instBoulders.count);
+
+    // 0C. Alpha-Cutout Dappled Leaf Shadows for all 240 Trees!
+    gl.disable(gl.CULL_FACE);
+    gl.useProgram(this.progTreeShadow.program);
+    gl.uniformMatrix4fv(this.progTreeShadow.u.uLightViewProj, false, this.lightViewProj);
+    gl.uniform1f(this.progTreeShadow.u.uTime, elapsed);
+    gl.uniform1i(this.progTreeShadow.u.uTexLeafArray, 3);
+    gl.bindVertexArray(this.instBroadleaf.vao);
+    gl.drawArraysInstanced(gl.TRIANGLES, 0, this.instBroadleaf.vertexCount, broadCount);
+    gl.bindVertexArray(this.instPine.vao);
+    gl.drawArraysInstanced(gl.TRIANGLES, 0, this.instPine.vertexCount, pineCount);
+    gl.enable(gl.CULL_FACE);
+
+    // 0D. Instanced Article Monoliths
+    if (monoCount > 0) {
+      gl.useProgram(this.progMonoShadow.program);
+      gl.uniformMatrix4fv(this.progMonoShadow.u.uLightViewProj, false, this.lightViewProj);
+      gl.uniform1f(this.progMonoShadow.u.uTime, elapsed);
+      gl.bindVertexArray(this.meshMonolith.vao);
+      gl.drawArraysInstanced(gl.TRIANGLES, 0, this.meshMonolith.vertexCount, monoCount);
+    }
+
+    gl.disable(gl.POLYGON_OFFSET_FILL);
+    gl.colorMask(true, true, true, true);
+
     // ==================== PASS 1: HDR 3D OPEN-WORLD SCENE ====================
+    this._bindSharedTextures();
     gl.bindFramebuffer(gl.FRAMEBUFFER, this.hdrTarget.fbo);
     gl.viewport(0, 0, this.hdrTarget.w, this.hdrTarget.h);
-    gl.clearColor(0.05, 0.12, 0.24, 1);
+    gl.clearColor(0.05, 0.14, 0.28, 1);
     gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
 
-    // 1A. Teyvat Sky Dome & Volumetric Cumulus Clouds
+    // 1A. Teyvat Atmospheric Sky Dome & Volumetric Cumulus Clouds
     gl.disable(gl.DEPTH_TEST);
     gl.disable(gl.CULL_FACE);
     gl.useProgram(this.progSky.program);
@@ -662,7 +829,7 @@ export class UE5Engine {
     gl.bindVertexArray(this.emptyVao);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
 
-    // 1B. Opaque World Geometry (Terrain, Landmarks, Core, Rings, Satellites, Character)
+    // 1B. Opaque World Geometry (Textured Terrain, Landmarks, Windmill Sails, Core, Character)
     gl.enable(gl.DEPTH_TEST);
     gl.depthMask(true);
     gl.enable(gl.CULL_FACE);
@@ -673,71 +840,49 @@ export class UE5Engine {
     gl.uniform1f(this.progScene.u.uCharSpeed, this.rpg ? this.rpg.player.speed : 0.0);
     this._bindLightingUniforms(this.progScene.u, sunDir, elapsed);
 
-    this._drawMeshRange(this.meshTerrain, identity);
-    this._drawMeshRange(this.meshLandmarks, identity);
+    this._drawMeshRange(this.progScene, this.meshTerrain, identity);
+    this._drawMeshRange(this.progScene, this.meshLandmarks, identity);
+    this._drawMeshRange(this.progScene, this.meshWindmillSails, mSails);
+    this._drawMeshRange(this.progScene, this.meshCore, mCore);
+    this._drawMeshRange(this.progScene, this.meshRing1, mR1);
+    this._drawMeshRange(this.progScene, this.meshRing2, mR2);
+    this._drawMeshRange(this.progScene, this.meshRing3, mR3);
+    this._drawMeshRange(this.progScene, this.meshShards, mShards);
+    this._drawMeshRange(this.progScene, this.meshSatellites, mSat);
 
-    // Central Sanctuary Floating Core & Gyroscope Rings above the Blossom Island Pavilion
-    const bob = Math.sin(elapsed * 1.15) * 0.26;
-    const mCore = mat4TRS([CORE_POS[0], CORE_POS[1] + bob, CORE_POS[2]], [elapsed * 0.20, elapsed * 0.36, 0], [1, 1, 1]);
-    this._drawMeshRange(this.meshCore, mCore);
-
-    const mR1 = mat4Create(); mat4FromTranslation(mR1, CORE_POS[0], CORE_POS[1] + bob, CORE_POS[2]);
-    mat4RotateY(mR1, mR1, elapsed * 0.26); mat4RotateX(mR1, mR1, 0.38);
-    this._drawMeshRange(this.meshRing1, mR1);
-
-    const mR2 = mat4Create(); mat4FromTranslation(mR2, CORE_POS[0], CORE_POS[1] + bob, CORE_POS[2]);
-    mat4RotateY(mR2, mR2, -elapsed * 0.19); mat4RotateZ(mR2, mR2, 0.56);
-    this._drawMeshRange(this.meshRing2, mR2);
-
-    const mR3 = mat4Create(); mat4FromTranslation(mR3, CORE_POS[0], CORE_POS[1] + bob, CORE_POS[2]);
-    mat4RotateX(mR3, mR3, 1.08 + Math.sin(elapsed * 0.22) * 0.16); mat4RotateY(mR3, mR3, elapsed * 0.14);
-    this._drawMeshRange(this.meshRing3, mR3);
-
-    const mShards = mat4TRS([CORE_POS[0], CORE_POS[1] + bob * 0.6, CORE_POS[2]], [0, -elapsed * 0.12, 0], [1, 1, 1]);
-    this._drawMeshRange(this.meshShards, mShards);
-
-    const mSat = mat4TRS([CORE_POS[0], CORE_POS[1] + 2.4, CORE_POS[2]], [0, elapsed * 0.06, 0], [1, 1, 1]);
-    this._drawMeshRange(this.meshSatellites, mSat);
-
-    // Playable Articulated RPG Character (in 3D RPG Mode)
-    if (this.rpg?.active) {
-      const pMats = this.rpg.getCharacterMatrices();
+    if (pMats) {
       const r = this.meshChar.ranges;
-      this._drawMeshRange(this.meshChar, pMats.torso, r.torso.start, r.torso.count);
-      this._drawMeshRange(this.meshChar, pMats.head, r.head.start, r.head.count);
-      this._drawMeshRange(this.meshChar, pMats.armL, r.armL.start, r.armL.count);
-      this._drawMeshRange(this.meshChar, pMats.armR, r.armR.start, r.armR.count);
-      this._drawMeshRange(this.meshChar, pMats.legL, r.legL.start, r.legL.count);
-      this._drawMeshRange(this.meshChar, pMats.legR, r.legR.start, r.legR.count);
+      this._drawMeshRange(this.progScene, this.meshChar, pMats.torso, r.torso.start, r.torso.count);
+      this._drawMeshRange(this.progScene, this.meshChar, pMats.head, r.head.start, r.head.count);
+      this._drawMeshRange(this.progScene, this.meshChar, pMats.armL, r.armL.start, r.armL.count);
+      this._drawMeshRange(this.progScene, this.meshChar, pMats.armR, r.armR.start, r.armR.count);
+      this._drawMeshRange(this.progScene, this.meshChar, pMats.legL, r.legL.start, r.legL.count);
+      this._drawMeshRange(this.progScene, this.meshChar, pMats.legR, r.legR.start, r.legR.count);
       gl.disable(gl.CULL_FACE);
-      this._drawMeshRange(this.meshChar, pMats.torso, r.cape.start, r.cape.count);
+      this._drawMeshRange(this.progScene, this.meshChar, pMats.torso, r.cape.start, r.cape.count);
       gl.enable(gl.CULL_FACE);
     }
 
-    // 1B-2. Instanced Mossy Boulders & Towering Liyue Karst Pillars (1 draw call)
+    // 1B-2. Instanced Triplanar-Textured Mossy Boulders & Karst Pillars
     gl.useProgram(this.progBoulder.program);
     gl.uniformMatrix4fv(this.progBoulder.u.uViewProj, false, this.viewProj);
     this._bindLightingUniforms(this.progBoulder.u, sunDir, elapsed);
     gl.bindVertexArray(this.instBoulders.vao);
     gl.drawArraysInstanced(gl.TRIANGLES, 0, this.instBoulders.vertexCount, this.instBoulders.count);
 
-    // 1B-3. 240 GPU-Instanced Multi-Species Trees (2 draw calls: Broadleaf/Maple/Sakura + Pine)
+    // 1B-3. 240 Alpha-Cutout Hand-Painted Leaf-Card Trees (double-sided cards!)
+    gl.disable(gl.CULL_FACE);
     gl.useProgram(this.progTree.program);
     gl.uniformMatrix4fv(this.progTree.u.uViewProj, false, this.viewProj);
     this._bindLightingUniforms(this.progTree.u, sunDir, elapsed);
-
-    const broadCount = Math.max(1, Math.floor(this.instBroadleaf.count * preset.treeRatio));
     gl.bindVertexArray(this.instBroadleaf.vao);
     gl.drawArraysInstanced(gl.TRIANGLES, 0, this.instBroadleaf.vertexCount, broadCount);
-
-    const pineCount = Math.max(1, Math.floor(this.instPine.count * preset.treeRatio));
     gl.bindVertexArray(this.instPine.vao);
     gl.drawArraysInstanced(gl.TRIANGLES, 0, this.instPine.vertexCount, pineCount);
 
-    // 1B-4. 8,400 GPU-Instanced Wind-Swaying Grass & Wildflowers (1 draw call, double-sided)
+    // 1B-4. 16,000 Slender Ground-Blended Grass & Wildflower Tufts Receiving Sun Shadows
     const grassCount = Math.floor(this.instGrass.count * preset.grassRatio);
     if (grassCount > 0) {
-      gl.disable(gl.CULL_FACE);
       gl.useProgram(this.progGrass.program);
       gl.uniformMatrix4fv(this.progGrass.u.uViewProj, false, this.viewProj);
       const pPos = this.rpg?.active ? [this.rpg.player.x, this.rpg.player.y, this.rpg.player.z] : [9999, 0, 9999];
@@ -747,17 +892,11 @@ export class UE5Engine {
       this._bindLightingUniforms(this.progGrass.u, sunDir, elapsed);
       gl.bindVertexArray(this.instGrass.vao);
       gl.drawArraysInstanced(gl.TRIANGLES, 0, this.instGrass.vertexCount, grassCount);
-      gl.enable(gl.CULL_FACE);
     }
+    gl.enable(gl.CULL_FACE);
 
-    // 1B-5. 72 GPU-Instanced Article Waypoint Monoliths (1 draw call)
-    let monoCount = 0;
-    if (this.rpg && this.rpg.monoliths.length > 0) {
-      monoCount = Math.min(this.rpg.monoliths.length, this.monoInstanceCapacity);
-      const packed = this.rpg.getPackedMonolithBuffer();
-      gl.bindBuffer(gl.ARRAY_BUFFER, this.monoInstanceBuf);
-      gl.bufferSubData(gl.ARRAY_BUFFER, 0, packed.subarray(0, monoCount * 10));
-
+    // 1B-5. 72 Article Waypoint Monoliths
+    if (monoCount > 0) {
       gl.useProgram(this.progMonolith.program);
       gl.uniformMatrix4fv(this.progMonolith.u.uViewProj, false, this.viewProj);
       this._bindLightingUniforms(this.progMonolith.u, sunDir, elapsed);
@@ -765,12 +904,11 @@ export class UE5Engine {
       gl.drawArraysInstanced(gl.TRIANGLES, 0, this.meshMonolith.vertexCount, monoCount);
     }
 
-    // ==================== PASS 1C: CRYSTAL LAKE WATER & TRANSPARENT FX ====================
+    // ==================== PASS 1C: CRYSTAL LAKE WATER & FX ====================
     gl.enable(gl.BLEND);
     gl.depthMask(false);
     gl.disable(gl.CULL_FACE);
 
-    // 1C-1. Starfell Emerald Lake, Highland Plunge Pool & Waterfall Cascade
     gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
     gl.useProgram(this.progWater.program);
     gl.uniformMatrix4fv(this.progWater.u.uViewProj, false, this.viewProj);
@@ -778,7 +916,6 @@ export class UE5Engine {
     gl.bindVertexArray(this.meshWater.vao);
     gl.drawArrays(gl.TRIANGLES, 0, this.meshWater.vertexCount);
 
-    // 1C-2. Grounded Contact Shadow under RPG Character
     if (this.rpg?.active) {
       const sh = this.rpg.getShadowData();
       gl.useProgram(this.progShadow.program);
@@ -790,9 +927,7 @@ export class UE5Engine {
       gl.drawArrays(gl.TRIANGLES, 0, 6);
     }
 
-    // 1C-3. Additive Sky-Beams, Sprint Trails & Nature Particles
     gl.blendFunc(gl.SRC_ALPHA, gl.ONE);
-
     if (monoCount > 0) {
       gl.useProgram(this.progBeam.program);
       gl.uniformMatrix4fv(this.progBeam.u.uViewProj, false, this.viewProj);
@@ -811,7 +946,6 @@ export class UE5Engine {
       gl.drawArrays(gl.POINTS, 0, this.rpg.trailCount);
     }
 
-    // Dandelions, Sakura/Maple Petals & Elemental Wisps
     gl.useProgram(this.progNiagara.program);
     gl.uniformMatrix4fv(this.progNiagara.u.uViewProj, false, this.viewProj);
     gl.uniform3fv(this.progNiagara.u.uCameraPos, this.cameraPos);
@@ -823,7 +957,7 @@ export class UE5Engine {
     gl.depthMask(true);
     gl.disable(gl.BLEND);
 
-    // ==================== PASS 2-4: DAYLIGHT-CALIBRATED HDR BLOOM & ACES ====================
+    // ==================== PASS 2-5: BLOOM -> GOD-RAYS + ACES -> FXAA 3.11 ====================
     gl.disable(gl.DEPTH_TEST);
 
     gl.bindFramebuffer(gl.FRAMEBUFFER, this.bloomA.fbo);
@@ -832,7 +966,7 @@ export class UE5Engine {
     gl.activeTexture(gl.TEXTURE0);
     gl.bindTexture(gl.TEXTURE_2D, this.hdrTarget.tex);
     gl.uniform1i(this.progBright.u.uScene, 0);
-    gl.uniform1f(this.progBright.u.uThreshold, 1.38 - 0.50 * this.nightFactor);
+    gl.uniform1f(this.progBright.u.uThreshold, 1.32 - 0.48 * this.nightFactor);
     gl.bindVertexArray(this.emptyVao);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
 
@@ -850,19 +984,47 @@ export class UE5Engine {
       gl.drawArrays(gl.TRIANGLES, 0, 3);
     }
 
-    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
-    gl.viewport(0, 0, this.canvas.width, this.canvas.height);
+    // Project Sun position to screen UV for crepuscular volumetric God-Rays
+    const swx = this.cameraPos[0] + sunDir[0] * 220.0;
+    const swy = this.cameraPos[1] + sunDir[1] * 220.0;
+    const swz = this.cameraPos[2] + sunDir[2] * 220.0;
+    const scx = this.viewProj[0] * swx + this.viewProj[4] * swy + this.viewProj[8] * swz + this.viewProj[12];
+    const scy = this.viewProj[1] * swx + this.viewProj[5] * swy + this.viewProj[9] * swz + this.viewProj[13];
+    const scw = this.viewProj[3] * swx + this.viewProj[7] * swy + this.viewProj[11] * swz + this.viewProj[15];
+    const camFwdX = this.cameraTarget[0] - this.cameraPos[0];
+    const camFwdY = this.cameraTarget[1] - this.cameraPos[1];
+    const camFwdZ = this.cameraTarget[2] - this.cameraPos[2];
+    const camLen = Math.hypot(camFwdX, camFwdY, camFwdZ) || 1;
+    const sunForward = clamp((camFwdX * sunDir[0] + camFwdY * sunDir[1] + camFwdZ * sunDir[2]) / camLen, 0.0, 1.0);
+    const sunScreenU = scw > 0.01 ? (scx / scw) * 0.5 + 0.5 : 0.5;
+    const sunScreenV = scw > 0.01 ? (scy / scw) * 0.5 + 0.5 : 0.5;
+
+    // Pass 4: Composite (Bloom + Volumetric Sun God-Rays + Split-Tone Genshin ACES) -> ldrTarget
+    gl.bindFramebuffer(gl.FRAMEBUFFER, this.ldrTarget.fbo);
+    gl.viewport(0, 0, this.ldrTarget.w, this.ldrTarget.h);
     gl.useProgram(this.progComposite.program);
     gl.activeTexture(gl.TEXTURE0);
     gl.bindTexture(gl.TEXTURE_2D, this.hdrTarget.tex);
     gl.uniform1i(this.progComposite.u.uScene, 0);
-    gl.activeTexture(gl.TEXTURE1);
+    gl.activeTexture(gl.TEXTURE6);
     gl.bindTexture(gl.TEXTURE_2D, this.bloomA.tex);
-    gl.uniform1i(this.progComposite.u.uBloom, 1);
+    gl.uniform1i(this.progComposite.u.uBloom, 6);
+    gl.uniform3fv(this.progComposite.u.uSunColor, this.palette.sunColor);
+    gl.uniform2f(this.progComposite.u.uSunScreenUv, sunScreenU, sunScreenV);
+    gl.uniform1f(this.progComposite.u.uSunForward, sunForward);
     gl.uniform1f(this.progComposite.u.uExposure, this.exposure);
     gl.uniform1f(this.progComposite.u.uBloomIntensity, this.bloomIntensity);
     gl.uniform1f(this.progComposite.u.uNightFactor, this.nightFactor);
     gl.uniform1f(this.progComposite.u.uReaderDim, this.readerDim);
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+
+    // Pass 5: Crisp FXAA 3.11 Edge Smoothing -> Default Screen Framebuffer!
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    gl.viewport(0, 0, this.canvas.width, this.canvas.height);
+    gl.useProgram(this.progFxaa.program);
+    gl.activeTexture(gl.TEXTURE0);
+    gl.bindTexture(gl.TEXTURE_2D, this.ldrTarget.tex);
+    gl.uniform1i(this.progFxaa.u.uLdr, 0);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
 
     if (this.rpg?.active && this.rpgHud) {

@@ -734,60 +734,39 @@ export function buildWorldLandmarksMesh() {
     mb.addRotatedBox(mx, islY + 7.15, mz, 4.55, 0.42, 0.58, -a0 - Math.PI * 0.125, 3240 + i, 12, 0.10, 0.96);
   }
 
-  // 3. Mondstadt Windmill Tower overlooking Qinglan Meadow (84.0, -34.0)
+  // 3. Mondstadt Windmill Tower overlooking Qinglan Meadow (84.0, -34.0) — sails animated separately!
   const wmX = 84.0, wmZ = -34.0;
   const wmY = sampleTerrainHeight(wmX, wmZ);
-  mb.addPrism(wmX, wmY - 0.8, wmZ, 3.8, 3.0, 3.4, 10, 3300, 12, 0.0, 0.92);
+  mb.addPrism(wmX, wmY - 0.9, wmZ, 3.85, 3.05, 3.5, 10, 3300, 12, 0.0, 0.92);
   mb.addPrism(wmX, wmY + 2.5, wmZ, 2.95, 2.25, 9.6, 10, 3301, 12, 0.0, 0.96);
-  mb.addPrism(wmX, wmY + 12.0, wmZ, 2.75, 0.25, 4.2, 10, 3302, 11, 0.0, 0.94); // timber conical roof
-  // Windmill warm glowing window & 4 angled timber sails facing the central lake
+  mb.addPrism(wmX, wmY + 12.0, wmZ, 2.85, 0.25, 4.3, 10, 3302, 11, 0.0, 0.94); // timber conical roof
   const wmYaw = Math.atan2(-wmX, -wmZ);
-  const hubX = wmX + Math.sin(wmYaw) * 2.75;
-  const hubZ = wmZ + Math.cos(wmYaw) * 2.75;
+  const hubX = wmX + Math.sin(wmYaw) * 2.65;
+  const hubZ = wmZ + Math.cos(wmYaw) * 2.65;
   const hubY = wmY + 10.6;
-  mb.addBox(hubX, hubY, hubZ, 0.85, 0.85, 0.85, 3303, 11, 0.0, 0.95);
-  for (let b = 0; b < 4; b++) {
-    const ba = b * Math.PI * 0.5 + 0.35;
-    const bx = Math.cos(ba) * 4.4;
-    const by = Math.sin(ba) * 4.4;
-    // Sail spar offset perpendicular to hub normal
-    const rightX = Math.cos(wmYaw), rightZ = -Math.sin(wmYaw);
-    for (let s = 1; s <= 4; s++) {
-      const f = s / 4.2;
-      mb.addRotatedBox(
-        hubX + rightX * bx * f,
-        hubY + by * f,
-        hubZ + rightZ * bx * f,
-        1.15,
-        1.55,
-        0.16,
-        wmYaw,
-        3310 + b,
-        s % 2 === 0 ? 12 : 11,
-        0.0,
-        0.96
-      );
-    }
-  }
+  mb.addBox(hubX, hubY, hubZ, 0.78, 0.78, 0.78, 3303, 11, 0.0, 0.95);
   colliders.push({ x: wmX, z: wmZ, r: 3.9 });
 
-  // 4. 4 Mossy Ruined Stone Arches framing scenic trail entries (walk cleanly underneath!)
+  // 4. 4 Mossy Ruined Stone Arches framing scenic trail entries (walk cleanly underneath, grounded deep on slopes!)
   const archAngles = [-Math.PI * 0.5, -Math.PI * 0.1, Math.PI * 0.3, Math.PI * 0.7];
   archAngles.forEach((ang, idx) => {
     const r = 51.0;
     const ax = Math.cos(ang) * r;
     const az = Math.sin(ang) * r;
-    const ay = sampleTerrainHeight(ax, az);
     const rx = -Math.sin(ang), rz = Math.cos(ang);
     const halfSpan = 3.2;
-    for (const side of [-1, 1]) {
-      const px = ax + rx * side * halfSpan;
-      const pz = az + rz * side * halfSpan;
-      mb.addPrism(px, ay - 0.5, pz, 0.72, 0.56, 5.4, 6, 3400 + idx, 12, 0.0, 0.90);
+    const pLx = ax - rx * halfSpan, pLz = az - rz * halfSpan;
+    const pRx = ax + rx * halfSpan, pRz = az + rz * halfSpan;
+    const topY = Math.max(sampleTerrainHeight(pLx, pLz), sampleTerrainHeight(pRx, pRz), sampleTerrainHeight(ax, az)) + 4.9;
+    for (const [px, pz] of [[pLx, pLz], [pRx, pRz]]) {
+      const baseY = sampleTerrainHeight(px, pz) - 1.8;
+      mb.addPrism(px, baseY, pz, 0.74, 0.56, Math.max(2.0, topY - baseY), 6, 3400 + idx, 12, 0.0, 0.90);
       colliders.push({ x: px, z: pz, r: 0.78 });
     }
-    mb.addRotatedBox(ax, ay + 5.05, az, halfSpan * 2.35, 0.72, 0.95, -ang + Math.PI * 0.5, 3410 + idx, 12, 0.0, 0.94);
-    mb.addRotatedBox(ax, ay + 5.65, az, halfSpan * 1.65, 0.42, 0.68, -ang + Math.PI * 0.5, 3420 + idx, 4, 0.32, 0.98);
+    // Align local +X across (rx, rz) = (-sin(ang), cos(ang)) -> yaw = -(ang + PI/2)
+    const archYaw = -(ang + Math.PI * 0.5);
+    mb.addRotatedBox(ax, topY + 0.32, az, halfSpan * 2.35, 0.72, 0.95, archYaw, 3410 + idx, 12, 0.0, 0.94);
+    mb.addRotatedBox(ax, topY + 0.88, az, halfSpan * 1.65, 0.42, 0.68, archYaw, 3420 + idx, 4, 0.32, 0.98);
   });
 
   // 5. 14 Trailside Stone Lanterns (lining South Promenade & Autumn Maple Path)
@@ -815,44 +794,192 @@ function addStoneLantern(mb, x, y, z, seed) {
   mb.addPrism(x, y + 1.72, z, 0.50, 0.06, 0.38, 6, seed, 12, 0.0, 0.95);
 }
 
-/**
- * Instanced Broadleaf / Maple / Ginkgo / Sakura Tree Mesh (trunk + 5 lush canopy clusters)
- * Vertex layout:
- *   loc 0: aPosition (vec3)
- *   loc 1: aNormal   (vec3)
- *   loc 2: aUv       (vec2: x=shade, y=windWeight)
- *   loc 3: aMeta     (vec4: x=isFoliage [0 trunk, 1 canopy], y=shade, z=windWeight, w=ao)
- */
-export function buildBroadleafTreeMesh() {
-  const mb = new MeshBuilder();
-  // Grounded tapered organic trunk + flared root base reaching deep into canopy (isFoliage = 0)
-  mb.addPrism(0, -0.85, 0, 0.48, 0.25, 2.85, 7, 0, 11, 0.0, 0.88);
-  mb.addPrism(0.06, 1.85, -0.04, 0.24, 0.14, 1.85, 6, 0, 11, 0.0, 0.92);
+export function getWindmillHub() {
+  const wmX = 84.0, wmZ = -34.0;
+  const wmY = sampleTerrainHeight(wmX, wmZ);
+  const yaw = Math.atan2(-wmX, -wmZ);
+  return {
+    x: wmX + Math.sin(yaw) * 2.95,
+    y: wmY + 10.6,
+    z: wmZ + Math.cos(yaw) * 2.95,
+    yaw,
+  };
+}
 
-  // 5 layered fluffy Genshin canopy clusters (isFoliage = 1)
-  mb.addSphereCluster(0.0, 4.45, 0.0, 2.25, 1.55, 2.20, 1, 11, 1.0, 0.98, 1);
-  mb.addSphereCluster(-1.35, 3.65, 0.72, 1.48, 1.15, 1.42, 1, 11, 0.82, 0.92, 1);
-  mb.addSphereCluster(1.40, 3.85, -0.58, 1.52, 1.18, 1.45, 1, 11, 0.88, 0.94, 1);
-  mb.addSphereCluster(0.28, 3.55, 1.38, 1.32, 1.02, 1.28, 1, 11, 0.75, 0.90, 1);
-  mb.addSphereCluster(-0.42, 5.25, -0.35, 1.45, 1.05, 1.40, 1, 11, 1.15, 1.0, 1);
+/**
+ * Separate Rotating Mondstadt Windmill Sails (centered at local origin, spins in XY plane around +Z)
+ */
+export function buildWindmillSailsMesh() {
+  const mb = new MeshBuilder();
+  mb.addBox(0, 0, 0, 0.65, 0.65, 0.65, 3350, 11, 0.0, 0.95);
+  for (let b = 0; b < 4; b++) {
+    const ang = b * Math.PI * 0.5;
+    const c = Math.cos(ang), s = Math.sin(ang);
+    const xf = (lx, ly, lz) => [lx * c - ly * s, lx * s + ly * c, lz];
+    const pushQuad = (a, bPt, cPt, d, matId) => {
+      mb.addFlatTriangle(a, bPt, cPt, 3351 + b, matId, 0.0, 0.96);
+      mb.addFlatTriangle(a, cPt, d, 3351 + b, matId, 0.0, 0.96);
+    };
+    // Main timber spar (length 5.6m)
+    const s0 = xf(0.25, -0.10, 0.14), s1 = xf(5.6, -0.07, 0.14), s2 = xf(5.6, 0.07, 0.14), s3 = xf(0.25, 0.10, 0.14);
+    const sb0 = xf(0.25, -0.10, -0.14), sb1 = xf(5.6, -0.07, -0.14), sb2 = xf(5.6, 0.07, -0.14), sb3 = xf(0.25, 0.10, -0.14);
+    pushQuad(s0, s1, s2, s3, 11);
+    pushQuad(sb1, sb0, sb3, sb2, 11);
+    pushQuad(s3, s2, sb2, sb3, 11);
+    pushQuad(sb0, sb1, s1, s0, 11);
+
+    // Cream canvas lattice sail panel attached along spar
+    const c0 = xf(1.15, 0.08, 0.06), c1 = xf(5.45, 0.06, 0.06), c2 = xf(5.45, 1.38, -0.18), c3 = xf(1.15, 1.24, -0.18);
+    pushQuad(c0, c1, c2, c3, 12);
+    pushQuad(c1, c0, c3, c2, 12);
+  }
   return mb.build();
 }
 
 /**
- * Instanced Alpine Pine / Highland Cypress Tree Mesh (3 ruffled foliage tiers)
+ * Helper: Organic tapered limb connecting point A to point B cleanly
+ */
+function addTaperedLimb(mb, a, b, rA, rB, sides, matId, ao = 0.90) {
+  const dx = b[0] - a[0], dy = b[1] - a[1], dz = b[2] - a[2];
+  const len = Math.hypot(dx, dy, dz) || 1;
+  const dir = [dx / len, dy / len, dz / len];
+  const up = Math.abs(dir[1]) > 0.95 ? [1, 0, 0] : [0, 1, 0];
+  let ux = up[1] * dir[2] - up[2] * dir[1];
+  let uy = up[2] * dir[0] - up[0] * dir[2];
+  let uz = up[0] * dir[1] - up[1] * dir[0];
+  const uLen = Math.hypot(ux, uy, uz) || 1;
+  ux /= uLen; uy /= uLen; uz /= uLen;
+  const vx = dir[1] * uz - dir[2] * uy;
+  const vy = dir[2] * ux - dir[0] * uz;
+  const vz = dir[0] * uy - dir[1] * ux;
+
+  for (let i = 0; i < sides; i++) {
+    const a0 = (i / sides) * Math.PI * 2;
+    const a1 = ((i + 1) / sides) * Math.PI * 2;
+    const c0 = Math.cos(a0), s0 = Math.sin(a0);
+    const c1 = Math.cos(a1), s1 = Math.sin(a1);
+    const p00 = [a[0] + (ux * c0 + vx * s0) * rA, a[1] + (uy * c0 + vy * s0) * rA, a[2] + (uz * c0 + vz * s0) * rA];
+    const p10 = [a[0] + (ux * c1 + vx * s1) * rA, a[1] + (uy * c1 + vy * s1) * rA, a[2] + (uz * c1 + vz * s1) * rA];
+    const p01 = [b[0] + (ux * c0 + vx * s0) * rB, b[1] + (uy * c0 + vy * s0) * rB, b[2] + (uz * c0 + vz * s0) * rB];
+    const p11 = [b[0] + (ux * c1 + vx * s1) * rB, b[1] + (uy * c1 + vy * s1) * rB, b[2] + (uz * c1 + vz * s1) * rB];
+    const u0 = i / sides, u1 = (i + 1) / sides;
+    mb.addFlatTriangle(p00, p11, p10, 0, matId, 0.0, ao, [u0, 0], [u1, 1], [u1, 0]);
+    mb.addFlatTriangle(p00, p01, p11, 0, matId, 0.0, ao, [u0, 0], [u0, 1], [u1, 1]);
+  }
+}
+
+/**
+ * Helper: Curved 2-segment Alpha-Cutout Foliage Card with Bent Canopy-Sphere Normals (Genshin / BotW secret!)
+ */
+function addFoliageCard(mb, cx, cy, cz, width, height, yaw, pitch, crownCenter, windWeight, ao) {
+  const cyaw = Math.cos(yaw), syaw = Math.sin(yaw);
+  const cp = Math.cos(pitch), sp = Math.sin(pitch);
+  const xf = (lx, ly, lz) => {
+    const py = ly * cp - lz * sp;
+    const pz = ly * sp + lz * cp;
+    return [cx + lx * cyaw - pz * syaw, cy + py, cz + lx * syaw + pz * cyaw];
+  };
+  const hw = width * 0.5, hh = height * 0.5, bow = -0.22 * width;
+  const v = [
+    xf(-hw, -hh, bow), xf(0, -hh, 0), xf(hw, -hh, bow),
+    xf(-hw, hh, bow), xf(0, hh, 0), xf(hw, hh, bow),
+  ];
+  const uvs = [
+    [0.0, 0.0], [0.5, 0.0], [1.0, 0.0],
+    [0.0, 1.0], [0.5, 1.0], [1.0, 1.0],
+  ];
+  // Bent canopy-sphere normals so light wraps seamlessly across the entire foliage crown!
+  const norms = v.map((p) => {
+    const dx = p[0] - crownCenter[0];
+    const dy = p[1] - crownCenter[1];
+    const dz = p[2] - crownCenter[2];
+    const dLen = Math.hypot(dx, dy, dz) || 1;
+    return normalizeVec([(dx / dLen) * 0.80, (dy / dLen) * 0.72 + 0.36, (dz / dLen) * 0.80]);
+  });
+  const radialShade = v.map((p) => {
+    const hNorm = Math.max(0.28, Math.min(1.0, 0.52 + (p[1] - crownCenter[1]) * 0.24));
+    return hNorm;
+  });
+  const tri = (i0, i1, i2) => {
+    mb.addTriangle(
+      v[i0], v[i1], v[i2],
+      norms[i0], norms[i1], norms[i2],
+      uvs[i0], uvs[i1], uvs[i2],
+      1, radialShade[i0], windWeight, windWeight, windWeight,
+      ao * radialShade[i0], ao * radialShade[i1], ao * radialShade[i2]
+    );
+  };
+  tri(0, 1, 4); tri(0, 4, 3);
+  tri(1, 2, 5); tri(1, 5, 4);
+}
+
+/**
+ * Instanced Genshin Alpha-Cutout Broadleaf / Maple / Ginkgo / Sakura Tree Mesh
+ * - Organic curved trunk + 3 tilted forked boughs
+ * - 32 intersecting bowed alpha-cutout foliage cards with bent canopy-sphere normals!
+ */
+export function buildBroadleafTreeMesh() {
+  const mb = new MeshBuilder();
+  // Organic flared curved trunk + 3 continuous angled branches extending cleanly into crown lobes
+  addTaperedLimb(mb, [0, -0.90, 0], [0.06, 1.35, -0.04], 0.44, 0.25, 7, 11, 0.86);
+  addTaperedLimb(mb, [0.06, 1.30, -0.04], [-0.04, 3.05, 0.04], 0.25, 0.14, 6, 11, 0.90);
+  addTaperedLimb(mb, [0.02, 2.25, 0.0], [-1.25, 3.65, 0.65], 0.16, 0.07, 5, 11, 0.90);
+  addTaperedLimb(mb, [0.02, 2.40, 0.0], [1.30, 3.80, -0.52], 0.15, 0.07, 5, 11, 0.90);
+  addTaperedLimb(mb, [-0.02, 2.65, 0.02], [0.22, 3.65, 1.18], 0.14, 0.06, 5, 11, 0.90);
+
+  const crownCenter = [0.0, 4.15, 0.0];
+  const lobes = [
+    { x: 0.0, y: 4.55, z: 0.0, r: 1.35, s: 2.65, n: 8, w: 1.05, ao: 0.98 },
+    { x: -1.35, y: 3.75, z: 0.68, r: 0.95, s: 2.15, n: 6, w: 0.85, ao: 0.90 },
+    { x: 1.38, y: 3.92, z: -0.55, r: 0.98, s: 2.20, n: 6, w: 0.90, ao: 0.92 },
+    { x: 0.25, y: 3.65, z: 1.32, r: 0.90, s: 2.05, n: 6, w: 0.78, ao: 0.88 },
+    { x: -0.35, y: 5.35, z: -0.30, r: 0.85, s: 2.00, n: 6, w: 1.18, ao: 1.00 },
+  ];
+  let idx = 0;
+  for (const lb of lobes) {
+    for (let k = 0; k < lb.n; k++) {
+      idx++;
+      const a = (k / lb.n) * Math.PI * 2 + hash2(idx, 2.1) * 0.9;
+      const dist = lb.r * (0.25 + hash2(idx, 5.7) * 0.62);
+      const px = lb.x + Math.cos(a) * dist;
+      const py = lb.y + (hash2(idx, 8.3) - 0.45) * lb.r * 0.9;
+      const pz = lb.z + Math.sin(a) * dist;
+      const yaw = a + Math.PI * 0.5 + (hash2(idx, 3.9) - 0.5) * 1.2;
+      const pitch = (hash2(idx, 6.4) - 0.5) * 1.15;
+      const cardSz = lb.s * (0.84 + hash2(idx, 1.7) * 0.34);
+      addFoliageCard(mb, px, py, pz, cardSz, cardSz * 0.92, yaw, pitch, crownCenter, lb.w, lb.ao);
+    }
+  }
+  return mb.build();
+}
+
+/**
+ * Instanced Genshin Alpha-Cutout Highland Pine Tree Mesh
+ * - Tapered evergreen trunk + 30 angled pine-bough foliage cards in 5 descending radial whorls!
  */
 export function buildPineTreeMesh() {
   const mb = new MeshBuilder();
-  mb.addPrism(0, -0.35, 0, 0.34, 0.14, 3.2, 6, 0, 11, 0.0, 0.86);
-  // 4 layered evergreen tiers (isFoliage = 1)
-  const tiers = [
-    { y: 1.55, rBot: 2.15, rTop: 0.45, h: 2.15, w: 0.45, ao: 0.82 },
-    { y: 3.05, rBot: 1.78, rTop: 0.36, h: 2.05, w: 0.72, ao: 0.90 },
-    { y: 4.55, rBot: 1.32, rTop: 0.24, h: 1.90, w: 0.95, ao: 0.96 },
-    { y: 5.95, rBot: 0.84, rTop: 0.02, h: 1.65, w: 1.20, ao: 1.00 },
+  addTaperedLimb(mb, [0, -0.90, 0], [0.04, 3.4, -0.03], 0.34, 0.14, 6, 11, 0.85);
+  addTaperedLimb(mb, [0.04, 3.35, -0.03], [0, 7.1, 0], 0.14, 0.03, 5, 11, 0.92);
+
+  const crownCenter = [0.0, 4.4, 0.0];
+  const whorls = [
+    { y: 2.05, r: 1.45, sz: 2.35, count: 7, pitch: 0.42, w: 0.45, ao: 0.82 },
+    { y: 3.35, r: 1.22, sz: 2.10, count: 7, pitch: 0.48, w: 0.68, ao: 0.88 },
+    { y: 4.55, r: 0.95, sz: 1.80, count: 6, pitch: 0.54, w: 0.88, ao: 0.94 },
+    { y: 5.75, r: 0.65, sz: 1.45, count: 5, pitch: 0.60, w: 1.05, ao: 0.98 },
+    { y: 6.75, r: 0.28, sz: 1.15, count: 5, pitch: 0.72, w: 1.20, ao: 1.00 },
   ];
-  for (const t of tiers) {
-    mb.addPrism(0, t.y, 0, t.rBot, t.rTop, t.h, 7, 1, 11, t.w, t.ao);
+  let idx = 100;
+  for (const wh of whorls) {
+    for (let k = 0; k < wh.count; k++) {
+      idx++;
+      const a = (k / wh.count) * Math.PI * 2 + wh.y * 0.85;
+      const px = Math.cos(a) * wh.r;
+      const pz = Math.sin(a) * wh.r;
+      const py = wh.y + (hash2(idx, 4.4) - 0.5) * 0.35;
+      addFoliageCard(mb, px, py, pz, wh.sz, wh.sz * 0.88, -a + Math.PI * 0.5, wh.pitch, crownCenter, wh.w, wh.ao);
+    }
   }
   return mb.build();
 }
@@ -1073,34 +1200,35 @@ export function buildGrassMesh() {
     meta.push(isFlower, phase, isFlower, phase, isFlower, phase);
   };
 
-  // 5 lush fuller angled grass blades per tuft (vibrant Genshin meadow silhouette)
+  // 5 slender gracefully curved 3-segment Genshin grass blades per tuft (fine painterly silhouette!)
   const blades = [
-    { ang: 0.0, ox: 0.0, oz: 0.0, w: 0.13, h: 0.84, lean: 0.18, ph: 0.0 },
-    { ang: 1.05, ox: 0.14, oz: 0.08, w: 0.12, h: 0.74, lean: 0.20, ph: 1.4 },
-    { ang: 2.18, ox: -0.13, oz: 0.11, w: 0.125, h: 0.78, lean: 0.19, ph: 2.9 },
-    { ang: 3.45, ox: 0.04, oz: -0.14, w: 0.115, h: 0.68, lean: 0.16, ph: 4.5 },
-    { ang: 4.95, ox: -0.11, oz: -0.09, w: 0.11, h: 0.64, lean: 0.15, ph: 5.7 },
+    { ang: 0.00, ox: 0.00, oz: 0.00, w: 0.044, h: 0.68, lean: 0.24, ph: 0.0 },
+    { ang: 1.26, ox: 0.14, oz: 0.07, w: 0.040, h: 0.58, lean: 0.26, ph: 1.3 },
+    { ang: 2.48, ox: -0.13, oz: 0.10, w: 0.042, h: 0.64, lean: 0.25, ph: 2.7 },
+    { ang: 3.74, ox: 0.05, oz: -0.14, w: 0.038, h: 0.54, lean: 0.22, ph: 4.1 },
+    { ang: 5.02, ox: -0.11, oz: -0.10, w: 0.036, h: 0.50, lean: 0.20, ph: 5.5 },
   ];
   for (const b of blades) {
     const c = Math.cos(b.ang), s = Math.sin(b.ang);
-    const lx = (u, y, bend) => [
-      b.ox + u * c - bend * s,
-      y,
-      b.oz + u * s + bend * c,
-    ];
-    const bL = lx(-b.w, 0.0, 0.0), bR = lx(b.w, 0.0, 0.0);
-    const mL = lx(-b.w * 0.60, b.h * 0.54, b.lean * 0.36), mR = lx(b.w * 0.60, b.h * 0.54, b.lean * 0.36);
+    const lx = (u, y, bend) => [b.ox + u * c - bend * s, y, b.oz + u * s + bend * c];
+    const p0L = lx(-b.w, 0.0, 0.0), p0R = lx(b.w, 0.0, 0.0);
+    const p1L = lx(-b.w * 0.62, b.h * 0.36, b.lean * 0.18), p1R = lx(b.w * 0.62, b.h * 0.36, b.lean * 0.18);
+    const p2L = lx(-b.w * 0.28, b.h * 0.72, b.lean * 0.56), p2R = lx(b.w * 0.28, b.h * 0.72, b.lean * 0.56);
     const tip = lx(0.0, b.h, b.lean);
 
-    pushTri(bL, bR, mR, [0, 0], [1, 0], [1, 0.55], 0.0, b.ph);
-    pushTri(bL, mR, mL, [0, 0], [1, 0.55], [0, 0.55], 0.0, b.ph);
-    pushTri(mL, mR, tip, [0, 0.55], [1, 0.55], [0.5, 1.0], 0.0, b.ph);
+    pushTri(p0L, p0R, p1R, [0, 0.0], [1, 0.0], [1, 0.36], 0.0, b.ph);
+    pushTri(p0L, p1R, p1L, [0, 0.0], [1, 0.36], [0, 0.36], 0.0, b.ph);
+    pushTri(p1L, p1R, p2R, [0, 0.36], [1, 0.36], [1, 0.72], 0.0, b.ph);
+    pushTri(p1L, p2R, p2L, [0, 0.36], [1, 0.72], [0, 0.72], 0.0, b.ph);
+    pushTri(p2L, p2R, tip, [0, 0.72], [1, 0.72], [0.5, 1.0], 0.0, b.ph);
   }
 
-  // Optional crossed wildflower blossom quad atop center stem (collapsed in VS when flowerType == 0)
-  const fy = 0.86, fr = 0.16;
-  pushTri([-fr, fy - fr * 0.6, 0], [fr, fy - fr * 0.6, 0], [0, fy + fr, 0.04], [0, 0.85], [1, 0.85], [0.5, 1.0], 1.0, 0.5);
-  pushTri([0, fy - fr * 0.6, -fr], [0, fy - fr * 0.6, fr], [0.04, fy + fr, 0], [0, 0.85], [1, 0.85], [0.5, 1.0], 1.0, 0.5);
+  // Delicate small wildflower blossom bud (4-petal crossed diamond, NOT chunky pyramid!)
+  const fy = 0.66, fr = 0.068;
+  pushTri([-fr, fy, 0], [0, fy - fr * 0.55, 0], [0, fy + fr * 0.75, 0.02], [0, 0.9], [0.5, 0.85], [0.5, 1.0], 1.0, 0.5);
+  pushTri([0, fy - fr * 0.55, 0], [fr, fy, 0], [0, fy + fr * 0.75, 0.02], [0.5, 0.85], [1, 0.9], [0.5, 1.0], 1.0, 0.5);
+  pushTri([0, fy, -fr], [0, fy - fr * 0.55, 0], [0.02, fy + fr * 0.75, 0], [0, 0.9], [0.5, 0.85], [0.5, 1.0], 1.0, 0.5);
+  pushTri([0, fy - fr * 0.55, 0], [0, fy, fr], [0.02, fy + fr * 0.75, 0], [0.5, 0.85], [1, 0.9], [0.5, 1.0], 1.0, 0.5);
 
   return {
     positions: new Float32Array(positions),
@@ -1112,29 +1240,25 @@ export function buildGrassMesh() {
 }
 
 /**
- * 8,400 GPU-Instanced Grass & Wildflower Tufts across all sunlit meadows, shores & Blossom Island
- * Per-instance layout (8 floats):
- *   aInstPosScale  (x, y, z, scale)
- *   aInstGrassStyle (yaw, biomeId, flowerType [0 none, 1 white daisy, 2 gold sweetflower, 3 azure mint, 4 sakura], seed)
+ * 16,000 GPU-Instanced Slender Grass & Delicate Wildflower Tufts (80,000 wind-rippled blades!)
  */
-export function buildGrassInstances(maxCount = 12000) {
+export function buildGrassInstances(maxCount = 16000) {
   const data = new Float32Array(maxCount * 8);
   let count = 0;
   let iter = 0;
 
   while (count < maxCount && iter < maxCount * 5) {
     iter++;
-    // Stratified scenic distribution: extra dense around Blossom Island, South Lakefront & District Meadows!
     const u = hash2(iter * 1.17, 4.31);
     const ang = hash2(iter * 2.53, 9.17) * Math.PI * 2;
     let x, z;
-    if (u < 0.10) {
-      const rad = 6.2 + hash2(iter, 1.7) * 7.6;
+    if (u < 0.12) {
+      const rad = 6.0 + hash2(iter, 1.7) * 8.0;
       x = Math.cos(ang) * rad;
       z = Math.sin(ang) * rad;
-    } else if (u < 0.32) {
-      // Lush foreground lakefront & spawn meadow banks
-      const rad = 28.0 + hash2(iter * 1.9, 5.3) * 26.0;
+    } else if (u < 0.42) {
+      // Extra dense lush foreground lakefront & south meadow banks
+      const rad = 26.0 + hash2(iter * 1.9, 5.3) * 28.0;
       x = Math.cos(ang) * rad;
       z = Math.sin(ang) * rad;
     } else {
@@ -1146,7 +1270,6 @@ export function buildGrassInstances(maxCount = 12000) {
     const y = sampleTerrainHeight(x, z);
     if (y < WATER_Y + 0.18) continue;
 
-    // Skip paved road centers & steep cliffs (allow grass right up to road edges!)
     const { roadMask } = sampleRoadAndPlazaMask(x, z);
     if (roadMask > 0.56) continue;
     const hR = sampleTerrainHeight(x + 0.8, z);
@@ -1155,16 +1278,16 @@ export function buildGrassInstances(maxCount = 12000) {
     if (isNearBridgeOrPier(x, z, 1.1)) continue;
 
     const biome = getBiomeIdAt(x, z);
-    const sc = 0.88 + hash2(iter * 4.7, 6.1) * 0.82;
+    const sc = 0.78 + hash2(iter * 4.7, 6.1) * 0.68;
     const yaw = hash2(iter * 5.9, 1.3) * Math.PI * 2;
     const flRand = hash2(iter * 7.1, 8.9);
     let flowerType = 0;
-    if (flRand < 0.24) {
-      if (biome === 0) flowerType = flRand < 0.12 ? 4 : 2;
-      else if (biome === 2) flowerType = flRand < 0.12 ? 1 : 3;
+    if (flRand < 0.18) {
+      if (biome === 0) flowerType = flRand < 0.09 ? 4 : 2;
+      else if (biome === 2) flowerType = flRand < 0.09 ? 1 : 3;
       else if (biome === 3) flowerType = 2;
       else if (biome === 4) flowerType = 4;
-      else flowerType = flRand < 0.12 ? 1 : 3;
+      else flowerType = flRand < 0.09 ? 1 : 3;
     }
 
     const base = count * 8;

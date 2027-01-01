@@ -1,13 +1,12 @@
 /**
- * Pure-WebGL2 Genshin Impact x UE5 Stylized-PBR Shaders (GLSL ES 3.00)
- * - Sunlit Teyvat Sky Dome with Beer-Lambert Cumulus Clouds, Horizon Mountains & Time-of-Day
- * - Multi-Biome Splatting Terrain (Lush Grass, Sand Shores, Stratified Cliffs, Flagstone Roads, Cloud Shadows)
- * - Crystal Lake Water & Waterfall Cascade (Depth Absorption, Animated Foam, Sky Fresnel, Sun Glints)
- * - GPU-Instanced Multi-Species Trees (Wind Sway + Subsurface Sun Translucency)
- * - GPU-Instanced 8,400 Wind-Swaying Grass & Wildflower Tufts (Rolling Wind + Player Push-Aside)
- * - Instanced Mossy Boulders & Liyue Karst Pillars
- * - Dandelion Seeds, Sakura/Maple Petals & Seelie Elemental Wisps
- * - Daylight-Calibrated HDR ACES Filmic Bloom Pipeline
+ * Pixel-Level Genshin Impact Max-Settings WebGL2 Shaders (GLSL ES 3.00)
+ * - Pass 0: 2048x2048 Real-Time Directional Sun Shadow Map (w/ Alpha-Cutout Dappled Leaf Shadows)
+ * - Shared 9-Tap Poisson PCF Shadow Receiver + Genshin Iconic Cool-Indigo Shadow Tint
+ * - Procedural 256px/512px Mipmapped Albedo + Normal Maps (Triplanar Rock, Painterly Grass, Cobblestone, Timber)
+ * - Alpha-Cutout Painted Leaf-Card Foliage Shader w/ Bent Canopy Normals & Subsurface Sun Backlighting
+ * - Ground-Blended Slender Wind-Rippled Grass & Delicate Wildflowers Receiving Real-Time Shadows
+ * - Voronoi Caustic + Normal-Mapped Crystal Lake Water & Waterfall Cascade
+ * - Screen-Space Volumetric Sun God-Rays + Split-Tone Genshin ACES Color Grading + FXAA 3.11
  */
 
 const GLSL_NOISE = /* glsl */ `
@@ -41,9 +40,71 @@ float fbm4(vec2 p) {
 }
 
 float cloudShadowAt(vec2 xz, float t) {
-  vec2 uv = xz * 0.0095 + vec2(t * 0.011, -t * 0.008) * 18.0;
+  vec2 uv = xz * 0.009 + vec2(t * 0.011, -t * 0.008) * 18.0;
   float c = fbm4(uv);
-  return mix(0.66, 1.0, smoothstep(0.44, 0.66, c));
+  return mix(0.72, 1.0, smoothstep(0.45, 0.68, c));
+}
+
+vec3 biomeGrassPalette(vec2 xz) {
+  float r = length(xz);
+  float ang = atan(xz.y, xz.x);
+  float nMacro = fbm4(xz * 0.030 + vec2(3.1, -2.4));
+  float nMicro = noise2(xz * 0.36);
+
+  vec3 emerald = mix(vec3(0.13, 0.42, 0.16), vec3(0.38, 0.66, 0.17), nMacro * 0.72 + nMicro * 0.28);
+  vec3 pineTurf = mix(vec3(0.09, 0.30, 0.18), vec3(0.22, 0.47, 0.21), nMacro * 0.7 + nMicro * 0.3);
+  vec3 autumnTurf = mix(vec3(0.40, 0.34, 0.12), vec3(0.58, 0.42, 0.12), nMacro * 0.75 + nMicro * 0.25);
+  vec3 jadeTurf = mix(vec3(0.13, 0.39, 0.22), vec3(0.28, 0.54, 0.26), nMacro * 0.7 + nMicro * 0.3);
+  vec3 shoreMeadow = mix(vec3(0.15, 0.46, 0.20), vec3(0.34, 0.60, 0.22), nMacro * 0.7 + nMicro * 0.3);
+
+  float wPine = smoothstep(0.3, 0.85, cos(ang - (-1.5708)));
+  float wMeadow = smoothstep(0.3, 0.85, cos(ang - (-0.3142)));
+  float wMaple = smoothstep(0.3, 0.85, cos(ang - 0.9425));
+  float wKarst = smoothstep(0.3, 0.85, cos(ang - 2.1991));
+  float wCove = smoothstep(0.3, 0.85, cos(ang - (-2.8274)));
+
+  vec3 col = emerald;
+  col = mix(col, pineTurf, wPine * 0.78);
+  col = mix(col, emerald * vec3(1.06, 1.08, 0.95), wMeadow * 0.65);
+  col = mix(col, autumnTurf, wMaple * 0.85);
+  col = mix(col, jadeTurf, wKarst * 0.75);
+  col = mix(col, shoreMeadow, wCove * 0.65);
+
+  float isl = 1.0 - smoothstep(10.0, 18.0, r);
+  float petal = smoothstep(0.76, 0.90, noise2(xz * 1.15)) * isl;
+  col = mix(col, mix(vec3(0.20, 0.52, 0.20), vec3(0.95, 0.68, 0.78), petal * 0.52), isl);
+  return col;
+}
+`;
+
+const GLSL_SHADOW = /* glsl */ `
+uniform highp sampler2DShadow uTexShadow;
+uniform mat4 uLightViewProj;
+uniform float uShadowTexel;
+
+const vec2 POISSON_9[9] = vec2[9](
+  vec2(0.0, 0.0), vec2(-0.69, 0.41), vec2(0.54, 0.72),
+  vec2(-0.82, -0.36), vec2(0.18, -0.88), vec2(0.87, -0.22),
+  vec2(-0.24, 0.91), vec2(-0.41, -0.76), vec2(0.62, 0.14)
+);
+
+float sampleSunShadow(vec3 worldPos, vec3 N, vec3 L) {
+  float ndotl = max(dot(N, L), 0.0);
+  vec3 biased = worldPos + N * (0.09 + 0.18 * (1.0 - ndotl));
+  vec4 lp = uLightViewProj * vec4(biased, 1.0);
+  vec3 proj = (lp.xyz / max(abs(lp.w), 1e-4)) * 0.5 + 0.5;
+  if (proj.z > 0.998 || proj.z < 0.002) return 1.0;
+
+  float edgeDist = max(abs(proj.x - 0.5), abs(proj.y - 0.5));
+  float edgeFade = 1.0 - smoothstep(0.42, 0.495, edgeDist);
+  if (edgeFade <= 0.001) return 1.0;
+
+  float spread = uShadowTexel * 1.75;
+  float sum = 0.0;
+  for (int i = 0; i < 9; i++) {
+    sum += texture(uTexShadow, vec3(proj.xy + POISSON_9[i] * spread, proj.z - 0.00055));
+  }
+  return mix(1.0, sum / 9.0, edgeFade);
 }
 `;
 
@@ -57,7 +118,108 @@ void main() {
 }
 `;
 
-/* ===================== 1. TEYVAT ATMOSPHERIC SKY & VOLUMETRIC CLOUDS ===================== */
+/* ===================== 0. PASS 0: 2048x2048 DIRECTIONAL SUN SHADOW MAP SHADERS ===================== */
+export const SHADOW_DEPTH_VERT = /* glsl */ `#version 300 es
+precision highp float;
+layout(location = 0) in vec3 aPosition;
+uniform mat4 uLightViewProj;
+uniform mat4 uModel;
+void main() {
+  gl_Position = uLightViewProj * (uModel * vec4(aPosition, 1.0));
+}
+`;
+
+export const SHADOW_DEPTH_FRAG = /* glsl */ `#version 300 es
+precision highp float;
+void main() {}
+`;
+
+export const BOULDER_SHADOW_VERT = /* glsl */ `#version 300 es
+precision highp float;
+layout(location = 0) in vec3 aPosition;
+layout(location = 4) in vec4 aInstPosScale;
+layout(location = 5) in vec4 aInstStyle;
+uniform mat4 uLightViewProj;
+void main() {
+  float c = cos(aInstStyle.y), s = sin(aInstStyle.y);
+  vec3 lp = aPosition * vec3(aInstPosScale.w, aInstStyle.x, aInstPosScale.w);
+  vec3 wp = aInstPosScale.xyz + vec3(lp.x * c - lp.z * s, lp.y, lp.x * s + lp.z * c);
+  gl_Position = uLightViewProj * vec4(wp, 1.0);
+}
+`;
+
+export const TREE_SHADOW_VERT = /* glsl */ `#version 300 es
+precision highp float;
+layout(location = 0) in vec3 aPosition;
+layout(location = 2) in vec2 aUv;
+layout(location = 3) in vec4 aMeta;
+layout(location = 4) in vec4 aInstPosScale;
+layout(location = 5) in vec4 aInstTreeStyle;
+uniform mat4 uLightViewProj;
+uniform float uTime;
+out vec2 vUv;
+out float vIsFoliage;
+out float vSpecies;
+void main() {
+  float sc = aInstPosScale.w;
+  float c = cos(aInstTreeStyle.x), s = sin(aInstTreeStyle.x);
+  vec3 lp = aPosition * sc;
+  if (aMeta.x > 0.5) {
+    float ph = aInstTreeStyle.w * 6.2831 + aInstPosScale.x * 0.14 + aInstPosScale.z * 0.11;
+    float sway = (sin(uTime * 1.85 + ph) + 0.42 * sin(uTime * 3.1 - ph * 0.7)) * 0.11 * aMeta.z * sc;
+    lp.x += sway;
+    lp.z += sway * 0.58;
+  }
+  vec3 wp = aInstPosScale.xyz + vec3(lp.x * c - lp.z * s, lp.y, lp.x * s + lp.z * c);
+  vUv = aUv;
+  vIsFoliage = aMeta.x;
+  vSpecies = aInstTreeStyle.y;
+  gl_Position = uLightViewProj * vec4(wp, 1.0);
+}
+`;
+
+export const TREE_SHADOW_FRAG = /* glsl */ `#version 300 es
+precision highp float;
+precision highp sampler2DArray;
+in vec2 vUv;
+in float vIsFoliage;
+in float vSpecies;
+uniform sampler2DArray uTexLeafArray;
+void main() {
+  if (vIsFoliage > 0.5) {
+    float layer = (abs(vSpecies - 4.0) < 0.5 || vSpecies > 4.5) ? 1.0 : 0.0;
+    float a = texture(uTexLeafArray, vec3(vUv, layer)).a;
+    if (a < 0.42) discard;
+  }
+}
+`;
+
+export const MONOLITH_SHADOW_VERT = /* glsl */ `#version 300 es
+precision highp float;
+layout(location = 0) in vec3 aPosition;
+layout(location = 3) in vec4 aMeta;
+layout(location = 4) in vec4 aInstPosScale;
+layout(location = 5) in vec4 aInstColorState;
+layout(location = 6) in vec2 aInstFlags;
+uniform mat4 uLightViewProj;
+uniform float uTime;
+void main() {
+  float partId = aMeta.x;
+  vec3 lp = aPosition;
+  if (partId > 0.5 && partId < 1.5) {
+    float spin = uTime * (0.75 + aInstFlags.x * 1.45) + aInstFlags.y * 6.2831;
+    float bob = sin(uTime * 2.1 + aInstFlags.y * 6.2831) * 0.20;
+    float cs = cos(spin), sn = sin(spin);
+    lp = vec3(lp.x * cs - lp.z * sn, lp.y + 2.05 + bob + aInstFlags.x * 0.26, lp.x * sn + lp.z * cs);
+  } else if (partId > 1.5) {
+    lp = vec3(0.0);
+  }
+  vec3 wp = aInstPosScale.xyz + lp * aInstPosScale.w;
+  gl_Position = uLightViewProj * vec4(wp, 1.0);
+}
+`;
+
+/* ===================== 1. TEYVAT ATMOSPHERIC SKY & VOLUMETRIC CUMULUS CLOUDS ===================== */
 export const SKY_FRAG = /* glsl */ `#version 300 es
 precision highp float;
 in vec2 vUv;
@@ -84,56 +246,52 @@ void main() {
   vec3 sunDir = normalize(uSunDir);
   float sunDot = max(dot(rd, sunDir), 0.0);
 
-  // 3-stop Teyvat Sky Gradient
-  vec3 sky = mix(uSkyHorizon, uSkyMid, smoothstep(-0.04, 0.24, elev));
-  sky = mix(sky, uSkyZenith, smoothstep(0.18, 0.78, elev));
+  // Rich Cobalt-to-Aquamarine Teyvat Sky Gradient
+  vec3 sky = mix(uSkyHorizon, uSkyMid, smoothstep(-0.04, 0.22, elev));
+  sky = mix(sky, uSkyZenith, smoothstep(0.16, 0.76, elev));
 
-  // Warm Mie scatter & golden horizon glow near sun
-  float mieWide = pow(sunDot, 5.0) * (0.34 - 0.14 * uNightFactor);
-  float mieTight = pow(sunDot, 42.0) * (0.85 - 0.35 * uNightFactor);
+  // Warm Mie solar scattering halo + crisp solar disc
+  float mieWide = pow(sunDot, 5.0) * (0.36 - 0.16 * uNightFactor);
+  float mieTight = pow(sunDot, 44.0) * (0.95 - 0.40 * uNightFactor);
   sky += uSunColor * (mieWide + mieTight) * (0.65 + 0.35 * (1.0 - smoothstep(0.0, 0.45, elev)));
+  float sunDisc = smoothstep(0.9989, 0.9997, sunDot);
+  sky += uSunColor * sunDisc * mix(2.6, 1.5, uNightFactor);
 
-  // Crisp solar/lunar disc
-  float sunDisc = smoothstep(0.9990, 0.9997, sunDot);
-  sky += uSunColor * sunDisc * mix(2.2, 1.4, uNightFactor);
-
-  // Volumetric-style drifting Cumulus Clouds (Beer-Lambert self-shadow + silver lining)
+  // Painterly Billowing Genshin Cumulus Clouds (Beer-Lambert depth + silver-lining edge)
   if (rd.y > 0.015) {
-    vec2 cloudUv = rd.xz / (rd.y + 0.16) * 0.58 + vec2(uTime * 0.011, -uTime * 0.008);
+    vec2 cloudUv = rd.xz / (rd.y + 0.16) * 0.56 + vec2(uTime * 0.010, -uTime * 0.007);
     float n1 = fbm4(cloudUv * 1.15);
-    float n2 = fbm4(cloudUv * 2.4 - vec2(uTime * 0.005, 0.0));
-    float density = smoothstep(0.46, 0.80, n1 * 0.72 + n2 * 0.38);
+    float n2 = fbm4(cloudUv * 2.5 - vec2(uTime * 0.005, 0.0));
+    float density = smoothstep(0.45, 0.78, n1 * 0.72 + n2 * 0.38);
 
-    // Directional derivative toward sun for sunlit billowy cloud tops vs lavender-blue undersides
-    vec2 sunOff = sunDir.xz * 0.085;
-    float dSun = fbm4((cloudUv + sunOff) * 1.15) * 0.72 + fbm4((cloudUv + sunOff) * 2.4) * 0.38;
-    float lit = clamp((n1 * 0.72 + n2 * 0.38 - dSun) * 3.1 + 0.64, 0.0, 1.0);
-    float silver = pow(sunDot, 5.0) * (1.0 - density * 0.5) * 0.85 * (1.0 - uNightFactor * 0.7);
+    vec2 sunOff = sunDir.xz * 0.088;
+    float dSun = fbm4((cloudUv + sunOff) * 1.15) * 0.72 + fbm4((cloudUv + sunOff) * 2.5) * 0.38;
+    float lit = clamp((n1 * 0.72 + n2 * 0.38 - dSun) * 3.4 + 0.65, 0.0, 1.0);
+    float silver = pow(sunDot, 5.0) * (1.0 - density * 0.48) * 0.95 * (1.0 - uNightFactor * 0.7);
 
-    vec3 cloudShadowCol = mix(vec3(0.56, 0.69, 0.86), vec3(0.11, 0.16, 0.28), uNightFactor);
-    vec3 cloudLitCol = mix(vec3(1.06, 1.03, 0.97) * mix(vec3(1.0), uSunColor * 0.42, 0.55), vec3(0.32, 0.42, 0.64), uNightFactor);
-    vec3 cloudCol = mix(cloudShadowCol, cloudLitCol, lit) + uSunColor * silver * 0.35;
+    vec3 cloudShadowCol = mix(vec3(0.48, 0.64, 0.88), vec3(0.10, 0.15, 0.28), uNightFactor);
+    vec3 cloudLitCol = mix(vec3(1.12, 1.08, 1.00) * mix(vec3(1.0), uSunColor * 0.42, 0.50), vec3(0.32, 0.42, 0.64), uNightFactor);
+    vec3 cloudCol = mix(cloudShadowCol, cloudLitCol, lit) + uSunColor * silver * 0.38;
 
-    float horizonFade = smoothstep(0.015, 0.16, rd.y) * (1.0 - smoothstep(0.75, 0.98, rd.y) * 0.25);
-    sky = mix(sky, cloudCol, density * horizonFade * mix(0.88, 0.52, uNightFactor));
+    float horizonFade = smoothstep(0.015, 0.15, rd.y) * (1.0 - smoothstep(0.75, 0.98, rd.y) * 0.25);
+    sky = mix(sky, cloudCol, density * horizonFade * mix(0.92, 0.54, uNightFactor));
   }
 
-  // Distant Layered Liyue/Mondstadt Mountain Silhouettes near Horizon
+  // Distant Layered Liyue/Mondstadt Mountain Silhouettes
   float az = atan(rd.z, rd.x);
-  float mtnFar = 0.015 + 0.075 * fbm4(vec2(az * 2.4 + 3.1, 1.4));
-  float mtnNear = -0.01 + 0.052 * fbm4(vec2(az * 4.2 - 1.7, 5.2));
-  vec3 farCol = mix(uSkyHorizon * 0.86, uSkyMid * 0.75, 0.42);
-  vec3 nearCol = mix(uSkyHorizon * 0.68, vec3(0.18, 0.34, 0.42) * (1.0 - 0.75 * uNightFactor), 0.48);
+  float mtnFar = 0.015 + 0.082 * fbm4(vec2(az * 2.4 + 3.1, 1.4));
+  float mtnNear = -0.01 + 0.056 * fbm4(vec2(az * 4.2 - 1.7, 5.2));
+  vec3 farCol = mix(uSkyHorizon * 0.84, uSkyMid * 0.76, 0.45);
+  vec3 nearCol = mix(uSkyHorizon * 0.62, vec3(0.14, 0.30, 0.42) * (1.0 - 0.75 * uNightFactor), 0.54);
   sky = mix(sky, farCol, smoothstep(mtnFar + 0.012, mtnFar - 0.008, rd.y) * smoothstep(-0.10, 0.0, rd.y));
   sky = mix(sky, nearCol, smoothstep(mtnNear + 0.010, mtnNear - 0.006, rd.y) * smoothstep(-0.10, 0.0, rd.y));
 
-  // Twinkling Starfield at Night / Dusk
   if (uNightFactor > 0.05 && rd.y > 0.04) {
-    vec2 starUv = floor(rd.xz / (rd.y + 0.22) * 140.0);
+    vec2 starUv = floor(rd.xz / (rd.y + 0.22) * 145.0);
     float st = hash21(starUv);
     if (st > 0.992) {
       float tw = 0.55 + 0.45 * sin(uTime * 2.6 + st * 220.0);
-      sky += vec3(0.82, 0.92, 1.0) * tw * uNightFactor * smoothstep(0.04, 0.32, rd.y) * 1.65;
+      sky += vec3(0.82, 0.92, 1.0) * tw * uNightFactor * smoothstep(0.04, 0.32, rd.y) * 1.7;
     }
   }
 
@@ -141,7 +299,7 @@ void main() {
 }
 `;
 
-/* ===================== 2. MAIN SCENE VERT (TERRAIN, LANDMARKS, CORE, CHARACTER) ===================== */
+/* ===================== 2. MAIN SCENE & INSTANCED BOULDER VERTEX SHADERS ===================== */
 export const SCENE_VERT = /* glsl */ `#version 300 es
 precision highp float;
 
@@ -164,7 +322,6 @@ void main() {
   vec3 pos = aPosition;
   vec3 nrm = aNormal;
 
-  // Material 8: GPU-Simulated Flowing Adventurer Energy Cape
   if (abs(aMeta.y - 8.0) < 0.2) {
     float t = aUv.y;
     float billow = (0.14 + uCharSpeed * 0.065) * t * t;
@@ -184,7 +341,6 @@ void main() {
 }
 `;
 
-/* ===================== 2B. INSTANCED BOULDER & LIYUE KARST VERT ===================== */
 export const BOULDER_VERT = /* glsl */ `#version 300 es
 precision highp float;
 
@@ -192,8 +348,8 @@ layout(location = 0) in vec3 aPosition;
 layout(location = 1) in vec3 aNormal;
 layout(location = 2) in vec2 aUv;
 layout(location = 3) in vec4 aMeta;
-layout(location = 4) in vec4 aInstPosScale; // x, y, z, scaleXZ
-layout(location = 5) in vec4 aInstStyle;    // scaleY, yaw, isKarst, seed
+layout(location = 4) in vec4 aInstPosScale;
+layout(location = 5) in vec4 aInstStyle;
 
 uniform mat4 uViewProj;
 
@@ -207,8 +363,6 @@ void main() {
   vec3 sc = vec3(aInstPosScale.w, aInstStyle.x, aInstPosScale.w);
   vec3 lp = aPosition * sc;
   vec3 wp = aInstPosScale.xyz + vec3(lp.x * c - lp.z * s, lp.y, lp.x * s + lp.z * c);
-
-  // Correct non-uniform scale normal transform
   vec3 ln = normalize(aNormal / max(sc, vec3(0.01)));
   vec3 wn = normalize(vec3(ln.x * c - ln.z * s, ln.y, ln.x * s + ln.z * c));
 
@@ -220,9 +374,10 @@ void main() {
 }
 `;
 
-/* ===================== 3. GENSHIN STYLIZED-PBR SCENE FRAGMENT SHADER ===================== */
+/* ===================== 3. TEXTURED PBR + REAL-TIME SHADOW SCENE FRAGMENT SHADER ===================== */
 export const SCENE_FRAG = /* glsl */ `#version 300 es
 precision highp float;
+precision highp sampler2DArray;
 
 in vec3 vWorldPos;
 in vec3 vNormal;
@@ -231,6 +386,8 @@ in vec4 vMeta;
 
 out vec4 outColor;
 
+uniform sampler2DArray uTexTerrainAlbedo;
+uniform sampler2DArray uTexTerrainNormal;
 uniform vec3 uCameraPos;
 uniform vec3 uSunDir;
 uniform vec3 uSunColor;
@@ -247,6 +404,7 @@ uniform float uTime;
 const float PI = 3.14159265;
 
 ${GLSL_NOISE}
+${GLSL_SHADOW}
 
 float D_GGX(float NdotH, float r) {
   float a = max(r * r, 0.002);
@@ -264,43 +422,29 @@ vec3 F_Schlick(float cosT, vec3 F0) {
   return F0 + (1.0 - F0) * pow(clamp(1.0 - cosT, 0.0, 1.0), 5.0);
 }
 
-vec3 biomeGrassPalette(vec2 xz) {
-  float r = length(xz);
-  float ang = atan(xz.y, xz.x);
-  float nMacro = fbm4(xz * 0.032 + vec2(3.1, -2.4));
-  float nMicro = noise2(xz * 0.42);
+// Perturb world normal with tangent-space normal map on planar/triplanar surface
+vec3 perturbNormalXZ(vec3 baseN, vec3 mapN, float strength) {
+  vec3 t = mapN * 2.0 - 1.0;
+  return normalize(baseN + vec3(t.x * strength, 0.0, t.y * strength));
+}
 
-  // Smooth weights for each biome quadrant
-  vec3 emerald = mix(vec3(0.14, 0.42, 0.16), vec3(0.36, 0.62, 0.16), nMacro * 0.72 + nMicro * 0.28);
-  vec3 pineTurf = mix(vec3(0.10, 0.30, 0.18), vec3(0.22, 0.45, 0.20), nMacro * 0.7 + nMicro * 0.3);
-  vec3 autumnTurf = mix(vec3(0.42, 0.36, 0.13), vec3(0.58, 0.42, 0.12), nMacro * 0.75 + nMicro * 0.25);
-  vec3 jadeTurf = mix(vec3(0.14, 0.38, 0.22), vec3(0.28, 0.52, 0.26), nMacro * 0.7 + nMicro * 0.3);
-  vec3 shoreMeadow = mix(vec3(0.16, 0.46, 0.20), vec3(0.34, 0.58, 0.22), nMacro * 0.7 + nMicro * 0.3);
+void sampleTriplanar(vec3 wp, vec3 N, float layer, float scale, out vec3 col, out vec3 nPerturb) {
+  vec3 w = pow(abs(N), vec3(4.0));
+  w /= max(w.x + w.y + w.z, 1e-4);
+  vec3 cx = texture(uTexTerrainAlbedo, vec3(wp.zy * scale, layer)).rgb;
+  vec3 cy = texture(uTexTerrainAlbedo, vec3(wp.xz * scale, layer)).rgb;
+  vec3 cz = texture(uTexTerrainAlbedo, vec3(wp.xy * scale, layer)).rgb;
+  col = cx * w.x + cy * w.y + cz * w.z;
 
-  // Angular smooth blends matching the 5 outer zones + central blossom island
-  float wPine = smoothstep(0.3, 0.85, cos(ang - (-1.5708)));
-  float wMeadow = smoothstep(0.3, 0.85, cos(ang - (-0.3142)));
-  float wMaple = smoothstep(0.3, 0.85, cos(ang - 0.9425));
-  float wKarst = smoothstep(0.3, 0.85, cos(ang - 2.1991));
-  float wCove = smoothstep(0.3, 0.85, cos(ang - (-2.8274)));
-
-  vec3 col = emerald;
-  col = mix(col, pineTurf, wPine * 0.78);
-  col = mix(col, emerald * vec3(1.06, 1.08, 0.96), wMeadow * 0.65);
-  col = mix(col, autumnTurf, wMaple * 0.85);
-  col = mix(col, jadeTurf, wKarst * 0.75);
-  col = mix(col, shoreMeadow, wCove * 0.65);
-
-  // Central Blossom Island lush spring moss & fallen sakura petals
-  float isl = 1.0 - smoothstep(10.0, 18.0, r);
-  float petal = smoothstep(0.76, 0.90, noise2(xz * 1.15)) * isl;
-  col = mix(col, mix(vec3(0.22, 0.52, 0.21), vec3(0.95, 0.68, 0.78), petal * 0.55), isl);
-
-  return col;
+  vec3 nx = texture(uTexTerrainNormal, vec3(wp.zy * scale, layer)).rgb * 2.0 - 1.0;
+  vec3 ny = texture(uTexTerrainNormal, vec3(wp.xz * scale, layer)).rgb * 2.0 - 1.0;
+  vec3 nz = texture(uTexTerrainNormal, vec3(wp.xy * scale, layer)).rgb * 2.0 - 1.0;
+  nPerturb = normalize(N + vec3(ny.x * w.y + nz.x * w.z, nx.y * w.x + nz.y * w.z, nx.x * w.x + ny.y * w.y) * 0.55);
 }
 
 void main() {
-  vec3 N = normalize(vNormal);
+  vec3 geomN = normalize(vNormal);
+  vec3 N = geomN;
   vec3 V = normalize(uCameraPos - vWorldPos);
   vec3 sunDir = normalize(uSunDir);
   float matId = vMeta.y;
@@ -314,114 +458,127 @@ void main() {
   vec3 emissive = vec3(0.0);
 
   if (matId < 0.5) {
-    // 0: Multi-Biome Open-World Terrain
-    vec3 grass = biomeGrassPalette(vWorldPos.xz);
+    // 0: Hand-Painted Multi-Biome Terrain + Triplanar Liyue Cliffs + Cobblestone Flagstone Roads
+    vec2 gUv = vWorldPos.xz * 0.22;
+    vec3 grassTex = texture(uTexTerrainAlbedo, vec3(gUv, 0.0)).rgb;
+    vec3 grassMapN = texture(uTexTerrainNormal, vec3(gUv, 0.0)).rgb;
+    vec3 grass = biomeGrassPalette(vWorldPos.xz) * (0.68 + grassTex * 0.72);
+    vec3 grassN = perturbNormalXZ(geomN, grassMapN, 0.28);
 
-    // Stratified Liyue / Mondstadt Limestone Cliffs where slope is steep
-    float slope = 1.0 - clamp(N.y, 0.0, 1.0);
-    float cliffMask = smoothstep(0.14, 0.34, slope);
-    float strata = 0.5 + 0.5 * sin(vWorldPos.y * 2.4 + fbm4(vWorldPos.xz * 0.14) * 5.2);
-    vec3 rockWarm = mix(vec3(0.32, 0.29, 0.26), vec3(0.56, 0.49, 0.39), strata);
-    vec3 rockCool = mix(vec3(0.22, 0.25, 0.28), vec3(0.42, 0.44, 0.46), strata);
-    vec3 rockCol = mix(rockWarm, rockCool, smoothstep(75.0, 118.0, length(vWorldPos.xz)) * 0.42);
+    // Triplanar Stratified Liyue Limestone Cliffs
+    float slope = 1.0 - clamp(geomN.y, 0.0, 1.0);
+    float cliffMask = smoothstep(0.14, 0.33, slope);
+    vec3 rockTex, rockN;
+    sampleTriplanar(vWorldPos, geomN, 1.0, 0.14, rockTex, rockN);
+    float strata = 0.5 + 0.5 * sin(vWorldPos.y * 2.2 + fbm4(vWorldPos.xz * 0.14) * 4.5);
+    vec3 rockCol = rockTex * mix(vec3(0.58, 0.50, 0.40), vec3(0.84, 0.74, 0.58), strata);
+    rockCol = mix(rockCol, rockCol * vec3(0.76, 0.82, 0.90), smoothstep(78.0, 118.0, length(vWorldPos.xz)) * 0.42);
+
     albedo = mix(grass, rockCol, cliffMask);
-    roughness = mix(0.86, 0.72, cliffMask);
+    N = normalize(mix(grassN, rockN, cliffMask));
+    roughness = mix(0.86, 0.68, cliffMask);
 
-    // Warm Sandy & Pebble Shoreline near Starfell Lake (uWaterY = -0.80)
+    // Warm Sandy & Pebble Shoreline near Starfell Lake
     float shoreDist = vWorldPos.y - uWaterY;
     float sandMask = (1.0 - smoothstep(-0.1, 0.88, shoreDist)) * (1.0 - cliffMask * 0.75);
-    float pebble = noise2(vWorldPos.xz * 2.4);
-    vec3 sandDry = mix(vec3(0.68, 0.61, 0.45), vec3(0.76, 0.70, 0.54), pebble);
-    vec3 sandWet = sandDry * 0.58;
+    float pebble = noise2(vWorldPos.xz * 2.6);
+    vec3 sandDry = mix(vec3(0.68, 0.61, 0.45), vec3(0.78, 0.72, 0.56), pebble);
     float wet = 1.0 - smoothstep(-0.05, 0.24, shoreDist);
-    albedo = mix(albedo, mix(sandDry, sandWet, wet), sandMask);
-    roughness = mix(roughness, mix(0.80, 0.28, wet), sandMask);
+    albedo = mix(albedo, mix(sandDry, sandDry * 0.56, wet), sandMask);
+    roughness = mix(roughness, mix(0.78, 0.24, wet), sandMask);
 
-    // Natural Sunlit Cobblestone / Dirt Winding Trails (roadMask in vUv.x)
-    float road = smoothstep(0.18, 0.72, vUv.x) * (1.0 - cliffMask * 0.8) * smoothstep(-0.1, 0.4, shoreDist);
-    vec2 tileUv = vWorldPos.xz * 0.85;
-    float cobble = smoothstep(0.12, 0.28, abs(sin(tileUv.x * 3.14)) * abs(sin(tileUv.y * 3.14)));
-    vec3 pathCol = mix(vec3(0.46, 0.42, 0.35), vec3(0.66, 0.61, 0.50), cobble * 0.75 + noise2(vWorldPos.xz * 0.8) * 0.25);
-    albedo = mix(albedo, pathCol, road * 0.88);
-    roughness = mix(roughness, 0.74, road);
+    // Mondstadt Cobblestone Flagstone Roads (Layer 2 Albedo + Normal Map!)
+    float road = smoothstep(0.18, 0.72, vUv.x) * (1.0 - cliffMask * 0.82) * smoothstep(-0.1, 0.4, shoreDist);
+    if (road > 0.01) {
+      vec2 rUv = vWorldPos.xz * 0.34;
+      vec3 cobbleCol = texture(uTexTerrainAlbedo, vec3(rUv, 2.0)).rgb * vec3(0.82, 0.78, 0.70);
+      vec3 cobbleN = perturbNormalXZ(geomN, texture(uTexTerrainNormal, vec3(rUv, 2.0)).rgb, 0.45);
+      albedo = mix(albedo, cobbleCol, road * 0.90);
+      N = normalize(mix(N, cobbleN, road * 0.85));
+      roughness = mix(roughness, 0.66, road);
+    }
   } else if (matId < 1.5) {
-    // 1: Floating Obsidian-Gold Armor Shards & Satellite Nodes
     albedo = vec3(0.12, 0.16, 0.24);
-    metallic = 0.82;
-    roughness = 0.24;
+    metallic = 0.84;
+    roughness = 0.22;
     emissive = mix(vec3(0.18, 0.78, 1.0), vec3(1.0, 0.72, 0.26), 0.35) * emMask * 2.2;
   } else if (matId < 2.5) {
-    // 2: Brushed Champagne-Gold & Titanium Gyroscope Rings
-    albedo = vec3(0.82, 0.74, 0.54);
+    albedo = vec3(0.84, 0.75, 0.52);
     metallic = 0.88;
-    roughness = 0.22;
+    roughness = 0.20;
     emissive = vec3(0.32, 0.88, 1.0) * emMask * 2.4;
   } else if (matId < 3.5) {
-    // 3: Central Incandescent Server Core (Anemo-Cyan & Golden Energy)
-    float pulse = 0.82 + 0.18 * sin(uTime * 2.4 + vWorldPos.y * 2.2);
+    float pulse = 0.84 + 0.16 * sin(uTime * 2.4 + vWorldPos.y * 2.2);
     float fres = pow(1.0 - clamp(dot(N, V), 0.0, 1.0), 2.2);
-    albedo = vec3(0.18, 0.32, 0.48);
+    albedo = vec3(0.16, 0.32, 0.50);
     metallic = 0.55;
     roughness = 0.18;
-    emissive = mix(vec3(0.14, 0.82, 1.0), vec3(1.0, 0.78, 0.32), fres) * (1.85 * pulse);
+    emissive = mix(vec3(0.14, 0.84, 1.0), vec3(1.0, 0.80, 0.32), fres) * (1.85 * pulse);
   } else if (matId < 4.5) {
-    // 4: Genshin Teleport Waypoint Shrine Spire & Resonance Crystal
-    albedo = vec3(0.72, 0.74, 0.78);
-    metallic = 0.35;
+    vec3 stCol, stN;
+    sampleTriplanar(vWorldPos, geomN, 2.0, 0.45, stCol, stN);
+    albedo = stCol * vec3(0.88, 0.89, 0.92);
+    N = stN;
+    metallic = 0.28;
     roughness = 0.38;
     float pulse = 0.78 + 0.22 * sin(uTime * 3.0 + vMeta.x);
     emissive = vec3(0.22, 0.86, 1.0) * emMask * 2.5 * pulse;
   } else if (matId < 7.5) {
-    // 7: Playable Adventurer Armor (Ivory-Titanium + Slate Blue + Glowing Cyan Gem)
-    albedo = vec3(0.20, 0.25, 0.34);
-    metallic = 0.62;
+    // 7: Genshin Traveler-Inspired Adventurer Armor (Crisp Ivory-Slate + Gold Trim + Glowing Gem)
+    albedo = vec3(0.22, 0.28, 0.40);
+    metallic = 0.55;
     roughness = 0.30;
     float pulse = 0.85 + 0.15 * sin(uTime * 3.6);
     emissive = mix(vec3(0.22, 0.88, 1.0), vec3(1.0, 0.78, 0.30), 0.25) * emMask * 2.4 * pulse;
   } else if (matId < 8.5) {
-    // 8: Adventurer Flowing Scarf / Energy Cape (Cerulean-Teal + Gold Trim)
+    // 8: Flowing Cerulean-Teal Scarf / Energy Cape with Golden Trim
     float t = vUv.y;
-    albedo = mix(vec3(0.08, 0.26, 0.44), vec3(0.18, 0.62, 0.84), t);
-    metallic = 0.12;
-    roughness = 0.52;
+    albedo = mix(vec3(0.08, 0.28, 0.48), vec3(0.18, 0.68, 0.88), t);
+    metallic = 0.10;
+    roughness = 0.50;
     float edge = smoothstep(0.36, 0.50, abs(vUv.x - 0.5));
     float hem = smoothstep(0.78, 1.0, t);
-    emissive = mix(vec3(0.18, 0.78, 1.0), vec3(1.0, 0.80, 0.34), edge) * (edge * 0.75 + hem * 0.95);
+    emissive = mix(vec3(0.18, 0.82, 1.0), vec3(1.0, 0.82, 0.34), edge) * (edge * 0.82 + hem * 0.95);
   } else if (matId < 10.5) {
-    // 10: Instanced Mossy Boulders & Liyue Karst Pillars
-    float isKarst = vUv.x;
-    float strata = 0.5 + 0.5 * sin(vWorldPos.y * 1.9 + fbm4(vWorldPos.xz * 0.25) * 4.0);
-    vec3 limestone = mix(vec3(0.34, 0.31, 0.28), vec3(0.58, 0.51, 0.40), strata);
-    vec3 karstCol = mix(vec3(0.28, 0.30, 0.31), vec3(0.50, 0.46, 0.38), strata);
-    vec3 rock = mix(limestone, karstCol, isKarst);
-    float moss = smoothstep(0.52, 0.84, N.y) * smoothstep(0.25, 0.75, noise2(vWorldPos.xz * 0.45 + vMeta.x * 7.0));
-    albedo = mix(rock, vec3(0.18, 0.44, 0.18), moss * 0.82);
-    roughness = mix(0.74, 0.88, moss);
+    // 10: Triplanar Textured Mossy Boulders & Liyue Karst Stone Spires
+    vec3 rTex, rN;
+    sampleTriplanar(vWorldPos, geomN, 1.0, 0.22, rTex, rN);
+    float moss = smoothstep(0.50, 0.84, geomN.y) * smoothstep(0.22, 0.76, noise2(vWorldPos.xz * 0.45 + vMeta.x * 7.0));
+    albedo = mix(rTex * vec3(0.78, 0.72, 0.62), vec3(0.18, 0.46, 0.18), moss * 0.84);
+    N = normalize(mix(rN, geomN, moss * 0.5));
+    roughness = mix(0.70, 0.88, moss);
   } else if (matId < 11.5) {
-    // 11: Warm Weathered Timber (Bridges, Pier, Windmill Sails)
-    float grain = 0.5 + 0.5 * sin((vWorldPos.x + vWorldPos.z) * 5.2 + noise2(vWorldPos.xz * 1.6) * 2.5);
-    albedo = mix(vec3(0.34, 0.22, 0.13), vec3(0.49, 0.33, 0.19), grain);
-    roughness = 0.78;
+    // 11: Textured Weathered Timber Planks (Bridges, Pier, Windmill Roof & Spars)
+    vec3 wTex, wN;
+    sampleTriplanar(vWorldPos, geomN, 3.0, 0.48, wTex, wN);
+    albedo = wTex * vec3(0.84, 0.72, 0.58);
+    N = wN;
+    roughness = 0.74;
   } else if (matId < 12.5) {
-    // 12: Warm Carved Mondstadt Sandstone (Pavilion, Stone Arch Bridge, Ruins, Windmill Tower)
-    float blockN = noise2(vWorldPos.xz * 1.3 + vWorldPos.y * 1.1);
-    vec3 stone = mix(vec3(0.46, 0.44, 0.39), vec3(0.62, 0.59, 0.52), blockN);
-    float moss = smoothstep(0.68, 0.92, N.y) * smoothstep(0.42, 0.80, noise2(vWorldPos.xz * 0.55));
-    albedo = mix(stone, vec3(0.18, 0.42, 0.18), moss * 0.48);
-    roughness = 0.72;
+    // 12: Textured Carved Mondstadt Sandstone Masonry (Pavilion, Stone Arch Bridge, Ruins, Windmill)
+    vec3 sTex, sN;
+    sampleTriplanar(vWorldPos, geomN, 2.0, 0.38, sTex, sN);
+    float moss = smoothstep(0.68, 0.92, geomN.y) * smoothstep(0.42, 0.80, noise2(vWorldPos.xz * 0.55));
+    albedo = mix(sTex * vec3(0.92, 0.89, 0.82), vec3(0.20, 0.46, 0.20), moss * 0.46);
+    N = sN;
+    roughness = 0.66;
     emissive = vec3(0.28, 0.82, 1.0) * emMask * 0.7;
   } else {
-    // 13: Stone Lantern Warm Glowing Amber Paper Core
+    // 13: Stone Lantern Warm Glowing Amber Core
     albedo = vec3(1.0, 0.86, 0.52);
-    roughness = 0.4;
-    emissive = vec3(1.0, 0.66, 0.22) * mix(1.35, 3.4, uNightFactor);
+    roughness = 0.38;
+    emissive = vec3(1.0, 0.66, 0.22) * mix(1.45, 3.5, uNightFactor);
   }
 
-  // Stylized Genshin Cel-PBR Lighting
+  // Real-Time 9-Tap Poisson PCF Directional Sun Shadow!
+  float sunShadow = sampleSunShadow(vWorldPos, geomN, sunDir);
+  float cShad = mix(cloudShadowAt(vWorldPos.xz, uTime), 1.0, uNightFactor * 0.8);
+  float totalSunVis = sunShadow * cShad;
+
+  // Genshin Cel-PBR Lighting with Cool-Indigo Shadow Tint
   float rawNdotL = dot(N, sunDir);
   float NdotL = max(rawNdotL, 0.0);
-  // Soft anime diffuse ramp prevents muddy harsh terminator while keeping sculptural 3D depth
-  float celDiffuse = mix(NdotL, smoothstep(-0.14, 0.42, rawNdotL), 0.46);
+  float celDiffuse = mix(NdotL, smoothstep(-0.12, 0.44, rawNdotL), 0.44);
   float NdotV = max(dot(N, V), 0.001);
   vec3 hSum = V + sunDir;
   vec3 H = dot(hSum, hSum) > 1e-6 ? normalize(hSum) : N;
@@ -435,30 +592,27 @@ void main() {
   vec3 spec = (D * G * F) / max(4.0 * NdotV * max(NdotL, 0.001), 0.001);
   vec3 kD = (1.0 - F) * (1.0 - metallic);
 
-  // Drifting cloud shadow modulates direct sunlight across terrain & landmarks
-  float cShad = mix(cloudShadowAt(vWorldPos.xz, uTime), 1.0, uNightFactor * 0.8);
-  vec3 direct = (kD * albedo / PI * celDiffuse + spec * NdotL) * uSunColor * cShad;
+  vec3 direct = (kD * albedo / PI * celDiffuse + spec * NdotL) * uSunColor * totalSunVis;
 
-  // Sky-Blue & Ground-Bounce Hemisphere Ambient (Genshin crisp bright shadows)
+  // Iconic Genshin Cool-Cerulean/Indigo Cast Shadows (crisp sky bounce, never muddy grey!)
   float hemiT = N.y * 0.5 + 0.5;
-  vec3 ambient = mix(uAmbientGround, uAmbientSky, hemiT) * albedo * cavityAO * (1.0 - metallic * 0.55);
+  vec3 shadowTint = mix(vec3(0.48, 0.65, 0.98), vec3(0.28, 0.38, 0.66), uNightFactor);
+  vec3 ambient = mix(uAmbientGround, uAmbientSky, hemiT) * albedo * cavityAO * (1.0 - metallic * 0.55) * mix(shadowTint, vec3(1.0), sunShadow);
 
-  // Subtle Grazing Sun/Sky Fresnel Rim for crisp Genshin silhouette separation
-  float rim = pow(1.0 - NdotV, 3.6) * (0.16 + 0.14 * (1.0 - roughness));
-  ambient += mix(uSkyHorizon, uSunColor * 0.45, 0.35) * rim * (0.6 + 0.4 * NdotL);
+  // Subtle Grazing Sun/Sky Fresnel Rim
+  float rim = pow(1.0 - NdotV, 3.6) * (0.14 + 0.14 * (1.0 - roughness));
+  ambient += mix(uSkyHorizon, uSunColor * 0.45, 0.35) * rim * (0.45 + 0.55 * totalSunVis);
 
-  // Soft Central Sanctuary Core Radiance (stronger at dusk/night)
   vec3 toCore = uCorePos - vWorldPos;
   float coreD2 = dot(toCore, toCore) + 12.0;
-  float coreAtten = (14.0 + 18.0 * uNightFactor) / coreD2;
-  vec3 coreGlow = vec3(0.24, 0.84, 1.0) * albedo * coreAtten * max(dot(N, normalize(toCore)), 0.18);
+  vec3 coreGlow = vec3(0.24, 0.84, 1.0) * albedo * ((14.0 + 18.0 * uNightFactor) / coreD2) * max(dot(N, normalize(toCore)), 0.18);
 
   vec3 color = direct + ambient + coreGlow + emissive;
 
-  // Crisp Genshin Aerial Perspective (crystal-clear blue distance haze, never milky!)
-  float fogDist = 1.0 - exp(-pow(dist * 0.0024, 1.65));
-  float heightFog = exp(-max(vWorldPos.y + 2.0, 0.0) * 0.14) * 0.10;
-  float fogAmt = clamp(fogDist + heightFog * smoothstep(48.0, 140.0, dist), 0.0, 0.56);
+  // Crystal-Clear Genshin Aerial Perspective
+  float fogDist = 1.0 - exp(-pow(dist * 0.0022, 1.65));
+  float heightFog = exp(-max(vWorldPos.y + 2.0, 0.0) * 0.14) * 0.09;
+  float fogAmt = clamp(fogDist + heightFog * smoothstep(52.0, 145.0, dist), 0.0, 0.52);
   vec3 fogCol = mix(uFogColor, uSunColor * 0.42, pow(max(dot(-V, sunDir), 0.0), 5.0) * 0.25 * (1.0 - uNightFactor));
   color = mix(color, fogCol, fogAmt);
 
@@ -466,13 +620,13 @@ void main() {
 }
 `;
 
-/* ===================== 4. CRYSTAL LAKE WATER & WATERFALL SHADER ===================== */
+/* ===================== 4. NORMAL-MAPPED + CAUSTIC CRYSTAL LAKE WATER SHADER ===================== */
 export const WATER_VERT = /* glsl */ `#version 300 es
 precision highp float;
 
 layout(location = 0) in vec3 aPosition;
 layout(location = 1) in vec2 aUv;
-layout(location = 2) in vec2 aWaterData; // x = depth, y = foamHint (>1.5 = waterfall)
+layout(location = 2) in vec2 aWaterData;
 
 uniform mat4 uViewProj;
 uniform float uTime;
@@ -484,9 +638,9 @@ out vec2 vWaterData;
 void main() {
   vec3 pos = aPosition;
   if (aWaterData.y < 1.5) {
-    float amp = 0.032 * smoothstep(0.0, 0.75, aWaterData.x);
+    float amp = 0.030 * smoothstep(0.0, 0.75, aWaterData.x);
     pos.y += (sin(pos.x * 0.82 + uTime * 1.9) * cos(pos.z * 0.76 - uTime * 1.5)
-           + 0.45 * sin((pos.x + pos.z) * 1.35 + uTime * 2.6)) * amp;
+           + 0.42 * sin((pos.x + pos.z) * 1.35 + uTime * 2.6)) * amp;
   }
   vWorldPos = pos;
   vUv = aUv;
@@ -504,6 +658,8 @@ in vec2 vWaterData;
 
 out vec4 outColor;
 
+uniform sampler2D uTexWaterNormal;
+uniform sampler2D uTexWaterCaustic;
 uniform vec3 uCameraPos;
 uniform vec3 uSunDir;
 uniform vec3 uSunColor;
@@ -520,78 +676,71 @@ void main() {
   vec3 sunDir = normalize(uSunDir);
   float dist = length(uCameraPos - vWorldPos);
 
-  // Waterfall Cascade Branch
   if (vWaterData.y > 1.5) {
     float flow = fbm4(vec2(vUv.x * 4.5, vUv.y * 2.2 - uTime * 2.8));
     float streak = smoothstep(0.32, 0.74, flow);
-    vec3 wfCol = mix(vec3(0.32, 0.82, 0.94), vec3(0.95, 0.99, 1.0), streak) * mix(1.05, 0.48, uNightFactor);
+    vec3 wfCol = mix(vec3(0.30, 0.82, 0.94), vec3(0.96, 0.99, 1.0), streak) * mix(1.05, 0.48, uNightFactor);
     float edgeFade = smoothstep(0.0, 0.16, vUv.x) * smoothstep(1.0, 0.84, vUv.x);
-    float fogAmt = clamp(1.0 - exp(-pow(dist * 0.0052, 1.55)), 0.0, 0.82);
-    outColor = vec4(mix(wfCol, uFogColor, fogAmt), (0.62 + streak * 0.34) * edgeFade);
+    float fogAmt = clamp(1.0 - exp(-pow(dist * 0.0022, 1.65)), 0.0, 0.52);
+    outColor = vec4(mix(wfCol, uFogColor, fogAmt), (0.64 + streak * 0.34) * edgeFade);
     return;
   }
 
   float depth = max(vWaterData.x, 0.0);
 
-  // Dual scrolling wave normals for shimmering Genshin water surface
-  vec2 uv1 = vWorldPos.xz * 0.38 + vec2(uTime * 0.24, uTime * 0.16);
-  vec2 uv2 = vWorldPos.xz * 0.62 - vec2(uTime * 0.19, -uTime * 0.28);
-  float h1 = noise2(uv1);
-  float h2 = noise2(uv2);
-  float h1x = noise2(uv1 + vec2(0.18, 0.0));
-  float h1z = noise2(uv1 + vec2(0.0, 0.18));
-  float h2x = noise2(uv2 + vec2(0.18, 0.0));
-  float h2z = noise2(uv2 + vec2(0.0, 0.18));
-  vec3 N = normalize(vec3((h1 - h1x + (h2 - h2x) * 0.7) * 0.36, 1.0, (h1 - h1z + (h2 - h2z) * 0.7) * 0.36));
+  // Dual scrolling normal-map ripples (crisp animated Genshin lake water!)
+  vec3 n1 = texture(uTexWaterNormal, vWorldPos.xz * 0.11 + vec2(uTime * 0.032, uTime * 0.022)).rgb * 2.0 - 1.0;
+  vec3 n2 = texture(uTexWaterNormal, vWorldPos.xz * 0.19 - vec2(uTime * 0.026, -uTime * 0.034)).rgb * 2.0 - 1.0;
+  vec3 N = normalize(vec3((n1.x + n2.x) * 0.24, 1.0, (n1.y + n2.y) * 0.24));
 
-  // Depth-based Crystal Turquoise -> Deep Cerulean-Emerald Color Absorption
-  vec3 shallowCol = mix(vec3(0.18, 0.78, 0.76), vec3(0.08, 0.26, 0.36), uNightFactor);
-  vec3 deepCol = mix(vec3(0.04, 0.28, 0.50), vec3(0.02, 0.08, 0.18), uNightFactor);
-  vec3 waterBody = mix(shallowCol, deepCol, 1.0 - exp(-depth * 0.92));
+  // Crystal Turquoise -> Deep Cerulean-Emerald Depth Absorption
+  vec3 shallowCol = mix(vec3(0.16, 0.82, 0.78), vec3(0.07, 0.26, 0.36), uNightFactor);
+  vec3 deepCol = mix(vec3(0.03, 0.26, 0.52), vec3(0.02, 0.08, 0.18), uNightFactor);
+  vec3 waterBody = mix(shallowCol, deepCol, 1.0 - exp(-depth * 0.90));
 
-  // Subtle submerged turquoise sun caustics in shallow coves
-  float caustic = smoothstep(0.60, 0.88, noise2(vWorldPos.xz * 0.85 + vec2(uTime * 0.42, -uTime * 0.31)));
-  waterBody += vec3(0.16, 0.42, 0.44) * caustic * exp(-depth * 1.1) * (1.0 - uNightFactor * 0.7);
+  // Dual Scrolling Voronoi Underwater Sun Caustics!
+  float c1 = texture(uTexWaterCaustic, vWorldPos.xz * 0.15 + vec2(uTime * 0.038, -uTime * 0.024)).r;
+  float c2 = texture(uTexWaterCaustic, vWorldPos.xz * 0.21 - vec2(uTime * 0.028, uTime * 0.035)).r;
+  float caustic = min(c1, c2) * 1.65 + (c1 + c2) * 0.22;
+  waterBody += vec3(0.24, 0.62, 0.64) * caustic * exp(-depth * 0.75) * (1.0 - uNightFactor * 0.78);
 
-  // Fresnel Sky Reflection & Sparkling Sun Glints
+  // Fresnel Sky Reflection & Crisp Genshin Sun Sparkles
   float NdotV = max(dot(N, V), 0.001);
   float fres = 0.06 + 0.94 * pow(1.0 - NdotV, 4.2);
   vec3 R = reflect(-V, N);
-  vec3 skyRefl = mix(uSkyHorizon, uSkyZenith, smoothstep(0.0, 0.55, max(R.y, 0.0)));
+  vec3 skyRefl = mix(uSkyHorizon, uSkyZenith, smoothstep(0.0, 0.52, max(R.y, 0.0)));
 
-  // Crisp Genshin water sparkles
-  float glintTight = pow(max(dot(R, sunDir), 0.0), 190.0);
-  float glintWide = pow(max(dot(R, sunDir), 0.0), 28.0) * 0.14;
-  vec3 sunGlint = uSunColor * (glintTight * 2.1 + glintWide);
+  float glintTight = pow(max(dot(R, sunDir), 0.0), 220.0);
+  float glintSparkle = pow(max(dot(R, sunDir), 0.0), 36.0) * (0.18 + caustic * 0.25);
+  vec3 sunGlint = uSunColor * (glintTight * 2.4 + glintSparkle);
 
   vec3 col = mix(waterBody, skyRefl, fres * 0.74) + sunGlint;
 
-  // Animated White Shoreline & Splash Foam Rings
-  float foamZone = max(1.0 - smoothstep(0.02, 0.52, depth), vWaterData.y);
-  float waveBand = sin(depth * 16.0 - uTime * 3.0) * 0.5 + 0.5;
-  float foamNoise = noise2(vWorldPos.xz * 1.75 + vec2(uTime * 0.32, -uTime * 0.24));
-  float foam = smoothstep(0.46, 0.76, waveBand * 0.55 + foamNoise * 0.65) * foamZone;
-  float edgeLine = (1.0 - smoothstep(0.0, 0.14, depth)) * 0.85;
+  // Delicate Animated Shoreline Foam Lace
+  float foamZone = max(1.0 - smoothstep(0.02, 0.50, depth), vWaterData.y);
+  float waveBand = sin(depth * 17.0 - uTime * 3.1) * 0.5 + 0.5;
+  float foam = smoothstep(0.42, 0.74, waveBand * 0.55 + c1 * 0.75) * foamZone;
+  float edgeLine = (1.0 - smoothstep(0.0, 0.13, depth)) * 0.88;
   float totalFoam = clamp(max(foam, edgeLine), 0.0, 1.0);
-  vec3 foamCol = mix(vec3(0.92, 0.98, 1.0), vec3(0.36, 0.54, 0.72), uNightFactor);
-  col = mix(col, foamCol, totalFoam * 0.86);
+  vec3 foamCol = mix(vec3(0.94, 0.99, 1.0), vec3(0.36, 0.54, 0.72), uNightFactor);
+  col = mix(col, foamCol, totalFoam * 0.88);
 
-  float fogAmt = clamp(1.0 - exp(-pow(dist * 0.0024, 1.65)), 0.0, 0.54);
+  float fogAmt = clamp(1.0 - exp(-pow(dist * 0.0022, 1.65)), 0.0, 0.52);
   col = mix(col, uFogColor, fogAmt);
 
-  float alpha = clamp(mix(0.40, 0.92, 1.0 - exp(-depth * 1.55)) + totalFoam * 0.45, 0.0, 0.98);
+  float alpha = clamp(mix(0.42, 0.92, 1.0 - exp(-depth * 1.55)) + totalFoam * 0.45, 0.0, 0.98);
   outColor = vec4(col, alpha);
 }
 `;
 
-/* ===================== 5. GPU-INSTANCED TREES (WIND SWAY + SUBSURFACE SCATTER) ===================== */
+/* ===================== 5. ALPHA-CUTOUT HAND-PAINTED LEAF-CARD TREES ===================== */
 export const TREE_VERT = /* glsl */ `#version 300 es
 precision highp float;
 
 layout(location = 0) in vec3 aPosition;
 layout(location = 1) in vec3 aNormal;
 layout(location = 2) in vec2 aUv;
-layout(location = 3) in vec4 aMeta;          // x=isFoliage, y=matId, z=windWeight, w=ao
+layout(location = 3) in vec4 aMeta;          // x=isFoliage, y=radialShade, z=windWeight, w=ao
 layout(location = 4) in vec4 aInstPosScale;  // x, y, z, scale
 layout(location = 5) in vec4 aInstTreeStyle; // yaw, speciesId, hueJitter, seed
 
@@ -600,6 +749,7 @@ uniform float uTime;
 
 out vec3 vWorldPos;
 out vec3 vNormal;
+out vec2 vUv;
 out vec4 vTreeInfo; // x=isFoliage, y=speciesId, z=hueJitter, w=ao
 
 void main() {
@@ -608,10 +758,9 @@ void main() {
   float c = cos(yaw), s = sin(yaw);
 
   vec3 lp = aPosition * sc;
-  // Gentle foliage wind sway on canopy vertices
   if (aMeta.x > 0.5) {
-    float ph = aInstTreeStyle.w * 6.2831 + aInstPosScale.x * 0.14 + aInstPosScale.z * 0.11;
-    float sway = (sin(uTime * 1.85 + ph) + 0.42 * sin(uTime * 3.1 - ph * 0.7)) * 0.11 * aMeta.z * sc;
+    float ph = aInstTreeStyle.w * 6.2831 + aInstPosScale.x * 0.14 + aInstPosScale.z * 0.11 + aUv.x * 1.8;
+    float sway = (sin(uTime * 1.9 + ph) + 0.42 * sin(uTime * 3.2 - ph * 0.7)) * 0.10 * aMeta.z * sc;
     lp.x += sway;
     lp.z += sway * 0.58;
   }
@@ -621,6 +770,7 @@ void main() {
 
   vWorldPos = wp;
   vNormal = wn;
+  vUv = aUv;
   vTreeInfo = vec4(aMeta.x, aInstTreeStyle.y, aInstTreeStyle.z, aMeta.w);
   gl_Position = uViewProj * vec4(wp, 1.0);
 }
@@ -628,13 +778,17 @@ void main() {
 
 export const TREE_FRAG = /* glsl */ `#version 300 es
 precision highp float;
+precision highp sampler2DArray;
 
 in vec3 vWorldPos;
 in vec3 vNormal;
+in vec2 vUv;
 in vec4 vTreeInfo;
 
 out vec4 outColor;
 
+uniform sampler2DArray uTexTerrainAlbedo;
+uniform sampler2DArray uTexLeafArray;
 uniform vec3 uCameraPos;
 uniform vec3 uSunDir;
 uniform vec3 uSunColor;
@@ -645,6 +799,7 @@ uniform float uNightFactor;
 uniform float uTime;
 
 ${GLSL_NOISE}
+${GLSL_SHADOW}
 
 void main() {
   vec3 N = normalize(vNormal);
@@ -657,73 +812,82 @@ void main() {
   float jitter = vTreeInfo.z;
   float ao = clamp(vTreeInfo.w, 0.25, 1.0);
 
+  vec3 shadowTint = mix(vec3(0.46, 0.64, 0.98), vec3(0.28, 0.38, 0.66), uNightFactor);
+  float sunShadow = sampleSunShadow(vWorldPos, N, sunDir);
+  float cShad = mix(cloudShadowAt(vWorldPos.xz, uTime), 1.0, uNightFactor * 0.8);
+
   vec3 col;
   if (isFoliage < 0.5) {
-    // Organic Tree Bark
-    float bark = noise2(vec2(vWorldPos.y * 2.2, (vWorldPos.x + vWorldPos.z) * 3.0));
+    // Textured Bark Trunk (Layer 3 timber/bark texture)
+    vec3 barkTex = texture(uTexTerrainAlbedo, vec3(vUv.x * 2.0, vWorldPos.y * 0.55, 3.0)).rgb;
     vec3 barkBase = species > 4.5
-      ? mix(vec3(0.20, 0.42, 0.22), vec3(0.32, 0.56, 0.28), bark) // Jade Bamboo culms
-      : mix(vec3(0.22, 0.14, 0.09), vec3(0.34, 0.22, 0.14), bark);
+      ? barkTex * vec3(0.45, 0.95, 0.52)
+      : barkTex * vec3(0.66, 0.52, 0.40);
     float diff = smoothstep(-0.15, 0.55, dot(N, sunDir));
-    float cShad = mix(cloudShadowAt(vWorldPos.xz, uTime), 1.0, uNightFactor * 0.8);
-    col = barkBase * (uSunColor * diff * 0.36 * cShad + mix(uAmbientGround, uAmbientSky, N.y * 0.5 + 0.5) * ao);
+    col = barkBase * (uSunColor * diff * 0.36 * sunShadow * cShad
+        + mix(uAmbientGround, uAmbientSky, N.y * 0.5 + 0.5) * ao * mix(shadowTint, vec3(1.0), sunShadow));
   } else {
-    // Multi-Species Vibrant Genshin Canopy Palette
+    // Alpha-Cutout Hand-Painted Anime Leaf Cluster Card (Mipmap-dilation compensated!)
+    float layer = (abs(species - 4.0) < 0.5 || species > 4.5) ? 1.0 : 0.0;
+    vec4 leafTex = texture(uTexLeafArray, vec3(vUv, layer));
+    float alpha = leafTex.a + 0.10 * min(length(fwidth(vUv)) * 32.0, 1.0);
+    if (alpha < 0.45) discard;
+
     vec3 darkLeaf, litLeaf;
     if (species < 0.5) {
-      // 0: Mondstadt Emerald Broadleaf
-      darkLeaf = vec3(0.08, 0.30, 0.16);
-      litLeaf  = mix(vec3(0.28, 0.62, 0.18), vec3(0.42, 0.70, 0.20), jitter);
+      // 0: Mondstadt Lush Emerald Broadleaf (teal-emerald core -> warm sunlit chartreuse tips)
+      darkLeaf = vec3(0.06, 0.28, 0.18);
+      litLeaf  = mix(vec3(0.32, 0.68, 0.16), vec3(0.48, 0.76, 0.18), jitter);
     } else if (species < 1.5) {
       // 1: Liyue Golden Ginkgo / Osmanthus
-      darkLeaf = vec3(0.48, 0.28, 0.05);
-      litLeaf  = mix(vec3(0.92, 0.68, 0.14), vec3(1.00, 0.80, 0.24), jitter);
+      darkLeaf = vec3(0.46, 0.26, 0.05);
+      litLeaf  = mix(vec3(0.95, 0.70, 0.12), vec3(1.00, 0.84, 0.22), jitter);
     } else if (species < 2.5) {
       // 2: Crimson Autumn Maple
-      darkLeaf = vec3(0.42, 0.10, 0.08);
-      litLeaf  = mix(vec3(0.88, 0.24, 0.15), vec3(0.98, 0.42, 0.16), jitter);
+      darkLeaf = vec3(0.38, 0.08, 0.08);
+      litLeaf  = mix(vec3(0.92, 0.22, 0.14), vec3(1.00, 0.42, 0.14), jitter);
     } else if (species < 3.5) {
-      // 3: Inazuma / Island Sakura Blossom
-      darkLeaf = vec3(0.56, 0.28, 0.42);
-      litLeaf  = mix(vec3(0.98, 0.68, 0.80), vec3(1.00, 0.82, 0.88), jitter);
+      // 3: Blossom Island Sakura
+      darkLeaf = vec3(0.52, 0.24, 0.42);
+      litLeaf  = mix(vec3(1.00, 0.68, 0.82), vec3(1.00, 0.84, 0.90), jitter);
     } else if (species < 4.5) {
       // 4: Highland Alpine Pine
-      darkLeaf = vec3(0.06, 0.20, 0.16);
-      litLeaf  = mix(vec3(0.14, 0.40, 0.24), vec3(0.22, 0.48, 0.26), jitter);
+      darkLeaf = vec3(0.05, 0.19, 0.17);
+      litLeaf  = mix(vec3(0.16, 0.44, 0.24), vec3(0.26, 0.54, 0.26), jitter);
     } else {
-      // 5: Jade Bamboo / Karst Canopy
-      darkLeaf = vec3(0.09, 0.32, 0.22);
-      litLeaf  = mix(vec3(0.24, 0.58, 0.32), vec3(0.36, 0.68, 0.36), jitter);
+      // 5: Jade Bamboo / Karst Foliage
+      darkLeaf = vec3(0.08, 0.30, 0.22);
+      litLeaf  = mix(vec3(0.26, 0.62, 0.30), vec3(0.38, 0.72, 0.34), jitter);
     }
 
-    float leafTex = noise2(vWorldPos.xz * 1.4 + vWorldPos.y * 0.9);
+    float leafLum = clamp(dot(leafTex.rgb, vec3(0.333)), 0.35, 1.0);
     float rawL = dot(N, sunDir);
-    float celL = smoothstep(-0.22, 0.48, rawL);
-    vec3 albedo = mix(darkLeaf, litLeaf, clamp(ao * 0.65 + leafTex * 0.35, 0.0, 1.0));
+    float celL = smoothstep(-0.20, 0.46, rawL);
+    vec3 albedo = mix(darkLeaf, litLeaf, clamp(ao * 0.55 + leafLum * 0.55 - 0.12, 0.0, 1.0));
 
-    float cShad = mix(cloudShadowAt(vWorldPos.xz, uTime), 1.0, uNightFactor * 0.8);
-    // Warm sunlit diffuse + Subsurface sun-scatter translucency through leaves!
-    float sss = pow(max(dot(-V, sunDir), 0.0), 3.0) * 0.48 * ao * (1.0 - uNightFactor * 0.85);
-    vec3 direct = (albedo * celL * 0.40 + litLeaf * sss * 0.42) * uSunColor * cShad;
-    vec3 ambient = mix(uAmbientGround, uAmbientSky, N.y * 0.5 + 0.5) * albedo * (0.72 + 0.38 * ao);
+    // Soft self-shadow + real-time canopy shadow + translucent backlit leaf glow!
+    float vis = mix(0.38, 1.0, sunShadow) * cShad;
+    float sss = pow(max(dot(-V, sunDir), 0.0), 3.0) * 0.58 * leafLum * (1.0 - uNightFactor * 0.85);
+    vec3 direct = (albedo * celL * 0.42 + litLeaf * sss * 0.48) * uSunColor * vis;
+    vec3 ambient = mix(uAmbientGround, uAmbientSky, N.y * 0.5 + 0.5) * albedo * (0.74 + 0.36 * ao) * mix(shadowTint, vec3(1.0), sunShadow * 0.7 + 0.3);
     col = direct + ambient;
   }
 
-  float fogAmt = clamp(1.0 - exp(-pow(dist * 0.0024, 1.65)), 0.0, 0.54);
+  float fogAmt = clamp(1.0 - exp(-pow(dist * 0.0022, 1.65)), 0.0, 0.52);
   col = mix(col, uFogColor, fogAmt);
   outColor = vec4(col, 1.0);
 }
 `;
 
-/* ===================== 6. GPU-INSTANCED WIND-SWAYING GRASS & WILDFLOWERS ===================== */
+/* ===================== 6. GROUND-BLENDED SLENDER WIND-RIPPLED GENSHIN GRASS ===================== */
 export const GRASS_VERT = /* glsl */ `#version 300 es
 precision highp float;
 
 layout(location = 0) in vec3 aPosition;
-layout(location = 1) in vec2 aUv;             // y = 0 root .. 1 tip
-layout(location = 2) in vec2 aMeta;           // x = isFlower, y = bladePhase
-layout(location = 3) in vec4 aInstPosScale;   // x, y, z, scale
-layout(location = 4) in vec4 aInstGrassStyle; // yaw, biomeId, flowerType, seed
+layout(location = 1) in vec2 aUv;
+layout(location = 2) in vec2 aMeta;
+layout(location = 3) in vec4 aInstPosScale;
+layout(location = 4) in vec4 aInstGrassStyle;
 
 uniform mat4 uViewProj;
 uniform vec3 uCameraPos;
@@ -734,18 +898,19 @@ uniform float uFadeEnd;
 
 out vec3 vWorldPos;
 out vec2 vUv;
-out vec4 vGrassInfo; // x=isFlower, y=biomeId, z=flowerType, w=fade
+out vec2 vBaseXZ;
+out vec4 vGrassInfo;
 
 void main() {
   vec3 base = aInstPosScale.xyz;
   float dist = length(uCameraPos - base);
   float fade = 1.0 - smoothstep(uFadeStart, uFadeEnd, dist);
 
-  // Early distance cull or collapse flower quad when tuft has no flower
   if (fade <= 0.01 || (aMeta.x > 0.5 && aInstGrassStyle.z < 0.5)) {
     gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
     vWorldPos = base;
     vUv = aUv;
+    vBaseXZ = base.xz;
     vGrassInfo = vec4(0.0);
     return;
   }
@@ -756,14 +921,14 @@ void main() {
   vec3 lp = aPosition * sc;
   vec3 rotP = vec3(lp.x * c - lp.z * s, lp.y, lp.x * s + lp.z * c);
 
-  // Rolling Genshin wind waves sweeping across meadows
+  // Rolling Mondstadt wind-ripple waves
   float tip = aUv.y * aUv.y;
-  float wave = sin(base.x * 0.14 + base.z * 0.10 - uTime * 2.35 + aMeta.y * 0.35)
-             + 0.42 * sin(base.x * 0.38 - base.z * 0.24 - uTime * 3.8 + aInstGrassStyle.w * 6.28);
-  rotP.x += wave * 0.16 * tip * sc;
-  rotP.z += wave * 0.09 * tip * sc;
+  float wave = sin(base.x * 0.14 + base.z * 0.10 - uTime * 2.4 + aMeta.y * 0.35)
+             + 0.42 * sin(base.x * 0.36 - base.z * 0.24 - uTime * 3.9 + aInstGrassStyle.w * 6.28);
+  rotP.x += wave * 0.17 * tip * sc;
+  rotP.z += wave * 0.10 * tip * sc;
 
-  // Player-proximity radial grass bending!
+  // Radial player push-aside bend
   vec2 toTuft = base.xz - uPlayerPos.xz;
   float pDist = length(toTuft);
   if (pDist < 1.85 && pDist > 0.001) {
@@ -777,6 +942,7 @@ void main() {
   vec3 wp = base + rotP;
   vWorldPos = wp;
   vUv = aUv;
+  vBaseXZ = base.xz;
   vGrassInfo = vec4(aMeta.x, aInstGrassStyle.y, aInstGrassStyle.z, fade);
   gl_Position = uViewProj * vec4(wp, 1.0);
 }
@@ -787,6 +953,7 @@ precision highp float;
 
 in vec3 vWorldPos;
 in vec2 vUv;
+in vec2 vBaseXZ;
 in vec4 vGrassInfo;
 
 out vec4 outColor;
@@ -801,49 +968,43 @@ uniform float uNightFactor;
 uniform float uTime;
 
 ${GLSL_NOISE}
+${GLSL_SHADOW}
 
 void main() {
   float isFlower = vGrassInfo.x;
-  float biome = vGrassInfo.y;
   float flowerType = vGrassInfo.z;
   float dist = length(uCameraPos - vWorldPos);
   vec3 V = normalize(uCameraPos - vWorldPos);
   vec3 sunDir = normalize(uSunDir);
 
-  vec3 rootCol = vec3(0.08, 0.25, 0.12);
-  vec3 tipCol = vec3(0.38, 0.68, 0.16);
-  if (abs(biome - 1.0) < 0.5) {
-    rootCol = vec3(0.06, 0.20, 0.14);
-    tipCol  = vec3(0.24, 0.52, 0.20);
-  } else if (abs(biome - 3.0) < 0.5) {
-    rootCol = vec3(0.26, 0.20, 0.08);
-    tipCol  = vec3(0.70, 0.48, 0.14); // Golden autumn meadow blades
-  } else if (abs(biome - 4.0) < 0.5) {
-    rootCol = vec3(0.08, 0.24, 0.16);
-    tipCol  = vec3(0.28, 0.58, 0.28);
-  }
+  // Seamless ground-blended root color matching terrain's biomeGrassPalette!
+  vec3 groundCol = biomeGrassPalette(vBaseXZ);
+  vec3 tipCol = groundCol * vec3(1.38, 1.44, 0.96) + vec3(0.06, 0.08, 0.0);
+  vec3 baseCol = mix(groundCol * 0.86, tipCol, smoothstep(0.14, 0.94, vUv.y));
 
-  vec3 baseCol = mix(rootCol, tipCol, smoothstep(0.05, 0.92, vUv.y));
   if (isFlower > 0.5) {
-    if (flowerType < 1.5) baseCol = vec3(0.98, 0.97, 0.92);       // White Daisy
-    else if (flowerType < 2.5) baseCol = vec3(1.00, 0.80, 0.22);  // Sweet Flower Gold
-    else if (flowerType < 3.5) baseCol = vec3(0.45, 0.84, 1.00);  // Sky Mint Blossom
-    else baseCol = vec3(1.00, 0.68, 0.80);                        // Sakura Pink
+    if (flowerType < 1.5) baseCol = vec3(1.00, 0.98, 0.92);       // White Daisy
+    else if (flowerType < 2.5) baseCol = vec3(1.00, 0.82, 0.20);  // Sweet Flower Gold
+    else if (flowerType < 3.5) baseCol = vec3(0.45, 0.86, 1.00);  // Sky Mint Blossom
+    else baseCol = vec3(1.00, 0.70, 0.82);                        // Sakura Petal Bud
   }
 
+  float sunShadow = sampleSunShadow(vWorldPos, vec3(0.0, 1.0, 0.0), sunDir);
   float cShad = mix(cloudShadowAt(vWorldPos.xz, uTime), 1.0, uNightFactor * 0.8);
-  float backlit = pow(max(dot(-V, sunDir), 0.0), 3.0) * 0.36 * vUv.y * (1.0 - uNightFactor * 0.8);
-  vec3 direct = baseCol * uSunColor * (0.28 + 0.16 * vUv.y + backlit) * cShad;
-  vec3 ambient = mix(uAmbientGround, uAmbientSky, 0.35 + 0.65 * vUv.y) * baseCol * (0.65 + 0.35 * vUv.y);
+  vec3 shadowTint = mix(vec3(0.48, 0.66, 0.98), vec3(0.28, 0.38, 0.66), uNightFactor);
+
+  float backlit = pow(max(dot(-V, sunDir), 0.0), 3.0) * 0.42 * vUv.y * (1.0 - uNightFactor * 0.8);
+  vec3 direct = baseCol * uSunColor * (0.28 + 0.16 * vUv.y + backlit) * sunShadow * cShad;
+  vec3 ambient = mix(uAmbientGround, uAmbientSky, 0.35 + 0.65 * vUv.y) * baseCol * (0.68 + 0.34 * vUv.y) * mix(shadowTint, vec3(1.0), sunShadow);
   vec3 col = direct + ambient;
 
-  float fogAmt = clamp(1.0 - exp(-pow(dist * 0.0024, 1.65)), 0.0, 0.54);
+  float fogAmt = clamp(1.0 - exp(-pow(dist * 0.0022, 1.65)), 0.0, 0.52);
   col = mix(col, uFogColor, fogAmt);
   outColor = vec4(col, 1.0);
 }
 `;
 
-/* ===================== 7. INSTANCED ARTICLE MONOLITHS & SKY-BEAMS ===================== */
+/* ===================== 7. INSTANCED ARTICLE MONOLITHS, BEAMS, SHADOW & TRAIL ===================== */
 export const MONOLITH_VERT = /* glsl */ `#version 300 es
 precision highp float;
 
@@ -923,6 +1084,8 @@ uniform vec3 uFogColor;
 uniform float uNightFactor;
 uniform float uTime;
 
+${GLSL_SHADOW}
+
 void main() {
   vec3 N = normalize(vNormal);
   vec3 V = normalize(uCameraPos - vWorldPos);
@@ -938,11 +1101,12 @@ void main() {
   float NdotL = max(dot(N, L), 0.0);
   float fres = pow(1.0 - clamp(dot(N, V), 0.0, 1.0), 2.4);
   float pulse = 0.84 + 0.16 * sin(uTime * (2.6 + hl * 3.0) + phase * 6.2831);
+  float sunShadow = sampleSunShadow(vWorldPos, N, L);
 
   vec3 color;
   if (partId < 0.5) {
-    vec3 base = vec3(0.60, 0.58, 0.54);
-    vec3 lit = base * (uSunColor * NdotL * 0.36 + uAmbientSky * 0.75);
+    vec3 base = vec3(0.58, 0.56, 0.52);
+    vec3 lit = base * (uSunColor * NdotL * 0.36 * sunShadow + uAmbientSky * 0.72);
     vec3 rune = crystalCol * emMask * (1.25 + hl * 1.4) * pulse;
     color = lit + rune;
   } else if (partId < 1.5) {
@@ -953,7 +1117,7 @@ void main() {
     color = vec3(1.0, 0.84, 0.36) * (1.65 + hl * 0.9);
   }
 
-  float fogAmt = clamp(1.0 - exp(-pow(dist * 0.0024, 1.65)), 0.0, 0.54);
+  float fogAmt = clamp(1.0 - exp(-pow(dist * 0.0022, 1.65)), 0.0, 0.52);
   color = mix(color, uFogColor, fogAmt);
   outColor = vec4(color, 1.0);
 }
@@ -961,19 +1125,15 @@ void main() {
 
 export const BEAM_VERT = /* glsl */ `#version 300 es
 precision highp float;
-
 layout(location = 0) in vec3 aPosition;
 layout(location = 2) in vec2 aUv;
 layout(location = 4) in vec4 aInstPosScale;
 layout(location = 5) in vec4 aInstColorState;
 layout(location = 6) in vec2 aInstFlags;
-
 uniform mat4 uViewProj;
-
 out vec2 vUv;
 out vec3 vColor;
 out float vIntensity;
-
 void main() {
   float readState = aInstColorState.w;
   float hl = aInstFlags.x;
@@ -981,26 +1141,23 @@ void main() {
   vec3 wp = aInstPosScale.xyz + vec3(aPosition.x * aInstPosScale.w, aPosition.y * beamH + 1.0, aPosition.z * aInstPosScale.w);
   vUv = aUv;
   vColor = mix(aInstColorState.rgb, vec3(0.98, 0.80, 0.36), readState * 0.72);
-  vIntensity = mix(0.45, 0.16, readState) + hl * 0.50;
+  vIntensity = mix(0.42, 0.14, readState) + hl * 0.48;
   gl_Position = uViewProj * vec4(wp, 1.0);
 }
 `;
 
 export const BEAM_FRAG = /* glsl */ `#version 300 es
 precision highp float;
-
 in vec2 vUv;
 in vec3 vColor;
 in float vIntensity;
 out vec4 outColor;
-
 uniform float uTime;
 uniform float uNightFactor;
-
 void main() {
   float vFade = pow(max(1.0 - vUv.y, 0.0), 1.9) * smoothstep(0.0, 0.12, vUv.y);
   float shimmer = 0.78 + 0.22 * sin(vUv.y * 16.0 - uTime * 3.8 + vUv.x * 6.2831);
-  float nightBoost = mix(0.58, 1.15, uNightFactor);
+  float nightBoost = mix(0.54, 1.15, uNightFactor);
   vec3 col = vColor * vFade * vIntensity * shimmer * nightBoost;
   outColor = vec4(col, vFade * vIntensity * nightBoost);
 }
@@ -1028,8 +1185,8 @@ out vec4 outColor;
 uniform float uShadowAlpha;
 void main() {
   float d = length(vUv * 2.0 - 1.0);
-  float a = smoothstep(1.0, 0.08, d) * uShadowAlpha;
-  outColor = vec4(0.04, 0.08, 0.10, a);
+  float a = smoothstep(1.0, 0.08, d) * uShadowAlpha * 0.55;
+  outColor = vec4(0.06, 0.12, 0.22, a);
 }
 `;
 
@@ -1059,39 +1216,31 @@ void main() {
 }
 `;
 
-/* ===================== 8. NATURE PARTICLES (DANDELIONS, PETALS & ELEMENTAL WISPS) ===================== */
+/* ===================== 8. NATURE PARTICLES ===================== */
 export const NIAGARA_VERT = /* glsl */ `#version 300 es
 precision highp float;
-
 layout(location = 0) in vec4 aSeed;
-
 uniform mat4 uViewProj;
 uniform vec3 uCameraPos;
 uniform float uTime;
-
 out float vAlpha;
 out float vKind;
 out float vRot;
-
 void main() {
   float radius = aSeed.x;
   float baseAngle = aSeed.y;
   float baseY = aSeed.z;
   float kind = aSeed.w;
-
   float speed = mix(0.035, 0.014, clamp(radius / 95.0, 0.0, 1.0));
   float ang = baseAngle + uTime * speed + sin(uTime * 0.4 + kind * 12.0) * 0.08;
   float driftY = baseY + sin(uTime * 0.85 + baseAngle * 3.0) * 1.15;
   if (kind > 0.35 && kind < 0.72) {
-    // Petals / leaves gently fluttering downward and looping
     driftY = mod(baseY - uTime * 0.55 + 20.0, 16.0) + 0.5;
   }
-
   vec3 pos = vec3(cos(ang) * radius, driftY, sin(ang) * radius);
   float dist = length(uCameraPos - pos);
-
   gl_Position = uViewProj * vec4(pos, 1.0);
-  gl_PointSize = clamp((kind > 0.72 ? 30.0 : 24.0) / max(dist * 0.14, 1.0), 1.8, 12.0);
+  gl_PointSize = clamp((kind > 0.72 ? 28.0 : 22.0) / max(dist * 0.14, 1.0), 1.6, 11.0);
   vAlpha = smoothstep(135.0, 18.0, dist) * (0.48 + 0.35 * sin(uTime * 1.8 + baseAngle * 7.0));
   vKind = kind;
   vRot = uTime * 1.4 + baseAngle * 5.0;
@@ -1100,28 +1249,22 @@ void main() {
 
 export const NIAGARA_FRAG = /* glsl */ `#version 300 es
 precision highp float;
-
 in float vAlpha;
 in float vKind;
 in float vRot;
 out vec4 outColor;
-
 uniform float uNightFactor;
-
 void main() {
   vec2 p = gl_PointCoord - 0.5;
   float c = cos(vRot), s = sin(vRot);
   vec2 rp = vec2(p.x * c - p.y * s, p.x * s + p.y * c);
-
   if (vKind < 0.35) {
-    // Sunlit Dandelion Seeds (soft glowing puff)
     float d = length(p);
     if (d > 0.5) discard;
     float soft = pow(1.0 - d * 2.0, 1.9);
     vec3 col = mix(vec3(1.0, 0.99, 0.90), vec3(0.72, 0.92, 1.0), uNightFactor);
     outColor = vec4(col * soft * vAlpha * 0.9, soft * vAlpha);
   } else if (vKind < 0.72) {
-    // Sakura Pink & Autumn Maple Petals (rotated elliptical petal silhouette)
     float d = length(vec2(rp.x * 1.85, rp.y * 1.1));
     if (d > 0.5) discard;
     float mask = smoothstep(0.5, 0.22, d);
@@ -1129,7 +1272,6 @@ void main() {
     col *= mix(1.0, 0.48, uNightFactor);
     outColor = vec4(col * mask * vAlpha * 0.85, mask * vAlpha * 0.85);
   } else {
-    // Luminous Elemental Wisps / Fireflies
     float d = length(p);
     if (d > 0.5) discard;
     float soft = pow(1.0 - d * 2.0, 2.2);
@@ -1140,7 +1282,7 @@ void main() {
 }
 `;
 
-/* ===================== 9. DAYLIGHT-CALIBRATED HDR BLOOM & ACES COMPOSITE ===================== */
+/* ===================== 9. BLOOM, VOLUMETRIC GOD-RAYS, GENSHIN ACES & FXAA 3.11 ===================== */
 export const BRIGHTPASS_FRAG = /* glsl */ `#version 300 es
 precision highp float;
 in vec2 vUv;
@@ -1150,7 +1292,7 @@ uniform float uThreshold;
 void main() {
   vec3 c = texture(uScene, vUv).rgb;
   float lum = dot(c, vec3(0.2126, 0.7152, 0.0722));
-  float knee = 0.38;
+  float knee = 0.36;
   float soft = clamp((lum - uThreshold + knee) / (2.0 * knee), 0.0, 1.0);
   float contrib = max(lum - uThreshold, 0.0) + soft * soft * knee;
   outColor = vec4(c * (contrib / max(lum, 1e-4)), 1.0);
@@ -1181,6 +1323,9 @@ out vec4 outColor;
 
 uniform sampler2D uScene;
 uniform sampler2D uBloom;
+uniform vec3 uSunColor;
+uniform vec2 uSunScreenUv;
+uniform float uSunForward;
 uniform float uExposure;
 uniform float uBloomIntensity;
 uniform float uNightFactor;
@@ -1194,7 +1339,7 @@ vec3 acesFilm(vec3 x) {
 void main() {
   vec2 cUv = vUv - 0.5;
   float r2 = dot(cUv, cUv);
-  vec2 ca = cUv * (0.0012 * r2);
+  vec2 ca = cUv * (0.0010 * r2);
 
   vec3 col;
   col.r = texture(uScene, vUv + ca).r;
@@ -1202,20 +1347,84 @@ void main() {
   col.b = texture(uScene, vUv - ca).b;
 
   vec3 bloom = texture(uBloom, vUv).rgb;
-  vec3 streak = (texture(uBloom, vUv + vec2(0.014, 0.0)).rgb + texture(uBloom, vUv - vec2(0.014, 0.0)).rgb) * 0.24;
-  float bloomWeight = mix(0.32, 0.72, uNightFactor) * uBloomIntensity;
+  vec3 streak = (texture(uBloom, vUv + vec2(0.012, 0.0)).rgb + texture(uBloom, vUv - vec2(0.012, 0.0)).rgb) * 0.22;
+  float bloomWeight = mix(0.30, 0.72, uNightFactor) * uBloomIntensity;
   col += (bloom + streak) * bloomWeight;
 
-  // ACES Filmic Tonemapping with vibrant Genshin saturation lift
+  // Screen-Space Volumetric Sun God-Rays (12-tap interleaved radial crepuscular shafts!)
+  if (uSunForward > 0.04) {
+    vec2 delta = (uSunScreenUv - vUv) * 0.068;
+    float jitter = fract(sin(dot(gl_FragCoord.xy, vec2(12.9898, 78.233))) * 43758.5453);
+    vec2 sampleUv = vUv + delta * jitter;
+    vec3 shafts = vec3(0.0);
+    float decay = 1.0;
+    for (int i = 0; i < 12; i++) {
+      vec3 s = texture(uBloom, clamp(sampleUv, 0.0, 1.0)).rgb;
+      shafts += s * decay;
+      decay *= 0.88;
+      sampleUv += delta;
+    }
+    float sunDistFade = pow(clamp(1.0 - length(vUv - uSunScreenUv) * 0.85, 0.0, 1.0), 1.8);
+    col += (shafts / 12.0) * normalize(uSunColor + vec3(0.01)) * sunDistFade * uSunForward * mix(0.42, 0.16, uNightFactor);
+  }
+
+  // Genshin Split-Tone ACES Filmic Color Grading (crisp cool shadows + golden sunlit highs)
   col = acesFilm(col * uExposure);
   float luma = dot(col, vec3(0.2126, 0.7152, 0.0722));
-  col = mix(vec3(luma), col, mix(1.22, 1.08, uNightFactor));
+  col = mix(vec3(luma), col, mix(1.20, 1.08, uNightFactor));
+  vec3 coolLift = vec3(0.96, 0.99, 1.04);
+  vec3 warmGain = vec3(1.03, 1.01, 0.96);
+  col *= mix(coolLift, warmGain, smoothstep(0.18, 0.78, luma));
 
-  // Gentle Cinema Vignette (lighter during sunlit daylight)
-  col *= clamp(1.0 - r2 * mix(0.34, 0.68, uNightFactor), 0.52, 1.0);
+  col *= clamp(1.0 - r2 * mix(0.30, 0.65, uNightFactor), 0.54, 1.0);
   col *= mix(1.0, 0.32, uReaderDim);
 
+  // sRGB output + luma in alpha channel for crisp FXAA 3.11 edge detection!
   col = pow(max(col, vec3(0.0)), vec3(1.0 / 2.2));
-  outColor = vec4(col, 1.0);
+  float outLuma = dot(col, vec3(0.299, 0.587, 0.114));
+  outColor = vec4(col, outLuma);
+}
+`;
+
+export const FXAA_FRAG = /* glsl */ `#version 300 es
+precision highp float;
+in vec2 vUv;
+out vec4 outColor;
+uniform sampler2D uLdr;
+
+void main() {
+  vec2 invRes = 1.0 / vec2(textureSize(uLdr, 0));
+  vec4 cM  = texture(uLdr, vUv);
+  float lM = cM.a;
+  float lNW = texture(uLdr, vUv + vec2(-1.0, -1.0) * invRes).a;
+  float lNE = texture(uLdr, vUv + vec2( 1.0, -1.0) * invRes).a;
+  float lSW = texture(uLdr, vUv + vec2(-1.0,  1.0) * invRes).a;
+  float lSE = texture(uLdr, vUv + vec2( 1.0,  1.0) * invRes).a;
+
+  float lMin = min(lM, min(min(lNW, lNE), min(lSW, lSE)));
+  float lMax = max(lM, max(max(lNW, lNE), max(lSW, lSE)));
+  float range = lMax - lMin;
+  if (range < max(0.0312, lMax * 0.125)) {
+    outColor = vec4(cM.rgb, 1.0);
+    return;
+  }
+
+  vec2 dir;
+  dir.x = -((lNW + lNE) - (lSW + lSE));
+  dir.y =  ((lNW + lSW) - (lNE + lSE));
+  float dirReduce = max((lNW + lNE + lSW + lSE) * 0.03125, 1.0 / 128.0);
+  float rcpDirMin = 1.0 / (min(abs(dir.x), abs(dir.y)) + dirReduce);
+  dir = clamp(dir * rcpDirMin, vec2(-6.0), vec2(6.0)) * invRes;
+
+  vec3 rgbA = 0.5 * (
+    texture(uLdr, vUv + dir * (1.0 / 3.0 - 0.5)).rgb +
+    texture(uLdr, vUv + dir * (2.0 / 3.0 - 0.5)).rgb
+  );
+  vec3 rgbB = rgbA * 0.5 + 0.25 * (
+    texture(uLdr, vUv + dir * -0.5).rgb +
+    texture(uLdr, vUv + dir *  0.5).rgb
+  );
+  float lB = dot(rgbB, vec3(0.299, 0.587, 0.114));
+  outColor = vec4((lB < lMin || lB > lMax) ? rgbA : rgbB, 1.0);
 }
 `;

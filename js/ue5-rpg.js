@@ -854,13 +854,14 @@ export class UE5RpgWorld {
 
   projectWorldLabels(viewProj, viewportW, viewportH) {
     const p = this.player;
+    const activePostId = this.activeTarget?.type === 'post' ? this.activeTarget.monolith.id : -1;
     const candidates = [];
     for (const m of this.monoliths) {
-      if (!m.post) continue;
+      if (!m.post || m.id === activePostId) continue;
       const dist = Math.hypot(p.x - m.x, p.z - m.z);
-      if (dist > 44.0) continue;
+      if (dist > 24.0) continue;
 
-      const wx = m.x, wy = m.y + 3.55 * m.scale, wz = m.z;
+      const wx = m.x, wy = m.y + 4.05 * m.scale, wz = m.z;
       const cx = viewProj[0] * wx + viewProj[4] * wy + viewProj[8] * wz + viewProj[12];
       const cy = viewProj[1] * wx + viewProj[5] * wy + viewProj[9] * wz + viewProj[13];
       const cz = viewProj[2] * wx + viewProj[6] * wy + viewProj[10] * wz + viewProj[14];
@@ -868,18 +869,18 @@ export class UE5RpgWorld {
       if (cw <= 0.25) continue;
 
       const ndcX = cx / cw, ndcY = cy / cw, ndcZ = cz / cw;
-      if (ndcX < -0.92 || ndcX > 0.92 || ndcY < -0.85 || ndcY > 0.85 || ndcZ < -1 || ndcZ > 1) continue;
+      if (ndcX < -0.90 || ndcX > 0.90 || ndcY < -0.82 || ndcY > 0.82 || ndcZ < -1 || ndcZ > 1) continue;
 
       candidates.push({
         monolith: m,
         dist,
         x: (ndcX * 0.5 + 0.5) * viewportW,
         y: (0.5 - ndcY * 0.5) * viewportH,
-        isTarget: this.activeTarget?.type === 'post' && this.activeTarget.monolith.id === m.id,
+        isTarget: false,
         isExplored: this.exploredSlugs.has(m.post.slug),
       });
     }
     candidates.sort((a, b) => a.dist - b.dist);
-    this.projectedLabels = candidates.slice(0, 6);
+    this.projectedLabels = candidates.slice(0, 3);
   }
 }

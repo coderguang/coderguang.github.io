@@ -229,7 +229,7 @@ export class RpgHud {
   _initLabelPool() {
     if (!this.elLabelsWrap) return;
     this.elLabelsWrap.innerHTML = '';
-    for (let i = 0; i < 6; i++) {
+    for (let i = 0; i < 3; i++) {
       const btn = document.createElement('button');
       btn.type = 'button';
       btn.className = 'rpg-world-label';
@@ -521,7 +521,7 @@ export class RpgHud {
     for (let i = 0; i < this.labelPool.length; i++) {
       const slot = this.labelPool[i];
       const item = labels[i];
-      if (!item || !item.monolith.post || (isMobile && item.isTarget)) {
+      if (!item || !item.monolith.post || item.isTarget) {
         if (!slot.el.hidden) slot.el.hidden = true;
         continue;
       }
@@ -531,22 +531,23 @@ export class RpgHud {
       }
       const m = item.monolith;
       const z = RPG_ZONES[m.zoneId] || RPG_ZONES[0];
-      const fade = item.dist < 28 ? 1.0 : Math.max(0, 1.0 - (item.dist - 28) / 16.0);
-      const scale = item.isTarget ? 1.02 : 0.88 + fade * 0.10;
+      const fade = item.dist <= 18.0 ? 1.0 : Math.max(0, 1.0 - (item.dist - 18.0) / 6.0);
+      const scale = 0.90 + fade * 0.08;
 
       slot.el.hidden = false;
       slot.el.dataset.slug = m.post.slug;
       slot.el.style.transform = `translate3d(${item.x.toFixed(1)}px, ${item.y.toFixed(1)}px, 0) translate(-50%, -100%) scale(${scale.toFixed(3)})`;
-      slot.el.style.opacity = String((fade * 0.94).toFixed(3));
-      slot.el.classList.toggle('is-target', item.isTarget);
+      slot.el.style.opacity = String((fade * 0.88).toFixed(3));
+      slot.el.classList.remove('is-target');
       slot.el.classList.toggle('is-explored', item.isExplored);
 
       slot.dot.style.background = z.color;
-      const maxChars = isMobile ? 12 : 18;
+      slot.dot.style.color = z.color;
+      const maxChars = isMobile ? 10 : 14;
       const shortTitle = m.post.title.length > maxChars ? `${m.post.title.slice(0, maxChars)}…` : m.post.title;
       if (slot.title.textContent !== shortTitle) slot.title.textContent = shortTitle;
       slot.dist.textContent = `${Math.round(item.dist)}m`;
-      slot.state.textContent = item.isTarget ? '[E]' : item.isExplored ? '✓' : '';
+      slot.state.textContent = item.isExplored ? '✓' : '';
     }
   }
 
@@ -562,6 +563,19 @@ export class RpgHud {
     ctx.clearRect(0, 0, S, S);
     if (this._baseMapCanvas) {
       ctx.drawImage(this._baseMapCanvas, 0, 0, S, S);
+    }
+
+    // 12 Genshin-style golden compass degree ticks around outer bezel
+    ctx.strokeStyle = 'rgba(230, 194, 122, 0.40)';
+    ctx.lineWidth = 1;
+    for (let t = 0; t < 12; t++) {
+      const a = (t / 12) * Math.PI * 2;
+      const rIn = t % 3 === 0 ? S * 0.445 : S * 0.462;
+      const rOut = S * 0.488;
+      ctx.beginPath();
+      ctx.moveTo(cx + Math.cos(a) * rIn, cy + Math.sin(a) * rIn);
+      ctx.lineTo(cx + Math.cos(a) * rOut, cy + Math.sin(a) * rOut);
+      ctx.stroke();
     }
 
     // 5 Genshin Teleport Waypoint Diamond Icons
