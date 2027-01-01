@@ -329,6 +329,72 @@ export function sampleStructureDeck(x, z) {
   return { deckY: bestY, surface, bridge: bridgeRef, t: tVal, perpSigned };
 }
 
+export const WORLD_ROOFS = [];
+
+/**
+ * 3D Multi-Floor Walkable Support Height (Terrain + Bridges/Decks + Solid Building Rooftops!)
+ * - Respects curY so players walk cleanly UNDERNEATH arches/gates/gazebos when below them,
+ *   AND land solidly ON TOP OF every roof, eaves, pavilion, archway, windmill & spire when gliding/jumping onto them!
+ */
+export function sampleSupportHeight(x, z, curY = Infinity) {
+  let bestY = sampleTerrainHeight(x, z);
+  const r = Math.hypot(x, z);
+  if (r < 46.0) bestY = Math.max(bestY, WADE_FLOOR_Y);
+
+  // Bridges, switchback stairs & overhanging high-altitude gliding decks (respecting curY for overhangs!)
+  for (const b of BRIDGE_DEFS) {
+    const dx = b.bx - b.ax;
+    const dz = b.bz - b.az;
+    const len = Math.hypot(dx, dz) || 1;
+    const ux = dx / len, uz = dz / len;
+    const relX = x - b.ax, relZ = z - b.az;
+    const t = (relX * ux + relZ * uz) / len;
+    const dPerp = Math.abs(relX * -uz + relZ * ux);
+    if (t >= -0.03 && t <= 1.03 && dPerp <= b.halfW + 0.18) {
+      const tc = Math.max(0, Math.min(1, t));
+      const yA = b.yA ?? b.flatY ?? Math.max(sampleTerrainHeight(b.ax, b.az), WATER_Y + 0.56);
+      const yB = b.yB ?? b.flatY ?? Math.max(sampleTerrainHeight(b.bx, b.bz), WATER_Y + 0.56);
+      const blendT = b.linear ? tc : smoothstep(0, 1, tc);
+      const deckY = yA + (yB - yA) * blendT + b.arch * Math.sin(tc * Math.PI);
+      if (deckY <= curY + 1.65 && deckY > bestY) {
+        bestY = deckY;
+      }
+    }
+  }
+
+  // Solid 3D Building Rooftops, Pitched Gables, Conical Pavilion Roofs, Arch Lintels & Spire Crowns!
+  for (const rf of WORLD_ROOFS) {
+    let roofY = null;
+    if (rf.kind === 'box') {
+      const dx = x - rf.cx, dz = z - rf.cz;
+      // Inverse of addRotatedBox(yaw): x = lx*c - lz*s, z = lx*s + lz*c => lx = dx*c + dz*s, lz = -dx*s + dz*c
+      const c = Math.cos(rf.yaw), s = Math.sin(rf.yaw);
+      const lx = dx * c + dz * s;
+      const lz = -dx * s + dz * c;
+      if (Math.abs(lx) <= rf.hx && Math.abs(lz) <= rf.hz) {
+        const gable = rf.gableH ? rf.gableH * (1.0 - Math.abs(lz) / Math.max(rf.hz, 0.01)) : 0.0;
+        roofY = rf.topY + gable;
+      }
+    } else if (rf.kind === 'cone') {
+      const d = Math.hypot(x - rf.cx, z - rf.cz);
+      if (d <= rf.r) {
+        const flatR = rf.flatTopR || 0.0;
+        const frac = d <= flatR ? 1.0 : Math.max(0.0, 1.0 - (d - flatR) / Math.max(rf.r - flatR, 0.01));
+        roofY = rf.baseY + (rf.peakY - rf.baseY) * frac;
+      }
+    } else if (rf.kind === 'ring') {
+      const d = Math.hypot(x - rf.cx, z - rf.cz);
+      if (d >= rf.rIn && d <= rf.rOut) {
+        roofY = rf.topY;
+      }
+    }
+    if (roofY !== null && roofY <= curY + 1.45 && roofY > bestY) {
+      bestY = roofY;
+    }
+  }
+  return bestY;
+}
+
 export function sampleWalkableHeight(x, z) {
   const h = sampleTerrainHeight(x, z);
   const { deckY } = sampleStructureDeck(x, z);
@@ -356,6 +422,27 @@ export function getBiomeIdAt(x, z) {
 export function getSurfaceType(x, z, y) {
   const { deckY, surface } = sampleStructureDeck(x, z);
   if (deckY !== null && Math.abs(y - deckY) < 0.34) return surface;
+  for (const rf of WORLD_ROOFS) {
+    if (rf.kind === 'box') {
+      const c = Math.cos(rf.yaw), s = Math.sin(rf.yaw);
+      const dx = x - rf.cx, dz = z - rf.cz;
+      const lx = dx * c + dz * s, lz = -dx * s + dz * c;
+      if (Math.abs(lx) <= rf.hx && Math.abs(lz) <= rf.hz) {
+        const ry = rf.topY + (rf.gableH ? rf.gableH * (1.0 - Math.abs(lz) / Math.max(rf.hz, 0.01)) : 0.0);
+        if (Math.abs(y - ry) < 0.42) return rf.surface || 'stone';
+      }
+    } else if (rf.kind === 'cone') {
+      const d = Math.hypot(x - rf.cx, z - rf.cz);
+      if (d <= rf.r) {
+        const flatR = rf.flatTopR || 0.0;
+        const ry = rf.baseY + (rf.peakY - rf.baseY) * (d <= flatR ? 1.0 : Math.max(0.0, 1.0 - (d - flatR) / Math.max(rf.r - flatR, 0.01)));
+        if (Math.abs(y - ry) < 0.42) return rf.surface || 'stone';
+      }
+    } else if (rf.kind === 'ring') {
+      const d = Math.hypot(x - rf.cx, z - rf.cz);
+      if (d >= rf.rIn && d <= rf.rOut && Math.abs(y - rf.topY) < 0.42) return rf.surface || 'stone';
+    }
+  }
   if (y <= WATER_Y + 0.08) return 'water';
   const { roadMask, islandMask } = sampleRoadAndPlazaMask(x, z);
   if (roadMask > 0.56 || islandMask > 0.78) return 'stone';
@@ -800,6 +887,14 @@ export function buildWaterMesh() {
 export function buildWorldLandmarksMesh() {
   const mb = new MeshBuilder();
   const colliders = [];
+  WORLD_ROOFS.length = 0;
+  // Register 5 District Waypoint Shrines solid stepped dais & spire cap physics
+  for (let k = 1; k < DISTRICT_ANCHORS.length; k++) {
+    const a = DISTRICT_ANCHORS[k];
+    const sy = sampleTerrainHeight(a.x, a.z);
+    WORLD_ROOFS.push({ kind: 'cone', cx: a.x, cz: a.z, r: 2.95, baseY: sy + 0.28, peakY: sy + 0.68, flatTopR: 1.9, surface: 'stone' });
+    WORLD_ROOFS.push({ kind: 'cone', cx: a.x, cz: a.z, r: 0.78, baseY: sy + 3.75, peakY: sy + 4.88, flatTopR: 0.35, surface: 'stone' });
+  }
 
   // 1. Bridges & Pier (smooth continuous extruded arch decks & railings — zero stair-stepping!)
   for (const b of BRIDGE_DEFS) {
@@ -920,7 +1015,7 @@ export function buildWorldLandmarksMesh() {
     mb.addPrism(px, islY + 0.74, pz, 0.42, 0.42, 0.16, 10, 3215 + i, 2, 0.0, 0.98);  // gold collar
     mb.addPrism(px, islY + 0.86, pz, 0.33, 0.27, 6.0, 10, 3220 + i, 14, 0.0, 0.96);  // fluted alabaster column
     mb.addPrism(px, islY + 6.80, pz, 0.50, 0.38, 0.38, 10, 3230 + i, 2, 0.20, 1.0);  // antique gold capital
-    colliders.push({ x: px, z: pz, r: 0.62 });
+    colliders.push({ x: px, z: pz, r: 0.62, bottomY: islY, topY: islY + 7.45 });
   }
   // Ornate Alabaster & Gold celestial crown ring beam above pillars
   for (let i = 0; i < 8; i++) {
@@ -931,6 +1026,9 @@ export function buildWorldLandmarksMesh() {
     mb.addRotatedBox(mx, islY + 7.18, mz, 4.55, 0.38, 0.54, -a0 - Math.PI * 0.125, 3240 + i, 14, 0.0, 0.96);
     mb.addRotatedBox(mx, islY + 7.42, mz, 4.45, 0.14, 0.62, -a0 - Math.PI * 0.125, 3248 + i, 2, 0.15, 0.98);
   }
+  // Solid walkable Sanctuary Terrace & Overhead Crown Ring Roof Physics!
+  WORLD_ROOFS.push({ kind: 'cone', cx: 0, cz: 0, r: 7.75, baseY: islY + 0.0, peakY: islY + 0.34, flatTopR: 6.5, surface: 'stone' });
+  WORLD_ROOFS.push({ kind: 'ring', cx: 0, cz: 0, rIn: 4.95, rOut: 6.35, topY: islY + 7.50, surface: 'stone' });
 
   // 3. Authentic Mondstadt Windmill Tower (Stone Base + Cream Stucco + Tudor Timber Beams + Terracotta Red Roof!)
   const wmX = 84.0, wmZ = -34.0;
@@ -955,7 +1053,8 @@ export function buildWorldLandmarksMesh() {
   const hubZ = wmZ + Math.cos(wmYaw) * 2.72;
   const hubY = wmY + 10.6;
   mb.addBox(hubX, hubY, hubZ, 0.78, 0.78, 0.78, 3303, 11, 0.0, 0.95);
-  colliders.push({ x: wmX, z: wmZ, r: 4.0 });
+  colliders.push({ x: wmX, z: wmZ, r: 3.45, bottomY: wmY - 4.0, topY: wmY + 12.05 });
+  WORLD_ROOFS.push({ kind: 'cone', cx: wmX, cz: wmZ, r: 3.50, baseY: wmY + 12.10, peakY: wmY + 16.65, flatTopR: 0.45, surface: 'stone' });
 
   // 4. 4 Mossy Ruined Stone Arches framing scenic trail entries (walk cleanly underneath, grounded deep on slopes!)
   const archAngles = [-Math.PI * 0.5, -Math.PI * 0.1, Math.PI * 0.3, Math.PI * 0.7];
@@ -971,12 +1070,13 @@ export function buildWorldLandmarksMesh() {
     for (const [px, pz] of [[pLx, pLz], [pRx, pRz]]) {
       const baseY = sampleTerrainHeight(px, pz) - 1.8;
       mb.addPrism(px, baseY, pz, 0.74, 0.56, Math.max(2.0, topY - baseY), 6, 3400 + idx, 12, 0.0, 0.90);
-      colliders.push({ x: px, z: pz, r: 0.78 });
+      colliders.push({ x: px, z: pz, r: 0.78, bottomY: baseY, topY: topY + 0.5 });
     }
     // Align local +X across (rx, rz) = (-sin(ang), cos(ang)) -> yaw = -(ang + PI/2)
     const archYaw = -(ang + Math.PI * 0.5);
     mb.addRotatedBox(ax, topY + 0.32, az, halfSpan * 2.35, 0.72, 0.95, archYaw, 3410 + idx, 12, 0.0, 0.94);
     mb.addRotatedBox(ax, topY + 0.88, az, halfSpan * 1.65, 0.42, 0.68, archYaw, 3420 + idx, 4, 0.32, 0.98);
+    WORLD_ROOFS.push({ kind: 'box', cx: ax, cz: az, hx: halfSpan * 1.18, hz: 0.58, yaw: archYaw, topY: topY + 0.72, gableH: 0.35, surface: 'stone' });
   });
 
   // 5. Mondstadt Half-Timbered Lakeside Cottage (NW Starfell Shore facing Blossom Island!)
@@ -1060,7 +1160,9 @@ export function buildWorldLandmarksMesh() {
     mb.addPrism(bp[0], by0 + 0.66, bp[2], 0.42, 0.42, 0.06, 10, 1, 18, 0.0, 0.96);
     colliders.push({ x: bp[0], z: bp[2], r: 0.48 });
   }
-  colliders.push({ x: cotX, z: cotZ, r: 4.9 });
+  colliders.push({ x: cotX, z: cotZ, r: 4.35, bottomY: cotY - 3.0, topY: cotY + 4.45 });
+  // Walkable Pitched Terracotta Gable Roof on Mondstadt Lakeside Cottage (stand & walk up the roof ridge!)
+  WORLD_ROOFS.push({ kind: 'box', cx: cotX, cz: cotZ, hx: 4.18, hz: 3.42, yaw: -cotYaw, topY: cotY + 4.55, gableH: 3.18, surface: 'wood' });
 
   // 6. Liyue Crimson-Gold Archway Gate (璃月古牌坊 framing SE Autumn Maple Path!)
   const gX = 25.5, gZ = 44.5;
@@ -1075,7 +1177,7 @@ export function buildWorldLandmarksMesh() {
     const hCol = isInner ? 6.9 : 5.5;
     mb.addPrism(pp[0], py0, pp[2], 0.48, 0.36, Math.max(2.0, gBaseY + 0.6 - py0), 8, 3650, 12, 0.0, 0.92);
     mb.addPrism(pp[0], gBaseY + 0.55, pp[2], 0.26, 0.22, hCol, 10, 3651, 15, 0.0, 0.96); // crimson pillar
-    colliders.push({ x: pp[0], z: pp[2], r: 0.55 });
+    colliders.push({ x: pp[0], z: pp[2], r: 0.55, bottomY: py0, topY: gBaseY + hCol + 0.4 });
   }
   const gBox = (lx, ly, lz, sx, sy, sz, matId, em = 0, pId = 3652) => {
     const p = gP(lx, ly, lz);
@@ -1088,6 +1190,12 @@ export function buildWorldLandmarksMesh() {
   gBox(0, 8.05, 0, 5.4, 0.18, 0.42, 18, 0.22, 2);
   gBox(-3.15, 5.92, 0, 2.55, 0.38, 1.55, 15);
   gBox(3.15, 5.92, 0, 2.55, 0.38, 1.55, 15);
+  // Walkable Liyue Archway Tiered Roofs (walk underneath OR land cleanly on top!)
+  WORLD_ROOFS.push({ kind: 'box', cx: gX, cz: gZ, hx: 3.05, hz: 1.05, yaw: -gYaw, topY: gBaseY + 7.90, surface: 'stone' });
+  for (const wx of [-3.15, 3.15]) {
+    const wp = gP(wx, 0, 0);
+    WORLD_ROOFS.push({ kind: 'box', cx: wp[0], cz: wp[2], hx: 1.35, hz: 0.85, yaw: -gYaw, topY: gBaseY + 6.14, surface: 'stone' });
+  }
   // Twin hanging warm amber Liyue lanterns underneath archway
   for (const lx of [-1.45, 1.45]) {
     gBox(lx, 5.48, 0, 0.40, 0.54, 0.40, 13, 1.0);
@@ -1101,11 +1209,13 @@ export function buildWorldLandmarksMesh() {
     const a = (i / 6) * Math.PI * 2;
     const cx = gazX + Math.cos(a) * 2.55, cz = gazZ + Math.sin(a) * 2.55;
     mb.addPrism(cx, gazY + 0.45, cz, 0.18, 0.16, 3.85, 8, 3701 + i, 11, 0.0, 0.95);
-    colliders.push({ x: cx, z: cz, r: 0.35 });
+    colliders.push({ x: cx, z: cz, r: 0.35, bottomY: gazY, topY: gazY + 4.25 });
   }
   mb.addPrism(gazX, gazY + 4.25, gazZ, 3.85, 0.20, 2.35, 8, 3710, 15, 0.0, 0.96); // terracotta octagonal roof
   mb.addPrism(gazX, gazY + 6.55, gazZ, 0.22, 0.05, 0.65, 8, 3711, 2, 0.25, 1.0);  // gold finial
   mb.addBox(gazX, gazY + 3.65, gazZ, 0.45, 0.52, 0.45, 3712, 13, 1.0, 1.0);       // hanging pavilion lantern
+  WORLD_ROOFS.push({ kind: 'cone', cx: gazX, cz: gazZ, r: 3.45, baseY: gazY + 0.50, peakY: gazY + 0.50, flatTopR: 3.45, surface: 'stone' });
+  WORLD_ROOFS.push({ kind: 'cone', cx: gazX, cz: gazZ, r: 4.00, baseY: gazY + 4.25, peakY: gazY + 6.62, flatTopR: 0.45, surface: 'stone' });
 
   // 8. 3 Cozy Adventurer Campfires & Rustic Timber Benches at Scenic Overlooks
   const campSpots = [
@@ -1349,6 +1459,14 @@ export function buildWorldLandmarksMesh() {
   gdBox(0, 8.02, gateF, 6.0, 0.78, 1.15, 14, 0.0, 3892, 0.97);     // alabaster upper clerestory drum
   gdBox(0, 8.68, gateF, 7.4, 0.56, 1.85, 15, 0.0, 3893, 0.98);     // Tier-2 imperial terracotta crown roof
   gdBox(0, 9.08, gateF, 6.8, 0.28, 0.46, 18, 0.30, 2, 1.0);        // imperial antique-gold roof ridge
+  // Solid Walkable Roof Physics on 50m Wind-God Launch Gate (both Tier-1 & Tier-2 roofs!) + gate column colliders
+  const g50P = gdPt(0, 0, gateF);
+  WORLD_ROOFS.push({ kind: 'box', cx: g50P[0], cz: g50P[2], hx: 5.05, hz: 1.25, yaw: -gdYaw, topY: gdY + 7.66, surface: 'stone' });
+  WORLD_ROOFS.push({ kind: 'box', cx: g50P[0], cz: g50P[2], hx: 3.78, hz: 1.02, yaw: -gdYaw, topY: gdY + 9.02, surface: 'stone' });
+  for (const side of [-1, 1]) {
+    const gcp = gdPt(side * 3.55, 0, gateF);
+    colliders.push({ x: gcp[0], z: gcp[2], r: 0.62, bottomY: gdY - 0.5, topY: gdY + 7.2 });
+  }
   // Central floating golden-collared Anemo Diamond Keystone suspended inside the Wind Gate!
   const ksP = gdPt(0, 5.75, gateF);
   mb.addPrism(ksP[0], ksP[1], ksP[2], 0.46, 0.02, 0.78, 6, 3894, 4, 1.0, 1.0);
@@ -1378,6 +1496,10 @@ export function buildWorldLandmarksMesh() {
     mb.addRotatedBox(lx, ly + 4.45, lz, 5.4, 0.36, 0.44, -yaw, seed + 2, 11, 0.0, 0.96);
     mb.addRotatedBox(lx, ly + 4.92, lz, 6.2, 0.36, 1.25, -yaw, seed + 3, 15, 0.0, 0.97);
     mb.addRotatedBox(lx, ly + 5.20, lz, 5.6, 0.16, 0.32, -yaw, 2, 18, 0.26, 1.0);
+    WORLD_ROOFS.push({ kind: 'box', cx: lx, cz: lz, hx: 3.20, hz: 0.72, yaw: -yaw, topY: ly + 5.14, surface: 'stone' });
+    for (const side of [-1, 1]) {
+      colliders.push({ x: lx + c * side * 2.15, z: lz + s * side * 2.15, r: 0.36, bottomY: ly - 0.5, topY: ly + 4.9 });
+    }
   };
   // Mid-Landing 1 (望湖石台, y=20.0m) Torii & beacons
   addLandingTorii(63.2, 20.0, -80.4, 0.72, 3902);
@@ -1526,6 +1648,14 @@ export function buildWorldLandmarksMesh() {
     sBox(0, 9.68 * scaleK, gateF, gSpan * 1.75, 0.95, 1.45, 14, 0.0, seedBase + 47, 0.97);
     sBox(0, 10.45 * scaleK, gateF, gSpan * 2.20, 0.66, 2.25, 15, 0.0, seedBase + 48, 0.98);
     sBox(0, 10.95 * scaleK, gateF, gSpan * 2.05, 0.34, 0.54, 18, 0.32, 2, 1.0);
+    // Solid Walkable Roof Physics on 285m & 630m Double-Tiered Imperial Wind-God Gates!
+    const gsP = sPt(0, 0, gateF);
+    WORLD_ROOFS.push({ kind: 'box', cx: gsP[0], cz: gsP[2], hx: gSpan * 1.46, hz: 1.48, yaw: -sYaw, topY: deckY + 8.92 * scaleK + 0.32, surface: 'stone' });
+    WORLD_ROOFS.push({ kind: 'box', cx: gsP[0], cz: gsP[2], hx: gSpan * 1.14, hz: 1.22, yaw: -sYaw, topY: deckY + 10.45 * scaleK + 0.36, surface: 'stone' });
+    for (const side of [-1, 1]) {
+      const gcp = sPt(side * gSpan, 0, gateF);
+      colliders.push({ x: gcp[0], z: gcp[2], r: 0.78, bottomY: deckY - 0.5, topY: deckY + 8.8 * scaleK });
+    }
     const ks = sPt(0, 6.8 * scaleK, gateF);
     mb.addPrism(ks[0], ks[1], ks[2], 0.58, 0.02, 0.98, 6, seedBase + 49, 4, 1.0, 1.0);
     mb.addPrism(ks[0], ks[1] - 0.98, ks[2], 0.02, 0.58, 0.98, 6, seedBase + 50, 4, 1.0, 1.0);
@@ -1583,6 +1713,7 @@ export function buildWorldLandmarksMesh() {
 
   // Colossal Mount Everest Central Celestial Spire Core anchoring 540.0m snow peak -> 630.0m (90m tall!)
   mb.addPrism(EVEREST_CX, EVEREST_PEAK_Y - 12.0, EVEREST_CZ, 12.5, 6.8, 92.0, 12, 4280, 12, 0.0, 0.90);
+  colliders.push({ x: EVEREST_CX, z: EVEREST_CZ, r: 11.4, bottomY: EVEREST_PEAK_Y - 14.0, topY: EVEREST_DECK_Y - 1.5 });
   mb.addPrism(EVEREST_CX, EVEREST_PEAK_Y + 26.0, EVEREST_CZ, 10.6, 10.6, 1.4, 12, 2, 18, 0.25, 1.0);
   mb.addPrism(EVEREST_CX, EVEREST_PEAK_Y + 58.0, EVEREST_CZ, 8.8, 8.8, 1.4, 12, 2, 18, 0.25, 1.0);
   // Everest 540.0m (300x player height) Open SW Snow Balcony Base Camp (clear of 630m deck overhang!):
@@ -1615,6 +1746,10 @@ export function buildWorldLandmarksMesh() {
     // Gleaming antique-gold sky-pavilion finial atop tallest karst spires!
     mb.addPrism(kx, ky + h - 0.5, kz, rT * 0.65, 0.35, 4.8, 8, 4370 + idx, 15, 0.0, 0.96);
     mb.addPrism(kx, ky + h + 4.1, kz, 0.55, 0.05, 1.8, 6, 2, 18, 0.28, 1.0);
+    // Solid Karst Spire Shaft & Walkable Summit Pavilion Roof Physics!
+    colliders.push({ x: kx, z: kz, r: (rB + rT) * 0.44, bottomY: ky, topY: ky + h - 0.8 });
+    WORLD_ROOFS.push({ kind: 'cone', cx: kx, cz: kz, r: rT * 1.08, baseY: ky + h - 0.45, peakY: ky + h + 4.4, flatTopR: 0.55, surface: 'stone' });
+    WORLD_ROOFS.push({ kind: 'cone', cx: kx + rB * 0.55, cz: kz - rB * 0.35, r: rT * 0.65, baseY: ky + h * 0.68, peakY: ky + h * 0.68, flatTopR: rT * 0.55, surface: 'stone' });
   });
 
   // (i) Floating Genshin Golden-Anemo Aerial Boost Rings (50m Lakeside + 220m Edge Deck + 630m Mount Everest!)
@@ -3221,12 +3356,13 @@ export function buildNiagaraParticles(count = 3800) {
     seeds[idx * 4 + 2] = bz + (Math.random() - 0.5) * 0.6;
     seeds[idx * 4 + 3] = 4.0 + Math.random() * 0.95;
   }
-  // 3C. 240 Glistening High-Altitude Mount Everest Snowflakes swirling across 540m Peak & 630m Cloud Deck (kind = 5.x)!
-  for (let i = 0; i < 240 && idx < count; i++, idx++) {
-    const isTop = i < 150;
-    seeds[idx * 4 + 0] = EVEREST_CX + (Math.random() - 0.5) * 76.0;
-    seeds[idx * 4 + 1] = isTop ? EVEREST_DECK_Y + 18.0 + Math.random() * 14.0 : EVEREST_PEAK_Y + 16.0 + Math.random() * 14.0;
-    seeds[idx * 4 + 2] = EVEREST_CZ + 10.0 + (Math.random() - 0.5) * 76.0;
+  // 3C. 340 Glistening High-Altitude Mount Everest Snowflakes swirling right around 540m Peak & 630m Cloud Deck (kind = 5.x)!
+  for (let i = 0; i < 340 && idx < count; i++, idx++) {
+    const isTop = i < 220;
+    const spread = i % 3 === 0 ? 34.0 : 72.0; // Dense foreground crystals right across the 630m/540m decks!
+    seeds[idx * 4 + 0] = EVEREST_CX + (Math.random() - 0.5) * spread;
+    seeds[idx * 4 + 1] = isTop ? EVEREST_DECK_Y + 14.0 + Math.random() * 14.0 : EVEREST_PEAK_Y + 12.0 + Math.random() * 14.0;
+    seeds[idx * 4 + 2] = EVEREST_CZ + 12.0 + (Math.random() - 0.5) * spread;
     seeds[idx * 4 + 3] = 5.0 + Math.random() * 0.95;
   }
   // 4. Ambient drifting dandelions, sakura petals & golden/Anemo spirit motes across the open world

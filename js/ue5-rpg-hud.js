@@ -857,9 +857,14 @@ export class RpgHud {
     if (this.elCoords) {
       const alt = Math.max(0, Math.round(rpg.player.y));
       const hMult = Math.round(rpg.player.y / PLAYER_HEIGHT);
-      this.elCoords.textContent = alt >= 18
-        ? `${alt}m (${hMult}×)`
-        : `${Math.round(rpg.player.x)}, ${Math.round(rpg.player.z)}`;
+      if (rpg.player.gliding) {
+        const spd = Math.round(rpg.player.speed);
+        this.elCoords.textContent = `${alt}m · ${spd}m/s`;
+      } else {
+        this.elCoords.textContent = alt >= 18
+          ? `${alt}m (${hMult}×)`
+          : `${Math.round(rpg.player.x)}, ${Math.round(rpg.player.z)}`;
+      }
     }
   }
 }

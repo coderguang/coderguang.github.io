@@ -342,6 +342,15 @@ void main() {
     float mwNebula = fbm4(rd.xz / (rd.y + 0.35) * 2.2) * band * smoothstep(0.05, 0.40, rd.y);
     sky += mix(vec3(0.14, 0.24, 0.56), vec3(0.32, 0.22, 0.54), fbm4(rd.xz * 3.5)) * mwNebula * uNightFactor * 0.55;
 
+    // Flowing Celestial Aurora Borealis Curtains (极光天幕) shimmering across the Himalayan night sky!
+    vec2 auUv = rd.xz / (rd.y + 0.26);
+    float auWave1 = sin(auUv.x * 2.4 + uTime * 0.22 + fbm4(auUv * 1.1 + vec2(uTime * 0.04, 0.0)) * 3.2);
+    float auWave2 = sin(auUv.x * 4.8 - auUv.y * 2.1 - uTime * 0.30);
+    float auRibbon = pow(max(0.0, 1.0 - abs(auWave1) * 1.35), 2.4) * (0.58 + 0.42 * smoothstep(-0.3, 0.8, auWave2));
+    float auHeight = smoothstep(0.07, 0.22, rd.y) * (1.0 - smoothstep(0.34, 0.68, rd.y));
+    vec3 auCol = mix(vec3(0.12, 0.96, 0.72), vec3(0.56, 0.32, 0.98), smoothstep(0.12, 0.44, rd.y));
+    sky += auCol * auRibbon * auHeight * uNightFactor * 0.78;
+
     vec2 starUv = floor(rd.xz / (rd.y + 0.22) * 155.0);
     float st = hash21(starUv);
     if (st > 0.990) {
@@ -621,11 +630,15 @@ void main() {
     albedo = mix(albedo, vec3(0.88, 0.70, 0.30), edge);
     emissive = vec3(0.18, 0.86, 0.96) * hem * 1.15;
   } else if (matId < 10.5) {
-    // 10: Triplanar Textured Mossy Boulders & Liyue Karst Stone Spires
+    // 10: Triplanar Textured Stratified Mossy Boulders & Snow-Capped Jueyun-Karst Stone Spires!
     vec3 rTex, rN;
     sampleTriplanar(vWorldPos, geomN, 1.0, 0.22, rTex, rN);
+    float strata = 0.82 + 0.18 * sin(vWorldPos.y * 1.15 + fbm4(vWorldPos.xz * 0.08) * 3.5);
     float moss = smoothstep(0.50, 0.84, geomN.y) * smoothstep(0.22, 0.76, noise2(vWorldPos.xz * 0.45 + vMeta.x * 7.0));
-    albedo = mix(rTex * vec3(0.84, 0.76, 0.62), vec3(0.22, 0.54, 0.20), moss * 0.86);
+    float karstSnow = smoothstep(105.0, 150.0, vWorldPos.y) * smoothstep(0.35, 0.78, geomN.y);
+    vec3 baseRock = rTex * vec3(0.84, 0.76, 0.62) * strata;
+    albedo = mix(baseRock, vec3(0.22, 0.54, 0.20), moss * 0.86);
+    albedo = mix(albedo, vec3(0.92, 0.96, 1.00), karstSnow * 0.88);
     N = normalize(mix(rN, geomN, moss * 0.5));
     roughness = mix(0.68, 0.86, moss);
   } else if (matId < 11.5) {
@@ -1866,8 +1879,8 @@ void main() {
       float snowAge = fract(uTime * 0.14 + ph);
       pos = aSeed.xyz + vec3(sin(uTime * 1.1 + ph * 23.0) * 3.4 + snowAge * 5.2, -snowAge * 24.0, cos(uTime * 0.9 + ph * 17.0) * 3.4);
       dist = length(uCameraPos - pos);
-      gl_PointSize = clamp(32.0 / max(dist * 0.16, 1.0), 2.2, 8.5);
-      vAlpha = sin(snowAge * 3.14159) * smoothstep(145.0, 18.0, dist) * 0.88;
+      gl_PointSize = clamp(44.0 / max(dist * 0.11, 1.0), 3.0, 11.5);
+      vAlpha = sin(snowAge * 3.14159) * smoothstep(155.0, 16.0, dist) * 0.95;
     }
     gl_Position = uViewProj * vec4(pos, 1.0);
     vKind = floor(kind);

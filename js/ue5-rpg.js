@@ -14,7 +14,7 @@ import {
 import {
   PLAYABLE_RADIUS, WATER_Y, SPAWN_POS, DISTRICT_ANCHORS, ANEMO_UPDRAFTS, ANEMO_BOOST_RINGS,
   EVEREST_CX, EVEREST_CZ,
-  sampleTerrainHeight, sampleStructureDeck, sampleWalkableHeight,
+  sampleTerrainHeight, sampleStructureDeck, sampleWalkableHeight, sampleSupportHeight,
   sampleRoadAndPlazaMask, getSurfaceType, isNearBridgeOrPier, hash2,
 } from './ue5-geometry.js';
 
@@ -467,7 +467,7 @@ export class UE5RpgWorld {
   triggerJump() {
     if (!this.active || this.paused) return;
     const p = this.player;
-    const groundY = sampleWalkableHeight(p.x, p.z);
+    const groundY = sampleSupportHeight(p.x, p.z, p.y);
     const highDrop = p.y - groundY > 2.0;
     if ((p.grounded || (p.coyoteTimer > 0 && !highDrop)) && !p.gliding) {
       p.vy = 9.4;
@@ -695,8 +695,9 @@ export class UE5RpgWorld {
         }
       }
 
-      // Push-out collision helper against trees, boulders, landmarks, shrines & monolith pedestals
-      const pushOut = (cx, cz, minDist) => {
+      // 3D height-aware push-out collision (lets players glide cleanly OVER walls & land solidly on roofs!)
+      const pushOut = (cx, cz, minDist, bottomY = -999, topY = 9999) => {
+        if (p.y >= topY - 0.35 || p.y + 1.65 <= bottomY) return;
         const dx = p.x - cx, dz = p.z - cz;
         const d = Math.hypot(dx, dz);
         if (d < minDist && d > 0.001) {
@@ -711,11 +712,18 @@ export class UE5RpgWorld {
         }
       };
 
-      for (const c of this.worldColliders) pushOut(c.x, c.z, c.r + 0.42);
-      for (const m of this.monoliths) pushOut(m.x, m.z, 1.02 * m.scale + 0.36);
-      for (let i = 1; i < RPG_ZONES.length; i++) pushOut(RPG_ZONES[i].x, RPG_ZONES[i].z, 2.55);
+      for (const c of this.worldColliders) {
+        const cTop = c.topY !== undefined ? c.topY : sampleTerrainHeight(c.x, c.z) + 5.2;
+        const cBot = c.bottomY !== undefined ? c.bottomY : -999;
+        pushOut(c.x, c.z, c.r + 0.42, cBot, cTop);
+      }
+      for (const m of this.monoliths) pushOut(m.x, m.z, 1.02 * m.scale + 0.36, m.y - 1.0, m.y + 3.2);
+      for (let i = 1; i < RPG_ZONES.length; i++) {
+        const sy = sampleTerrainHeight(RPG_ZONES[i].x, RPG_ZONES[i].z);
+        pushOut(RPG_ZONES[i].x, RPG_ZONES[i].z, 2.35, sy - 1.0, sy + 4.2);
+      }
 
-      const groundY = sampleWalkableHeight(p.x, p.z);
+      const groundY = sampleSupportHeight(p.x, p.z, p.y);
       const wasGrounded = p.grounded;
       // Interactive Swirling Anemo Updraft Wind Currents -> lift skyward & auto-deploy Wind Glider!
       let inUpdraft = false;
@@ -775,7 +783,7 @@ export class UE5RpgWorld {
       }
       p.y += p.vy * dt;
 
-      const snapTol = deckInfo.bridge?.linear ? 0.56 : 0.36;
+      const snapTol = (deckInfo.bridge?.linear || groundY > sampleTerrainHeight(p.x, p.z) + 1.5) ? 0.62 : 0.36;
       if (p.y <= groundY) {
         if (!wasGrounded && p.vy < -4.0) {
           p.landSquash = 0.24;
@@ -969,7 +977,7 @@ export class UE5RpgWorld {
 
   getShadowData() {
     const p = this.player;
-    const gy = sampleWalkableHeight(p.x, p.z);
+    const gy = sampleSupportHeight(p.x, p.z, p.y);
     const height = Math.max(0, p.y - gy);
     return {
       pos: [p.x, gy + 0.04, p.z],
