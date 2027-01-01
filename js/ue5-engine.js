@@ -18,6 +18,7 @@ import {
   SHADOW_DEPTH_VERT, SHADOW_DEPTH_FRAG, BOULDER_SHADOW_VERT,
   TREE_SHADOW_VERT, TREE_SHADOW_FRAG, MONOLITH_SHADOW_VERT,
   SKY_FRAG, FULLSCREEN_VERT, SCENE_VERT, BOULDER_VERT, SCENE_FRAG,
+  OUTLINE_VERT, OUTLINE_FRAG,
   WATER_VERT, WATER_FRAG, TREE_VERT, TREE_FRAG, GRASS_VERT, GRASS_FRAG,
   MONOLITH_VERT, MONOLITH_FRAG, BEAM_VERT, BEAM_FRAG,
   SHADOW_VERT, SHADOW_FRAG, TRAIL_VERT, TRAIL_FRAG,
@@ -255,6 +256,7 @@ export class UE5Engine {
 
     this.progSky = this._createProgram(FULLSCREEN_VERT, SKY_FRAG);
     this.progScene = this._createProgram(SCENE_VERT, SCENE_FRAG);
+    this.progOutline = this._createProgram(OUTLINE_VERT, OUTLINE_FRAG);
     this.progBoulder = this._createProgram(BOULDER_VERT, SCENE_FRAG);
     this.progWater = this._createProgram(WATER_VERT, WATER_FRAG);
     this.progTree = this._createProgram(TREE_VERT, TREE_FRAG);
@@ -940,6 +942,25 @@ export class UE5Engine {
       }
       this._drawMeshRange(this.progScene, this.meshChar, pMats.torso, r.cape.start, r.cape.count);
       gl.enable(gl.CULL_FACE);
+
+      // 1B-1. Genshin Inverted-Hull Stylized Anime Ink Contour Pass on Traveler & Seelie!
+      gl.cullFace(gl.FRONT);
+      gl.useProgram(this.progOutline.program);
+      gl.uniformMatrix4fv(this.progOutline.u.uViewProj, false, this.viewProj);
+      gl.uniform3fv(this.progOutline.u.uCameraPos, this.cameraPos);
+      gl.uniform3fv(this.progOutline.u.uFogColor, this.palette.fogColor);
+      gl.uniform1f(this.progOutline.u.uNightFactor, this.nightFactor);
+      gl.uniform1f(this.progOutline.u.uOutlineWidth, 0.0140);
+      this._drawMeshRange(this.progOutline, this.meshChar, pMats.torso, r.torso.start, r.torso.count);
+      this._drawMeshRange(this.progOutline, this.meshChar, pMats.head, r.head.start, r.head.count);
+      this._drawMeshRange(this.progOutline, this.meshChar, pMats.armL, r.armL.start, r.armL.count);
+      this._drawMeshRange(this.progOutline, this.meshChar, pMats.armR, r.armR.start, r.armR.count);
+      this._drawMeshRange(this.progOutline, this.meshChar, pMats.legL, r.legL.start, r.legL.count);
+      this._drawMeshRange(this.progOutline, this.meshChar, pMats.legR, r.legR.start, r.legR.count);
+      if (r.companion && pMats.companion) {
+        this._drawMeshRange(this.progOutline, this.meshChar, pMats.companion, r.companion.start, r.companion.count);
+      }
+      gl.cullFace(gl.BACK);
     }
 
     // 1B-2. Instanced Triplanar-Textured Mossy Boulders & Karst Pillars

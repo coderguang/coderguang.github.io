@@ -655,23 +655,24 @@ void main() {
     float angelRing = smoothstep(0.38, 0.78, N.y) * pow(max(dot(N, normalize(V + sunDir)), 0.0), 12.0);
     emissive = vec3(1.0, 0.92, 0.58) * angelRing * 0.72;
   } else if (matId < 18.5) {
-    // 18: Genshin Traveler Outfit (partId: 0=ivory tunic, 1=charcoal-brown vest/trousers, 2=antique gold, 3=Anemo gem)
+    // 18: Genshin Traveler Outfit (partId: 0=ivory silk tunic w/ woven diamond sheen, 1=charcoal-brown vest, 2=antique gold, 3=Anemo gem)
     float pId = vMeta.x;
     if (pId < 0.5) {
-      albedo = vec3(0.93, 0.90, 0.84);
-      roughness = 0.58;
+      float weave = 0.96 + 0.04 * sin(vWorldPos.x * 48.0 + vWorldPos.z * 48.0) * sin(vWorldPos.y * 48.0);
+      albedo = vec3(0.95, 0.92, 0.85) * weave;
+      roughness = 0.52;
     } else if (pId < 1.5) {
-      albedo = vec3(0.18, 0.15, 0.14);
-      roughness = 0.62;
+      albedo = vec3(0.17, 0.14, 0.14);
+      roughness = 0.58;
     } else if (pId < 2.5) {
-      albedo = vec3(0.92, 0.74, 0.32);
-      metallic = 0.82;
-      roughness = 0.26;
-      emissive = vec3(0.95, 0.78, 0.34) * emMask * 0.6;
+      albedo = vec3(0.95, 0.76, 0.30);
+      metallic = 0.86;
+      roughness = 0.22;
+      emissive = vec3(0.98, 0.80, 0.34) * (emMask * 0.65 + 0.06);
     } else {
-      albedo = vec3(0.16, 0.88, 0.84);
-      roughness = 0.16;
-      emissive = vec3(0.24, 0.96, 0.92) * 2.2;
+      albedo = vec3(0.14, 0.90, 0.86);
+      roughness = 0.14;
+      emissive = vec3(0.22, 0.98, 0.94) * 2.35;
     }
   } else {
     // 19: Floating Celestial Seelie / Companion Fairy Spirit
@@ -686,11 +687,18 @@ void main() {
   float cShad = mix(cloudShadowAt(vWorldPos.xz, uTime), 1.0, uNightFactor * 0.8);
   float totalSunVis = sunShadow * cShad;
 
-  // Signature Genshin Impact Crisp 2-Band Stylized Cel-PBR Ramp!
+  // Signature Genshin Impact Crisp 2-Band Stylized Cel-PBR Ramp + Warm Subsurface Terminator Line!
   float rawNdotL = dot(N, sunDir);
   float NdotL = max(rawNdotL, 0.0);
-  float celRamp = smoothstep(-0.06, 0.18, rawNdotL);
-  float celDiffuse = mix(NdotL, celRamp, matId > 15.5 ? 0.78 : 0.60);
+  float celRamp = smoothstep(-0.04, 0.16, rawNdotL);
+  float celDiffuse = mix(NdotL, celRamp, matId > 15.5 ? 0.84 : 0.62);
+  // Warm coral/amber anime subsurface scatter band right along the lit-to-shadow terminator!
+  float terminator = exp(-pow((rawNdotL - 0.05) * 13.0, 2.0)) * totalSunVis * (1.0 - uNightFactor * 0.78);
+  vec3 sssTint = (matId > 15.5 && matId < 16.5)
+    ? vec3(0.98, 0.44, 0.34) * 0.26
+    : (matId > 16.5 && matId < 17.5)
+      ? vec3(1.00, 0.64, 0.18) * 0.22
+      : vec3(0.92, 0.56, 0.26) * 0.08;
   float NdotV = max(dot(N, V), 0.001);
   vec3 hSum = V + sunDir;
   vec3 H = dot(hSum, hSum) > 1e-6 ? normalize(hSum) : N;
@@ -704,12 +712,12 @@ void main() {
   vec3 spec = (D * G * F) / max(4.0 * NdotV * max(NdotL, 0.001), 0.001);
   vec3 kD = (1.0 - F) * (1.0 - metallic);
 
-  vec3 direct = (kD * albedo / PI * celDiffuse + spec * NdotL) * uSunColor * totalSunVis;
+  vec3 direct = (kD * albedo / PI * celDiffuse + spec * NdotL) * uSunColor * totalSunVis + albedo * sssTint * terminator;
 
-  // Iconic Genshin Cool-Periwinkle / Cerulean Cast Shadows + Rosy Skin Shadow!
+  // Iconic Genshin Cool-Periwinkle / Cerulean Cast Shadows + Warm Peach Anime Skin Shadow!
   float hemiT = N.y * 0.5 + 0.5;
   vec3 shadowTint = (matId > 15.5 && matId < 16.5)
-    ? vec3(0.84, 0.62, 0.60)
+    ? vec3(0.95, 0.72, 0.66)
     : mix(vec3(0.46, 0.64, 0.98), vec3(0.28, 0.38, 0.66), uNightFactor);
   vec3 ambient = mix(uAmbientGround, uAmbientSky, hemiT) * albedo * cavityAO * (1.0 - metallic * 0.55) * mix(shadowTint, vec3(1.0), sunShadow);
 
@@ -732,6 +740,68 @@ void main() {
   color = mix(color, fogCol, fogAmt);
 
   outColor = vec4(color, 1.0);
+}
+`;
+
+/* ===================== 3B. GENSHIN INVERTED-HULL STYLIZED ANIME INK OUTLINE ===================== */
+export const OUTLINE_VERT = /* glsl */ `#version 300 es
+precision highp float;
+
+layout(location = 0) in vec3 aPosition;
+layout(location = 1) in vec3 aNormal;
+layout(location = 3) in vec4 aMeta;
+
+uniform mat4 uViewProj;
+uniform mat4 uModel;
+uniform vec3 uCameraPos;
+uniform float uOutlineWidth;
+
+out vec3 vWorldPos;
+out float vMatId;
+
+void main() {
+  vec4 wp0 = uModel * vec4(aPosition, 1.0);
+  vec3 wn = normalize(mat3(uModel) * aNormal);
+  float dist = length(uCameraPos - wp0.xyz);
+  // Distance-compensated crisp ~1.5px anime lineart thickness!
+  float w = uOutlineWidth * clamp(dist * 0.145, 0.72, 2.25);
+  vec3 extruded = wp0.xyz + wn * w;
+  vWorldPos = extruded;
+  vMatId = aMeta.y;
+  gl_Position = uViewProj * vec4(extruded, 1.0);
+}
+`;
+
+export const OUTLINE_FRAG = /* glsl */ `#version 300 es
+precision highp float;
+
+in vec3 vWorldPos;
+in float vMatId;
+
+out vec4 outColor;
+
+uniform vec3 uCameraPos;
+uniform vec3 uFogColor;
+uniform float uNightFactor;
+
+void main() {
+  float dist = length(uCameraPos - vWorldPos);
+  // Material-tinted warm Genshin anime ink colors (never harsh pure black!)
+  vec3 ink;
+  if (vMatId > 15.5 && vMatId < 16.5) {
+    ink = vec3(0.42, 0.24, 0.20); // warm rose-umber skin outline
+  } else if (vMatId > 16.5 && vMatId < 17.5) {
+    ink = vec3(0.46, 0.28, 0.08); // honey-chestnut hair outline
+  } else if (vMatId > 17.5 && vMatId < 18.5) {
+    ink = vec3(0.14, 0.16, 0.25); // deep slate-indigo Traveler tunic outline
+  } else if (vMatId > 18.5) {
+    ink = vec3(0.46, 0.90, 1.00); // luminous cyan Seelie aura rim
+  } else {
+    ink = vec3(0.18, 0.15, 0.14);
+  }
+  ink *= mix(1.0, 0.55, uNightFactor);
+  float fogAmt = clamp(1.0 - exp(-pow(dist * 0.0022, 1.65)), 0.0, 0.52);
+  outColor = vec4(mix(ink, uFogColor, fogAmt), 1.0);
 }
 `;
 
