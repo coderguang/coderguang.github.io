@@ -2942,6 +2942,25 @@ export function buildRainbowAndShaftsMesh() {
     pushQuad(c1, c0, c3, c2, [1, 0], [0, 0], [0, 1], [1, 1], 2.0);
   }
 
+  // 4. 3 Tall Vertical Celestial Sky-Beacons marking High-Altitude Teleport Anchors (visible from across the 10x map!)
+  const skyBeacons = [
+    { x: -414.5, y: 632.0, z: -560.8, r: 1.5, h: 68.0 }, // 630m Everest 350x Summit Beacon
+    { x: -432.6, y: 542.0, z: -547.0, r: 1.4, h: 52.0 }, // 540m Everest 300x Peak Beacon
+    { x: 4.1,    y: 287.0, z: 955.8,  r: 1.6, h: 62.0 }, // 285m World-Edge Sanctuary Beacon
+  ];
+  for (const sb of skyBeacons) {
+    for (const ang of [0.0, Math.PI * 0.5]) {
+      const rx = Math.cos(ang) * sb.r, rz = Math.sin(ang) * sb.r;
+      pushQuad(
+        [sb.x - rx, sb.y, sb.z - rz],
+        [sb.x + rx, sb.y, sb.z + rz],
+        [sb.x + rx * 1.6, sb.y + sb.h, sb.z + rz * 1.6],
+        [sb.x - rx * 1.6, sb.y + sb.h, sb.z - rz * 1.6],
+        [0, 0], [1, 0], [1, 1], [0, 1], 1.0
+      );
+    }
+  }
+
   return {
     positions: new Float32Array(positions),
     uvKinds: new Float32Array(uvKinds),
@@ -3189,6 +3208,26 @@ export function buildNiagaraParticles(count = 3800) {
     seeds[idx * 4 + 1] = fy + 0.45;
     seeds[idx * 4 + 2] = fz + (Math.random() - 0.5) * 0.65;
     seeds[idx * 4 + 3] = 4.0 + Math.random() * 0.95;
+  }
+  // 3B. 60 Warm Rising Golden Embers from the 630m Everest & 285m Edge Sanctuary Braziers (kind = 4.x)
+  const brazierSpots = [
+    [-424.5, 631.5, -558.0], [-414.5, 631.5, -563.5],
+    [-5.8, 286.5, 958.5], [5.8, 286.5, 958.5],
+  ];
+  for (let i = 0; i < 60 && idx < count; i++, idx++) {
+    const [bx, by, bz] = brazierSpots[i % brazierSpots.length];
+    seeds[idx * 4 + 0] = bx + (Math.random() - 0.5) * 0.6;
+    seeds[idx * 4 + 1] = by;
+    seeds[idx * 4 + 2] = bz + (Math.random() - 0.5) * 0.6;
+    seeds[idx * 4 + 3] = 4.0 + Math.random() * 0.95;
+  }
+  // 3C. 240 Glistening High-Altitude Mount Everest Snowflakes swirling across 540m Peak & 630m Cloud Deck (kind = 5.x)!
+  for (let i = 0; i < 240 && idx < count; i++, idx++) {
+    const isTop = i < 150;
+    seeds[idx * 4 + 0] = EVEREST_CX + (Math.random() - 0.5) * 76.0;
+    seeds[idx * 4 + 1] = isTop ? EVEREST_DECK_Y + 18.0 + Math.random() * 14.0 : EVEREST_PEAK_Y + 16.0 + Math.random() * 14.0;
+    seeds[idx * 4 + 2] = EVEREST_CZ + 10.0 + (Math.random() - 0.5) * 76.0;
+    seeds[idx * 4 + 3] = 5.0 + Math.random() * 0.95;
   }
   // 4. Ambient drifting dandelions, sakura petals & golden/Anemo spirit motes across the open world
   const remain = count - idx;

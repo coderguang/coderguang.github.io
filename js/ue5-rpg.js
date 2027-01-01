@@ -959,7 +959,7 @@ export class UE5RpgWorld {
     c.target[0] += (lookT[0] - c.target[0]) * damp;
     c.target[1] += (lookT[1] - c.target[1]) * damp;
     c.target[2] += (lookT[2] - c.target[2]) * damp;
-    const targetFov = p.speed > 9.5 ? 56 : 50;
+    const targetFov = p.boostTimer > 0 ? 68 : (p.gliding && p.y > 100.0 ? 61 : (p.speed > 9.5 ? 56 : 50));
     c.fov += (targetFov - c.fov) * Math.min(1, dt * 5.0);
   }
 

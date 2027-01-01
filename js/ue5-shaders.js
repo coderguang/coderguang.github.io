@@ -1856,11 +1856,18 @@ void main() {
       dist = length(uCameraPos - pos);
       gl_PointSize = clamp((28.0 + age * 48.0) / max(dist * 0.12, 1.0), 3.0, 28.0);
       vAlpha = sin(age * 3.14159) * smoothstep(130.0, 16.0, dist) * 0.46;
-    } else {
+    } else if (kind < 4.5) {
       pos = aSeed.xyz + vec3(sin(uTime * 3.8 + ph * 25.0) * 0.35 * age, age * 3.2, cos(uTime * 3.2 + ph * 19.0) * 0.35 * age);
       dist = length(uCameraPos - pos);
       gl_PointSize = clamp(24.0 / max(dist * 0.14, 1.0), 2.0, 9.0);
       vAlpha = (1.0 - age) * smoothstep(110.0, 12.0, dist) * 0.92;
+    } else {
+      // 5.x: High-Altitude Glistening Mount Everest Snowflakes drifting gracefully in alpine breeze!
+      float snowAge = fract(uTime * 0.14 + ph);
+      pos = aSeed.xyz + vec3(sin(uTime * 1.1 + ph * 23.0) * 3.4 + snowAge * 5.2, -snowAge * 24.0, cos(uTime * 0.9 + ph * 17.0) * 3.4);
+      dist = length(uCameraPos - pos);
+      gl_PointSize = clamp(32.0 / max(dist * 0.16, 1.0), 2.2, 8.5);
+      vAlpha = sin(snowAge * 3.14159) * smoothstep(145.0, 18.0, dist) * 0.88;
     }
     gl_Position = uViewProj * vec4(pos, 1.0);
     vKind = floor(kind);
@@ -1908,8 +1915,12 @@ void main() {
     } else if (vKind < 3.5) {
       vec3 col = mix(vec3(0.76, 0.96, 1.0), vec3(0.28, 0.52, 0.68), uNightFactor);
       outColor = vec4(col * soft * vAlpha * 0.62, soft * vAlpha * 0.62);
-    } else {
+    } else if (vKind < 4.5) {
       vec3 col = vec3(1.0, 0.62, 0.16) * mix(1.3, 2.2, uNightFactor);
+      outColor = vec4(col * soft * vAlpha, soft * vAlpha);
+    } else {
+      // Sparkling Alpine Snow Crystals atop Mount Everest!
+      vec3 col = mix(vec3(0.96, 0.99, 1.00), vec3(0.76, 0.88, 1.00), uNightFactor) * 1.15;
       outColor = vec4(col * soft * vAlpha, soft * vAlpha);
     }
     return;
