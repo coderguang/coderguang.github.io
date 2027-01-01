@@ -2923,3 +2923,172 @@ body.photo-mode .rpg-photo-exit:hover {
   color: #7dd3fc;
   opacity: 0.9;
 }
+
+/* ---------- Spawn-Point Blogger Host NPC Nameplate, Speech Bubble & Greeting Card ---------- */
+.rpg-host-wrap {
+  position: absolute;
+  transform: translate(-50%, -100%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  pointer-events: none;
+  z-index: 22;
+}
+.rpg-host-wrap .rpg-peer-tag.is-host {
+  position: static;
+  transform: none;
+  border-color: rgba(251, 191, 36, 0.78);
+  background: linear-gradient(135deg, rgba(28, 22, 12, 0.88), rgba(14, 22, 36, 0.88));
+  box-shadow: 0 4px 16px rgba(251, 191, 36, 0.28);
+}
+.rpg-peer-tag.is-host .host-crown {
+  color: #fbbf24;
+  font-size: 11px;
+  text-shadow: 0 0 8px rgba(251, 191, 36, 0.85);
+}
+.rpg-peer-tag.is-host .peer-state {
+  color: #fde68a;
+}
+.rpg-host-bubble {
+  position: relative;
+  max-width: 290px;
+  padding: 9px 13px;
+  border-radius: 12px;
+  background: rgba(15, 23, 38, 0.90);
+  border: 1px solid rgba(251, 191, 36, 0.62);
+  backdrop-filter: blur(10px);
+  color: #fef3c7;
+  font-size: 12px;
+  line-height: 1.5;
+  text-align: left;
+  box-shadow: 0 10px 26px rgba(0, 0, 0, 0.48), 0 0 18px rgba(251, 191, 36, 0.16);
+  animation: hostBubblePop 0.28s cubic-bezier(0.22, 1, 0.36, 1);
+}
+.rpg-host-bubble::after {
+  content: '';
+  position: absolute;
+  left: 50%;
+  bottom: -6px;
+  width: 10px;
+  height: 10px;
+  background: rgba(15, 23, 38, 0.92);
+  border-right: 1px solid rgba(251, 191, 36, 0.62);
+  border-bottom: 1px solid rgba(251, 191, 36, 0.62);
+  transform: translateX(-50%) rotate(45deg);
+}
+@keyframes hostBubblePop {
+  from { opacity: 0; transform: translateY(6px) scale(0.95); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+
+.host-greeting-banner {
+  position: fixed;
+  left: 22px;
+  bottom: 68px;
+  z-index: 42;
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  max-width: 410px;
+  padding: 13px 14px;
+  border-radius: 14px;
+  background: linear-gradient(135deg, rgba(16, 23, 38, 0.92), rgba(26, 22, 16, 0.90));
+  border: 1px solid rgba(251, 191, 36, 0.52);
+  backdrop-filter: blur(14px);
+  box-shadow: 0 14px 36px rgba(0, 0, 0, 0.48), 0 0 22px rgba(251, 191, 36, 0.14);
+  color: #f8fafc;
+  opacity: 0;
+  transform: translateY(14px);
+  pointer-events: none;
+  transition: opacity 0.28s ease, transform 0.28s cubic-bezier(0.22, 1, 0.36, 1);
+}
+.host-greeting-banner.show {
+  opacity: 1;
+  transform: translateY(0);
+  pointer-events: auto;
+}
+.hg-avatar {
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  flex-shrink: 0;
+  display: grid;
+  place-items: center;
+  background: linear-gradient(135deg, #f59e0b, #fbbf24);
+  color: #0f172a;
+  font-size: 16px;
+  font-weight: 700;
+  box-shadow: 0 0 14px rgba(251, 191, 36, 0.55);
+}
+.hg-body {
+  flex: 1;
+  min-width: 0;
+}
+.hg-head {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  margin-bottom: 4px;
+}
+.hg-name {
+  font-size: 13px;
+  font-weight: 700;
+  color: #fde68a;
+  letter-spacing: 0.02em;
+}
+.hg-badge {
+  font-size: 10px;
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: rgba(251, 191, 36, 0.18);
+  border: 1px solid rgba(251, 191, 36, 0.42);
+  color: #fef3c7;
+}
+.hg-text {
+  margin: 0;
+  font-size: 12.5px;
+  line-height: 1.55;
+  color: rgba(241, 245, 249, 0.94);
+}
+.hg-actions {
+  margin-top: 8px;
+}
+.hg-rpg-btn {
+  padding: 4px 10px;
+  border-radius: 999px;
+  border: 1px solid rgba(251, 191, 36, 0.55);
+  background: rgba(251, 191, 36, 0.16);
+  color: #fde68a;
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 0.18s ease, transform 0.18s ease;
+}
+.hg-rpg-btn:hover {
+  background: rgba(251, 191, 36, 0.28);
+  transform: translateY(-1px);
+}
+body.rpg-active .hg-actions {
+  display: none;
+}
+.hg-close {
+  background: transparent;
+  border: none;
+  color: rgba(226, 232, 240, 0.65);
+  font-size: 18px;
+  line-height: 1;
+  padding: 0 2px;
+  cursor: pointer;
+}
+.hg-close:hover {
+  color: #fff;
+}
+@media (max-width: 640px) {
+  .host-greeting-banner {
+    left: 12px;
+    right: 12px;
+    bottom: 76px;
+    max-width: none;
+  }
+}
