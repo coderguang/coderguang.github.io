@@ -2866,3 +2866,60 @@ body.photo-mode .rpg-photo-exit:hover {
   justify-content: center;
   gap: 10px;
 }
+
+/* ---------- Online Multiplayer Presence Badge & Remote Visitor Nameplates ---------- */
+.hud-online-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: #86efac;
+  font-weight: 600;
+}
+.online-pulse-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #34d399;
+  box-shadow: 0 0 8px rgba(52, 211, 153, 0.9);
+  animation: onlinePulse 2.2s ease-in-out infinite;
+}
+@keyframes onlinePulse {
+  0%, 100% { opacity: 1; transform: scale(1); }
+  50% { opacity: 0.45; transform: scale(0.8); }
+}
+.rpg-peer-labels {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 19;
+  overflow: hidden;
+}
+.rpg-peer-tag {
+  position: absolute;
+  transform: translate(-50%, -100%);
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 9px;
+  border-radius: 999px;
+  background: rgba(11, 18, 30, 0.78);
+  border: 1px solid rgba(246, 239, 224, 0.28);
+  backdrop-filter: blur(6px);
+  color: #f6efe0;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  white-space: nowrap;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.35);
+}
+.rpg-peer-tag .peer-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+.rpg-peer-tag .peer-state {
+  font-size: 10px;
+  color: #7dd3fc;
+  opacity: 0.9;
+}
