@@ -24,26 +24,26 @@ python3 server/world-sync/world_sync_server.py --host 127.0.0.1 --port 8786
 
 验证健康检查：
 ```bash
-curl http://127.0.0.1:8786/health
+curl http://127.0.0.1:8786/blog/health
 # {"ok":true,"online":0,"uptimeSec":12}
 ```
 
 ---
 
-## 2. Nginx WSS 反向代理配置（`wss://ws.royalchen.com/ws`）
+## 2. Nginx WSS 反向代理配置（`wss://game.royalchen.com/blog`）
 
-将 DNS 解析 `ws.royalchen.com` 指向你的服务器并申请免费 SSL 证书后，添加以下 Nginx 配置：
+将 DNS 解析 `game.royalchen.com` 指向你的服务器并配置 SSL 证书后，添加以下 Nginx `location` 配置：
 
 ```nginx
 server {
     listen 443 ssl http2;
-    server_name ws.royalchen.com;
+    server_name game.royalchen.com;
 
-    ssl_certificate     /etc/letsencrypt/live/ws.royalchen.com/fullchain.pem;
-    ssl_certificate_key /etc/letsencrypt/live/ws.royalchen.com/privkey.pem;
+    ssl_certificate     /etc/letsencrypt/live/game.royalchen.com/fullchain.pem;
+    ssl_certificate_key /etc/letsencrypt/live/game.royalchen.com/privkey.pem;
 
-    location /ws {
-        proxy_pass http://127.0.0.1:8786/ws;
+    location = /blog {
+        proxy_pass http://127.0.0.1:8786/blog;
         proxy_http_version 1.1;
         proxy_set_header Upgrade $http_upgrade;
         proxy_set_header Connection "upgrade";
@@ -53,8 +53,8 @@ server {
         proxy_send_timeout 120s;
     }
 
-    location /health {
-        proxy_pass http://127.0.0.1:8786/health;
+    location = /blog/health {
+        proxy_pass http://127.0.0.1:8786/blog/health;
     }
 }
 ```
@@ -87,6 +87,6 @@ sudo systemctl enable --now world-sync
 ---
 
 ## 4. 协议与安全策略
-- **前端默认地址**：生产环境自动连接 `wss://ws.royalchen.com/ws`（也支持 URL 参数 `?ws=wss://...` 临时指定）；本地预览 `127.0.0.1` 自动连接 `ws://127.0.0.1:8786/ws` 并附带同机多标签页 `BroadcastChannel` 兜底。
+- **前端默认地址**：生产环境自动连接 `wss://game.royalchen.com/blog`（也支持 URL 参数 `?ws=wss://...` 临时指定）；本地预览 `127.0.0.1` 自动连接 `ws://127.0.0.1:8786/blog` 并附带同机多标签页 `BroadcastChannel` 兜底。
 - **降级机制**：若后端服务尚未部署或暂不可达，前端静默退回单机模式，零控制台报错。
 - **服务端安全**：默认校验 `Origin` 白名单、单包上限 `512` 字节、单连接速率限制 `25 msg/s`、2600m 世界坐标范围裁剪（`|x|,|z|<=1160, -10<=y<=720`）、`28s` 超时自动踢出。

@@ -137,7 +137,7 @@ class WorldSyncServer:
                     k, v = ln.split(":", 1)
                     headers[k.strip().lower()] = v.strip()
 
-            if path == "/health":
+            if path in ("/health", "/blog/health"):
                 body = json.dumps({
                     "ok": True,
                     "online": len(self.clients),
@@ -153,7 +153,7 @@ class WorldSyncServer:
                 await writer.drain()
                 return
 
-            if path != "/ws" or headers.get("upgrade", "").lower() != "websocket":
+            if path not in ("/blog", "/blog/", "/ws") or headers.get("upgrade", "").lower() != "websocket":
                 writer.write(b"HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\nConnection: close\r\n\r\n")
                 await writer.drain()
                 return
@@ -212,6 +212,16 @@ class WorldSyncServer:
             snap = self._snapshot()
             self._send_text(client, {"t": "w", "id": cid, "nm": state["nm"], "c": col, "n": len(snap), "p": snap})
             await writer.drain()
+            join_frame = encode_ws_frame(
+                0x1,
+                json.dumps({"t": "j", "id": cid, "nm": state["nm"], "c": col, "n": len(snap)}, separators=(",", ":")).encode("utf-8"),
+            )
+            for pid, peer in list(self.clients.items()):
+                if pid != cid and not peer["writer"].is_closing():
+                    try:
+                        peer["writer"].write(join_frame)
+                    except Exception:
+                        pass
 
             while True:
                 opcode, data = await read_ws_frame(reader)
@@ -270,7 +280,7 @@ async def run_server(host: str, port: int, origins: list[str]):
     hub = WorldSyncServer(origins)
     srv = await asyncio.start_server(hub.handle_client, host, port)
     asyncio.create_task(hub.broadcast_loop())
-    print(f"[world-sync-py] listening on ws://{host}:{port}/ws (health: http://{host}:{port}/health)", flush=True)
+    print(f"[world-sync-py] listening on ws://{host}:{port}/blog (also /ws; health: http://{host}:{port}/blog/health)", flush=True)
     async with srv:
         await srv.serve_forever()
 

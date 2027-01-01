@@ -346,8 +346,12 @@ func (h *Hub) handleWS(w http.ResponseWriter, r *http.Request) {
 	}
 	h.clients[id] = client
 	snapshot := make([]PlayerState, 0, len(h.clients))
-	for _, peer := range h.clients {
+	others := make([]*Client, 0, len(h.clients))
+	for pid, peer := range h.clients {
 		snapshot = append(snapshot, peer.state)
+		if pid != id {
+			others = append(others, peer)
+		}
 	}
 	h.mu.Unlock()
 
@@ -360,6 +364,17 @@ func (h *Hub) handleWS(w http.ResponseWriter, r *http.Request) {
 		"p":  snapshot,
 	})
 	client.enqueue(welcome)
+
+	joinMsg, _ := json.Marshal(map[string]any{
+		"t":  "j",
+		"id": id,
+		"nm": client.state.Name,
+		"c":  col,
+		"n":  len(snapshot),
+	})
+	for _, peer := range others {
+		peer.enqueue(joinMsg)
+	}
 
 	// Writer goroutine
 	go func() {
@@ -466,7 +481,10 @@ func main() {
 	go hub.runBroadcastLoop(stopCh)
 
 	mux := http.NewServeMux()
+	mux.HandleFunc("/blog", hub.handleWS)
+	mux.HandleFunc("/blog/", hub.handleWS)
 	mux.HandleFunc("/ws", hub.handleWS)
+	mux.HandleFunc("/blog/health", hub.handleHealth)
 	mux.HandleFunc("/health", hub.handleHealth)
 
 	srv := &http.Server{
