@@ -41,6 +41,10 @@ export const BRIDGE_DEFS = [
   { id: 2, name: '碧波曲木桥', ax: -9.3, az: -6.75, bx: -32.2, bz: -23.4, halfW: 2.05, arch: 1.45, mat: 'wood', flatY: null },
   // Pier 3: NW Flat Wooden Pier jutting over Starfell Lake
   { id: 3, name: '碧波木栈码头', ax: -39.2, az: -13.5, bx: -26.2, bz: -9.6, halfW: 1.85, arch: 0.0, mat: 'wood', flatY: WATER_Y + 0.56 },
+  // Ramp 4: Walkable Mountain Stairway ascending from Northern Ring Trail -> Skyward Gliding Deck!
+  { id: 4, name: '摘星登山栈道', ax: 34.0, az: -72.0, bx: 30.2, bz: -101.5, halfW: 2.25, arch: 0.0, mat: 'stone', yA: 5.2, yB: 24.6, linear: true },
+  // Platform 5: High Cantilevered Mountain Gliding Deck (25.4m above Starfell Lake, open cliff launch edge!)
+  { id: 5, name: '摘星滑翔高台', ax: 29.2, az: -103.5, bx: 20.5, bz: -92.5, halfW: 3.7, arch: 0.0, mat: 'wood', flatY: 24.6, openTip: true },
 ];
 
 export const DISTRICT_ANCHORS = [
@@ -224,9 +228,10 @@ export function sampleStructureDeck(x, z) {
     const dPerp = Math.abs(signedPerp);
     if (t >= -0.03 && t <= 1.03 && dPerp <= b.halfW + 0.18) {
       const tc = Math.max(0, Math.min(1, t));
-      const yA = b.flatY ?? Math.max(sampleTerrainHeight(b.ax, b.az), WATER_Y + 0.56);
-      const yB = b.flatY ?? Math.max(sampleTerrainHeight(b.bx, b.bz), WATER_Y + 0.56);
-      const deckY = yA + (yB - yA) * smoothstep(0, 1, tc) + b.arch * Math.sin(tc * Math.PI);
+      const yA = b.yA ?? b.flatY ?? Math.max(sampleTerrainHeight(b.ax, b.az), WATER_Y + 0.56);
+      const yB = b.yB ?? b.flatY ?? Math.max(sampleTerrainHeight(b.bx, b.bz), WATER_Y + 0.56);
+      const blendT = b.linear ? tc : smoothstep(0, 1, tc);
+      const deckY = yA + (yB - yA) * blendT + b.arch * Math.sin(tc * Math.PI);
       if (bestY === null || deckY > bestY) {
         bestY = deckY;
         surface = b.mat;
@@ -676,12 +681,12 @@ export function buildWorldLandmarksMesh() {
     const len = Math.hypot(dx, dz) || 1;
     const ux = dx / len, uz = dz / len;
     const rx = -uz, rz = ux; // perpendicular right
-    const yA = b.flatY ?? Math.max(sampleTerrainHeight(b.ax, b.az), WATER_Y + 0.56);
-    const yB = b.flatY ?? Math.max(sampleTerrainHeight(b.bx, b.bz), WATER_Y + 0.56);
+    const yA = b.yA ?? b.flatY ?? Math.max(sampleTerrainHeight(b.ax, b.az), WATER_Y + 0.56);
+    const yB = b.yB ?? b.flatY ?? Math.max(sampleTerrainHeight(b.bx, b.bz), WATER_Y + 0.56);
     const deckMat = b.mat === 'stone' ? 12 : 11;
-    const segs = b.arch > 0 ? 20 : 10;
-    const deckThick = 0.34;
-    const deckYAt = (t) => yA + (yB - yA) * smoothstep(0, 1, t) + b.arch * Math.sin(t * Math.PI);
+    const segs = b.arch > 0 || b.linear ? 22 : 10;
+    const deckThick = b.id === 5 ? 0.55 : 0.34;
+    const deckYAt = (t) => yA + (yB - yA) * (b.linear ? t : smoothstep(0, 1, t)) + b.arch * Math.sin(t * Math.PI);
 
     const addExtrudedQuad = (a, bPt, c, d, partId, matId, ao = 0.94) => {
       mb.addFlatTriangle(a, bPt, c, partId, matId, 0.0, ao);
@@ -710,9 +715,11 @@ export function buildWorldLandmarksMesh() {
       addExtrudedQuad(bl0, bl1, tl1, tl0, 3000 + b.id, deckMat, 0.88); // left apron
       addExtrudedQuad(br0, tr0, tr1, br1, 3000 + b.id, deckMat, 0.88); // right apron
 
-      // Continuous arched handrails & posts (leave pier open at tip)
-      if (b.arch > 0 || i < segs - 1) {
+      // Continuous arched handrails & posts (leave pier/gliding launch deck tip & Ramp-5 entry side open!)
+      if (b.arch > 0 || b.linear || i < segs - 2) {
         for (const side of [-1, 1]) {
+          // Leave the east entry of Platform 5 (side == -1, i <= 3) open so players walk smoothly off Ramp 4!
+          if (b.id === 5 && side === -1 && i <= 4) continue;
           const off = side * (hw - 0.12);
           const p0x = x0 + rx * off, p0z = z0 + rz * off;
           const p1x = x1 + rx * off, p1z = z1 + rz * off;
@@ -730,14 +737,17 @@ export function buildWorldLandmarksMesh() {
         }
       }
 
-      // Support pilings / stone piers descending into lakebed
-      if (i === 3 || i === Math.floor(segs / 2) || i === segs - 4) {
+      // Support pilings / stone piers descending cleanly into lakebed or mountain rock!
+      if (i === 2 || i === Math.floor(segs / 3) || i === Math.floor((segs * 2) / 3) || i === segs - 2) {
         for (const side of [-1, 1]) {
           const px = x0 + rx * side * (hw - 0.25);
           const pz = z0 + rz * side * (hw - 0.25);
-          const bedY = Math.min(sampleTerrainHeight(px, pz) - 0.6, WATER_Y - 2.4);
+          const bedY = b.id >= 4
+            ? sampleTerrainHeight(px, pz) - 1.8
+            : Math.min(sampleTerrainHeight(px, pz) - 0.6, WATER_Y - 2.4);
           const ph = Math.max(0.8, y0 - 0.22 - bedY);
-          mb.addPrism(px, bedY, pz, b.mat === 'stone' ? 0.42 : 0.22, b.mat === 'stone' ? 0.34 : 0.18, ph, 6, 3030 + b.id, deckMat, 0.0, 0.85);
+          const pierMat = b.id >= 4 ? 12 : deckMat;
+          mb.addPrism(px, bedY, pz, pierMat === 12 ? 0.56 : 0.22, pierMat === 12 ? 0.44 : 0.18, ph, 6, 3030 + b.id, pierMat, 0.0, 0.86);
         }
       }
     }
@@ -1018,11 +1028,31 @@ export function buildWorldLandmarksMesh() {
     }
     colliders.push({ x: fx, z: fz, r: 0.58 });
   };
-  // Twin welcoming Mondstadt banners flanking South Overlook Bridge Head + Twin banners flanking Blossom Island!
+  // Twin welcoming Mondstadt banners flanking South Overlook Bridge Head + Blossom Island + Skyward Gliding Deck!
   addBannerFlag(-3.8, 35.5, 0.0);
   addBannerFlag(3.8, 35.5, Math.PI);
   addBannerFlag(-4.6, 11.2, 0.25);
   addBannerFlag(4.6, 11.2, Math.PI - 0.25);
+
+  // Skyward Gliding Deck (Platform 5) Summit Launch Beacons, Glowing Runway Strip & Twin Banners at y = 24.6m!
+  const gdYaw = Math.atan2(20.5 - 29.2, -92.5 - -103.5);
+  const gdCos = Math.cos(gdYaw), gdSin = Math.sin(gdYaw);
+  // Glowing Anemo launch runway strip guiding players straight off the cliff toward Starfell Lake
+  mb.addRotatedBox(23.5, 24.66, -96.2, 1.15, 0.08, 7.6, -gdYaw, 3840, 4, 0.92, 1.0);
+  // Twin warm glowing launch beacons flanking the open cliff jump-off edge (20.5, -92.5)
+  for (const side of [-1, 1]) {
+    const bx = 21.0 + gdCos * side * 3.15;
+    const bz = -93.1 - gdSin * side * 3.15;
+    addStoneLantern(mb, bx, 24.6, bz, 3842 + (side > 0 ? 1 : 0));
+    // Tall timber launch banner pole anchored directly on the high deck
+    const fx = 24.2 + gdCos * side * 3.25;
+    const fz = -97.0 - gdSin * side * 3.25;
+    mb.addPrism(fx, 24.6, fz, 0.10, 0.07, 4.6, 8, 3845, 11, 0.0, 0.96);
+    mb.addSmoothSphere(fx, 29.28, fz, 0.14, 0.15, 0.14, 2, 18, 0.35, 1.0, 1);
+  }
+  // Base stairway entrance lanterns at Northern Ring Trail (34.0, -72.0) so players spot the climb immediately!
+  addStoneLantern(mb, 31.4, sampleTerrainHeight(31.4, -71.5) - 0.1, -71.5, 3850);
+  addStoneLantern(mb, 36.6, sampleTerrainHeight(36.6, -71.5) - 0.1, -71.5, 3851);
 
   // Wooden Trail Signpost beside South Overlook crossroad + Barrels by Windmill
   const sgX = 4.6, sgZ = 39.2;
@@ -2034,7 +2064,7 @@ export function buildCharacterRig() {
       // Sweeping golden leading wing spar
       addTaperedLimb(mb, [side * 0.08, 0.05, -0.03], [side * 0.72, 0.24, -0.18], 0.042, 0.026, 6, 18, 1.0, 2);
       addTaperedLimb(mb, [side * 0.72, 0.24, -0.18], [side * 1.24, 0.14, -0.44], 0.026, 0.010, 6, 18, 1.0, 2);
-      // 5 Sweeping layered feathered wing blades (ivory upper + glowing Anemo-teal outer tips!)
+      // 5 Solid 3D Sculpted Airfoil Wing Feathers (distinct top/bottom thickness = ZERO Z-fighting flicker!)
       const feathers = [
         { x0: 0.14, y0: 0.05, z0: -0.05, x1: 0.46, y1: -0.34, z1: -0.48, w: 0.16, pId: 0 },
         { x0: 0.34, y0: 0.12, z0: -0.10, x1: 0.74, y1: -0.30, z1: -0.62, w: 0.18, pId: 0 },
@@ -2042,16 +2072,38 @@ export function buildCharacterRig() {
         { x0: 0.76, y0: 0.22, z0: -0.22, x1: 1.22, y1: -0.04, z1: -0.74, w: 0.17, pId: 3 },
         { x0: 0.96, y0: 0.19, z0: -0.32, x1: 1.38, y1: 0.08, z1: -0.68, w: 0.14, pId: 2 },
       ];
+      const halfT = 0.014;
       for (const f of feathers) {
-        const a = [side * f.x0, f.y0, f.z0];
-        const b = [side * (f.x0 + f.w * 0.75), f.y0 + 0.04, f.z0 - 0.06];
-        const c = [side * f.x1, f.y1, f.z1];
-        const d = [side * (f.x1 - f.w * 0.55), f.y1 - 0.04, f.z1 + 0.12];
+        const aT = [side * f.x0, f.y0 + halfT, f.z0];
+        const bT = [side * (f.x0 + f.w * 0.75), f.y0 + 0.04 + halfT, f.z0 - 0.06];
+        const cT = [side * f.x1, f.y1 + halfT * 0.4, f.z1];
+        const dT = [side * (f.x1 - f.w * 0.55), f.y1 - 0.04 + halfT * 0.4, f.z1 + 0.12];
+        const aB = [aT[0], aT[1] - halfT * 2.0, aT[2]];
+        const bB = [bT[0], bT[1] - halfT * 2.0, bT[2]];
+        const cB = [cT[0], cT[1] - halfT * 0.8, cT[2]];
+        const dB = [dT[0], dT[1] - halfT * 0.8, dT[2]];
         const em = f.pId === 3 ? 0.85 : f.pId === 2 ? 0.35 : 0.0;
-        mb.addFlatTriangle(a, b, c, f.pId, 18, em, 0.98);
-        mb.addFlatTriangle(a, c, d, f.pId, 18, em, 0.98);
-        mb.addFlatTriangle(b, a, c, f.pId, 18, em, 0.96);
-        mb.addFlatTriangle(c, a, d, f.pId, 18, em, 0.96);
+        // Outward-facing top & bottom surfaces (consistent CCW winding for side = +1 / -1!)
+        if (side > 0) {
+          mb.addFlatTriangle(aT, cT, bT, f.pId, 18, em, 0.99);
+          mb.addFlatTriangle(aT, dT, cT, f.pId, 18, em, 0.99);
+          mb.addFlatTriangle(aB, bB, cB, f.pId, 18, em, 0.90);
+          mb.addFlatTriangle(aB, cB, dB, f.pId, 18, em, 0.90);
+          // Leading & outer feather edge caps
+          mb.addFlatTriangle(bT, cT, cB, f.pId, 18, em, 0.95);
+          mb.addFlatTriangle(bT, cB, bB, f.pId, 18, em, 0.95);
+          mb.addFlatTriangle(aT, aB, dB, f.pId, 18, em, 0.94);
+          mb.addFlatTriangle(aT, dB, dT, f.pId, 18, em, 0.94);
+        } else {
+          mb.addFlatTriangle(aT, bT, cT, f.pId, 18, em, 0.99);
+          mb.addFlatTriangle(aT, cT, dT, f.pId, 18, em, 0.99);
+          mb.addFlatTriangle(aB, cB, bB, f.pId, 18, em, 0.90);
+          mb.addFlatTriangle(aB, dB, cB, f.pId, 18, em, 0.90);
+          mb.addFlatTriangle(bT, cB, cT, f.pId, 18, em, 0.95);
+          mb.addFlatTriangle(bT, bB, cB, f.pId, 18, em, 0.95);
+          mb.addFlatTriangle(aT, dB, aB, f.pId, 18, em, 0.94);
+          mb.addFlatTriangle(aT, dT, dB, f.pId, 18, em, 0.94);
+        }
       }
     }
   });

@@ -1042,10 +1042,11 @@ export class UE5Engine {
       if (r.companion && pMats.companion) {
         this._drawMeshRange(this.progScene, this.meshChar, pMats.companion, r.companion.start, r.companion.count);
       }
-      gl.disable(gl.CULL_FACE);
+      // Solid 3D Wind Glider feathers rendered with back-face culling enabled -> ZERO Z-fighting flicker!
       if (r.glider && pMats.glider) {
         this._drawMeshRange(this.progScene, this.meshChar, pMats.glider, r.glider.start, r.glider.count);
       }
+      gl.disable(gl.CULL_FACE);
       this._drawMeshRange(this.progScene, this.meshChar, pMats.torso, r.cape.start, r.cape.count);
       gl.enable(gl.CULL_FACE);
 

@@ -67,6 +67,7 @@ export class RpgHud {
     this.photoMode = false;
     this.worldMapOpen = false;
     this._landmarksMeta = [
+      { name: '摘星滑翔台', x: 25.0, z: -98.0, tpX: 26.8, tpZ: -100.4, lookX: 0.0, lookZ: 0.0, col: '#38bdf8' },
       { name: '蒙德风车', x: 84.0, z: -34.0, tpX: 74.0, tpZ: -27.0, col: '#f87171' },
       { name: '湖畔木屋', x: -46.5, z: -6.0, tpX: -31.5, tpZ: -11.0, col: '#fb923c' },
       { name: '璃月牌坊', x: 25.5, z: 44.5, tpX: 19.0, tpZ: 39.0, col: '#f59e0b' },
@@ -238,6 +239,7 @@ export class RpgHud {
 
     // Bake Crisp Architectural Landmark Icons (Windmill, Cottage, Liyue Gate, Waterfall Pavilion, Boat)
     const landmarks = [
+      { x: 25.0, z: -98.0, col: '#38bdf8', r: 3.3 },  // Skyward Gliding Deck
       { x: 84.0, z: -34.0, col: '#f87171', r: 3.1 },  // Mondstadt Windmill
       { x: -46.5, z: -6.0, col: '#fb923c', r: 2.9 },  // Lakeside Cottage
       { x: 25.5, z: 44.5, col: '#f59e0b', r: 2.7 },   // Liyue Archway Gate
@@ -453,7 +455,7 @@ export class RpgHud {
         if (!b) return;
         const lm = this._landmarksMeta[Number(b.dataset.wmLm)];
         if (!lm) return;
-        this.rpg.teleportToPoint(lm.tpX, lm.tpZ, lm.name, lm.x, lm.z);
+        this.rpg.teleportToPoint(lm.tpX, lm.tpZ, lm.name, lm.lookX ?? lm.x, lm.lookZ ?? lm.z);
         this.setWorldMapOpen(false);
       });
     }
@@ -468,7 +470,7 @@ export class RpgHud {
         e.stopPropagation();
         const lm = this._landmarksMeta[Number(b.dataset.wmLm)];
         if (!lm) return;
-        this.rpg.teleportToPoint(lm.tpX, lm.tpZ, lm.name, lm.x, lm.z);
+        this.rpg.teleportToPoint(lm.tpX, lm.tpZ, lm.name, lm.lookX ?? lm.x, lm.lookZ ?? lm.z);
         this.setWorldMapOpen(false);
       });
     }

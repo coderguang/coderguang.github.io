@@ -155,6 +155,57 @@ export class CodexReader {
     this.sound?.playSelect();
   }
 
+  resetFilters({ keepCategory = false, keepYear = false } = {}) {
+    if (!keepCategory) this.activeCategory = 'ALL';
+    if (!keepYear) this.activeYear = 'ALL';
+    this.searchQuery = '';
+    if (this.elSearch) this.elSearch.value = '';
+    this.elYears?.querySelectorAll('.year-chip').forEach((b) => b.classList.toggle('active', b.dataset.year === this.activeYear));
+    this.elCats?.querySelectorAll('.cat-pill').forEach((b) => b.classList.toggle('active', b.dataset.cat === this.activeCategory));
+    this._applyFilters();
+    this.sound?.playSelect();
+  }
+
+  _syncFilterCounts() {
+    const q = this.searchQuery.trim().toLowerCase();
+    const matchesQuery = (p) => {
+      if (!q) return true;
+      return `${p.title} ${p.excerpt} ${p.categories.join(' ')} ${p.tags.join(' ')} ${p.date}`.toLowerCase().includes(q);
+    };
+
+    // Dynamic category counts under the currently active year (+ search query)
+    if (this.elCats) {
+      const yearScoped = this.posts.filter((p) => (this.activeYear === 'ALL' || p.year === this.activeYear) && matchesQuery(p));
+      const catCounts = new Map();
+      for (const p of yearScoped) {
+        for (const c of p.categories) catCounts.set(c, (catCounts.get(c) || 0) + 1);
+      }
+      this.elCats.querySelectorAll('.cat-pill').forEach((btn) => {
+        const cat = btn.dataset.cat;
+        const cnt = cat === 'ALL' ? yearScoped.length : (catCounts.get(cat) || 0);
+        const span = btn.querySelector('span');
+        if (span) span.textContent = String(cnt);
+        btn.classList.toggle('is-empty', cat !== 'ALL' && cnt === 0);
+      });
+    }
+
+    // Dynamic year counts under the currently active category (+ search query)
+    if (this.elYears) {
+      const catScoped = this.posts.filter((p) => (this.activeCategory === 'ALL' || p.categories.includes(this.activeCategory)) && matchesQuery(p));
+      const yearCounts = new Map();
+      for (const p of catScoped) {
+        yearCounts.set(p.year, (yearCounts.get(p.year) || 0) + 1);
+      }
+      this.elYears.querySelectorAll('.year-chip').forEach((btn) => {
+        const yr = btn.dataset.year;
+        const cnt = yr === 'ALL' ? catScoped.length : (yearCounts.get(yr) || 0);
+        const num = btn.querySelector('.year-num');
+        if (num) num.textContent = String(cnt);
+        btn.classList.toggle('is-empty', yr !== 'ALL' && cnt === 0);
+      });
+    }
+  }
+
   _applyFilters() {
     const q = this.searchQuery.trim().toLowerCase();
     this.filtered = this.posts.filter((p) => {
@@ -167,17 +218,48 @@ export class CodexReader {
       return true;
     });
     this.visibleCount = PAGE_SIZE;
+    this._syncFilterCounts();
     this._renderGrid();
   }
 
   _renderGrid() {
     if (!this.elGrid) return;
     if (this.elSummary) {
-      this.elSummary.textContent = `共 ${this.filtered.length} / ${this.posts.length} 篇文章`;
+      const tags = [];
+      if (this.activeYear !== 'ALL') tags.push(`${this.activeYear} 年`);
+      if (this.activeCategory !== 'ALL') tags.push(this.activeCategory);
+      if (this.searchQuery.trim()) tags.push(`「${this.searchQuery.trim()}」`);
+      const scope = tags.length > 0 ? ` · 当前筛选：${tags.join(' + ')}` : '';
+      this.elSummary.textContent = `共 ${this.filtered.length} / ${this.posts.length} 篇文章${scope}`;
     }
 
     if (this.filtered.length === 0) {
-      this.elGrid.innerHTML = `<div class="codex-empty">没有找到匹配的文章，请尝试切换分类或关键词。</div>`;
+      const activeLabels = [];
+      if (this.activeYear !== 'ALL') activeLabels.push(`${this.activeYear} 年`);
+      if (this.activeCategory !== 'ALL') activeLabels.push(`「${escapeHtml(this.activeCategory)}」`);
+      if (this.searchQuery.trim()) activeLabels.push(`关键词「${escapeHtml(this.searchQuery.trim())}」`);
+
+      const catTotal = this.activeCategory !== 'ALL'
+        ? this.posts.filter((p) => p.categories.includes(this.activeCategory)).length
+        : 0;
+      const yearTotal = this.activeYear !== 'ALL'
+        ? this.posts.filter((p) => p.year === this.activeYear).length
+        : 0;
+
+      const actions = [];
+      if (this.activeYear !== 'ALL' && this.activeCategory !== 'ALL' && catTotal > 0) {
+        actions.push(`<button type="button" class="ue-btn primary sm" data-reset-filter="keep-cat">查看全部年份的「${escapeHtml(this.activeCategory)}」(${catTotal} 篇)</button>`);
+      }
+      if (this.activeYear !== 'ALL' && this.activeCategory !== 'ALL' && yearTotal > 0) {
+        actions.push(`<button type="button" class="ue-btn ghost sm" data-reset-filter="keep-year">仅看 ${this.activeYear} 年全部 (${yearTotal} 篇)</button>`);
+      }
+      actions.push(`<button type="button" class="ue-btn ghost sm" data-reset-filter="all">重置全部筛选</button>`);
+
+      this.elGrid.innerHTML = `
+        <div class="codex-empty">
+          <div class="codex-empty-msg">在 ${activeLabels.join(' + ') || '当前条件'} 下没有匹配的文章</div>
+          <div class="codex-empty-actions">${actions.join('')}</div>
+        </div>`;
       if (this.elLoadMore) this.elLoadMore.style.display = 'none';
       return;
     }
@@ -416,6 +498,14 @@ export class CodexReader {
 
     // Real <a> card click: allow Ctrl/Meta/Shift/middle-click in new tab, intercept normal click to open modal
     this.elGrid?.addEventListener('click', (e) => {
+      const resetBtn = e.target.closest('[data-reset-filter]');
+      if (resetBtn) {
+        const mode = resetBtn.dataset.resetFilter;
+        if (mode === 'keep-cat') this.resetFilters({ keepCategory: true });
+        else if (mode === 'keep-year') this.resetFilters({ keepYear: true });
+        else this.resetFilters();
+        return;
+      }
       const card = e.target.closest('a[data-open-post]');
       if (!card) return;
       if (e.ctrlKey || e.metaKey || e.shiftKey || e.altKey || e.button !== 0) return;
