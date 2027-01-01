@@ -889,7 +889,7 @@ export function buildWindmillSailsMesh() {
 /**
  * Helper: Organic tapered limb connecting point A to point B cleanly
  */
-function addTaperedLimb(mb, a, b, rA, rB, sides, matId, ao = 0.90) {
+function addTaperedLimb(mb, a, b, rA, rB, sides, matId, ao = 0.90, partId = 0) {
   const dx = b[0] - a[0], dy = b[1] - a[1], dz = b[2] - a[2];
   const len = Math.hypot(dx, dy, dz) || 1;
   const dir = [dx / len, dy / len, dz / len];
@@ -913,8 +913,8 @@ function addTaperedLimb(mb, a, b, rA, rB, sides, matId, ao = 0.90) {
     const p01 = [b[0] + (ux * c0 + vx * s0) * rB, b[1] + (uy * c0 + vy * s0) * rB, b[2] + (uz * c0 + vz * s0) * rB];
     const p11 = [b[0] + (ux * c1 + vx * s1) * rB, b[1] + (uy * c1 + vy * s1) * rB, b[2] + (uz * c1 + vz * s1) * rB];
     const u0 = i / sides, u1 = (i + 1) / sides;
-    mb.addFlatTriangle(p00, p11, p10, 0, matId, 0.0, ao, [u0, 0], [u1, 1], [u1, 0]);
-    mb.addFlatTriangle(p00, p01, p11, 0, matId, 0.0, ao, [u0, 0], [u0, 1], [u1, 1]);
+    mb.addFlatTriangle(p00, p11, p10, partId, matId, 0.0, ao, [u0, 0], [u1, 1], [u1, 0]);
+    mb.addFlatTriangle(p00, p01, p11, partId, matId, 0.0, ao, [u0, 0], [u0, 1], [u1, 1]);
   }
 }
 
@@ -1516,56 +1516,88 @@ export function buildCharacterRig() {
   };
 
   record('torso', () => {
-    // Slender sculpted Traveler waist & fitted charcoal-brown vest (matId 18, partId 1)
-    mb.addPrism(0, -0.04, 0, 0.145, 0.195, 0.46, 12, 1, 18, 0.0, 0.96);
+    // Slender sculpted anime Traveler waist & fitted charcoal-brown vest (matId 18, partId 1)
+    mb.addPrism(0, -0.05, 0, 0.132, 0.182, 0.45, 14, 1, 18, 0.0, 0.96);
     // Ivory-white Traveler shoulder mantle & collared chest tunic (partId 0)
-    mb.addPrism(0, 0.34, 0, 0.215, 0.155, 0.18, 12, 0, 18, 0.0, 0.98);
-    // Antique-gold shoulder clasps & waist sash trim (partId 2)
-    mb.addPrism(0, -0.06, 0, 0.165, 0.158, 0.09, 12, 2, 18, 0.0, 0.98);
-    mb.addSphereCluster(-0.21, 0.45, 0.0, 0.09, 0.07, 0.10, 2, 18, 0.0, 0.98, 1);
-    mb.addSphereCluster(0.21, 0.45, 0.0, 0.09, 0.07, 0.10, 2, 18, 0.0, 0.98, 1);
-    // Glowing Anemo-Teal Elemental Vision Gem on chest & back clasp (partId 3)
-    mb.addSphereCluster(0, 0.36, 0.19, 0.055, 0.065, 0.035, 3, 18, 1.0, 1.0, 1);
-    mb.addSphereCluster(0, 0.38, -0.18, 0.05, 0.05, 0.03, 3, 18, 1.0, 1.0, 1);
-    // Flared Traveler coat-tail skirt panels around hips (partId 0 ivory + gold hem)
-    mb.addPrism(0, -0.22, 0, 0.23, 0.165, 0.20, 12, 0, 18, 0.0, 0.95);
-    mb.addPrism(0, -0.24, 0, 0.24, 0.23, 0.035, 12, 2, 18, 0.0, 0.98);
+    mb.addPrism(0, 0.32, 0, 0.205, 0.142, 0.18, 14, 0, 18, 0.0, 0.98);
+    // High Genshin Traveler collar & antique-gold cross chest trim (partId 2)
+    mb.addPrism(0, 0.46, 0, 0.088, 0.098, 0.065, 12, 0, 18, 0.0, 0.98);
+    mb.addPrism(0, -0.06, 0, 0.152, 0.146, 0.085, 14, 2, 18, 0.0, 0.98);
+    mb.addRotatedBox(-0.075, 0.19, 0.155, 0.032, 0.38, 0.024, 0.0, 2, 18, 0.0, 0.98);
+    mb.addRotatedBox(0.075, 0.19, 0.155, 0.032, 0.38, 0.024, 0.0, 2, 18, 0.0, 0.98);
+    // Sculpted gold-rimmed Traveler epaulettes
+    mb.addSmoothSphere(-0.205, 0.44, 0.0, 0.075, 0.052, 0.088, 2, 18, 0.0, 0.98, 1);
+    mb.addSmoothSphere(0.205, 0.44, 0.0, 0.075, 0.052, 0.088, 2, 18, 0.0, 0.98, 1);
+    // Glowing Anemo-Teal Elemental Vision Gem framed in gold on chest & back clasp (partId 3)
+    mb.addSmoothSphere(0, 0.355, 0.175, 0.068, 0.074, 0.024, 2, 18, 0.0, 1.0, 1);
+    mb.addSmoothSphere(0, 0.355, 0.188, 0.048, 0.056, 0.026, 3, 18, 1.0, 1.0, 1);
+    mb.addSmoothSphere(0, 0.38, -0.178, 0.048, 0.052, 0.028, 3, 18, 1.0, 1.0, 1);
+    // Multi-panel flared Traveler tunic coat-tails with antique-gold hem around hips!
+    mb.addPrism(0, -0.22, 0, 0.215, 0.152, 0.19, 14, 0, 18, 0.0, 0.95);
+    mb.addPrism(0, -0.24, 0, 0.224, 0.215, 0.030, 14, 2, 18, 0.0, 0.98);
+    for (const side of [-1, 1]) {
+      mb.addRotatedBox(side * 0.185, -0.25, -0.02, 0.12, 0.28, 0.035, side * 0.28, 0, 18, 0.0, 0.96);
+      mb.addRotatedBox(side * 0.195, -0.39, -0.02, 0.13, 0.032, 0.040, side * 0.28, 2, 18, 0.0, 0.98);
+    }
   });
 
   record('head', () => {
     // Slender anime neck (skin mat 16, partId 0)
-    mb.addPrism(0, -0.02, 0, 0.058, 0.054, 0.11, 10, 0, 16, 0.0, 0.94);
-    // Smooth zero-jitter anime head with front-face UV projection for crisp anime eyes (skin mat 16, partId 1)
-    mb.addSmoothSphere(0, 0.22, 0.01, 0.152, 0.166, 0.152, 1, 16, 0.0, 0.99, 3);
-    // Lush sculpted golden-blonde anime hair crown + side framing locks + bangs (hair mat 17)
-    mb.addSmoothSphere(0, 0.26, -0.025, 0.168, 0.166, 0.172, 0, 17, 0.0, 0.98, 2);
-    mb.addSmoothSphere(-0.135, 0.16, 0.045, 0.055, 0.13, 0.068, 0, 17, 0.0, 0.95, 1);
-    mb.addSmoothSphere(0.135, 0.16, 0.045, 0.055, 0.13, 0.068, 0, 17, 0.0, 0.95, 1);
-    mb.addSmoothSphere(0.0, 0.355, 0.085, 0.135, 0.062, 0.088, 0, 17, 0.0, 1.0, 1);
-    // Iconic Genshin Traveler long golden braided ponytail flowing down the back!
-    addTaperedLimb(mb, [0, 0.18, -0.15], [0, -0.14, -0.24], 0.068, 0.046, 8, 17, 0.96);
-    addTaperedLimb(mb, [0, -0.14, -0.24], [0, -0.44, -0.28], 0.046, 0.018, 7, 17, 0.94);
-    // Tiny antique-gold hair tie + glowing Anemo hair ornament
-    mb.addSmoothSphere(0, 0.17, -0.16, 0.045, 0.035, 0.045, 2, 18, 0.0, 1.0, 1);
+    mb.addPrism(0, -0.02, 0, 0.054, 0.050, 0.115, 10, 0, 16, 0.0, 0.94);
+    // Smooth zero-jitter anime head with delicate oval silhouette & front-face UV projection (skin mat 16, partId 1)
+    mb.addSmoothSphere(0, 0.225, 0.012, 0.146, 0.162, 0.144, 1, 16, 0.0, 0.99, 3);
+    // Subtle sculpted anime chin taper
+    mb.addSmoothSphere(0, 0.115, 0.035, 0.072, 0.068, 0.088, 0, 16, 0.0, 0.97, 2);
+    // Lush sculpted golden-blonde anime hair crown (hair mat 17)
+    mb.addSmoothSphere(0, 0.268, -0.024, 0.166, 0.162, 0.170, 0, 17, 0.0, 0.98, 2);
+    // 5 Layered feathery golden anime bangs sweeping across the forehead!
+    addTaperedLimb(mb, [0.00, 0.37, 0.07], [-0.01, 0.285, 0.158], 0.042, 0.012, 6, 17, 1.0);
+    addTaperedLimb(mb, [-0.045, 0.365, 0.065], [-0.095, 0.265, 0.145], 0.044, 0.013, 6, 17, 0.99);
+    addTaperedLimb(mb, [0.045, 0.365, 0.065], [0.095, 0.265, 0.145], 0.044, 0.013, 6, 17, 0.99);
+    // Flowing cheek-framing side-locks curving down past the jawline
+    addTaperedLimb(mb, [-0.115, 0.31, 0.04], [-0.142, 0.16, 0.085], 0.046, 0.032, 6, 17, 0.97);
+    addTaperedLimb(mb, [-0.142, 0.16, 0.085], [-0.125, 0.02, 0.095], 0.032, 0.010, 6, 17, 0.95);
+    addTaperedLimb(mb, [0.115, 0.31, 0.04], [0.142, 0.16, 0.085], 0.046, 0.032, 6, 17, 0.97);
+    addTaperedLimb(mb, [0.142, 0.16, 0.085], [0.125, 0.02, 0.095], 0.032, 0.010, 6, 17, 0.95);
+    // Layered back hair tufts + iconic Genshin Traveler long braided ponytail!
+    addTaperedLimb(mb, [-0.09, 0.22, -0.11], [-0.11, 0.05, -0.16], 0.052, 0.020, 6, 17, 0.95);
+    addTaperedLimb(mb, [0.09, 0.22, -0.11], [0.11, 0.05, -0.16], 0.052, 0.020, 6, 17, 0.95);
+    addTaperedLimb(mb, [0, 0.18, -0.145], [0, -0.06, -0.22], 0.064, 0.048, 8, 17, 0.97);
+    addTaperedLimb(mb, [0, -0.06, -0.22], [0, -0.30, -0.26], 0.048, 0.032, 8, 17, 0.95);
+    addTaperedLimb(mb, [0, -0.30, -0.26], [0, -0.52, -0.29], 0.032, 0.010, 7, 17, 0.93);
+    // Antique-gold hair clasps & glowing Anemo hair ornament
+    mb.addSmoothSphere(0, 0.17, -0.155, 0.044, 0.034, 0.044, 2, 18, 0.0, 1.0, 1);
+    mb.addSmoothSphere(0, -0.30, -0.26, 0.038, 0.026, 0.038, 2, 18, 0.0, 1.0, 1);
+    mb.addSmoothSphere(0.115, 0.285, 0.095, 0.026, 0.026, 0.018, 3, 18, 0.85, 1.0, 1);
   });
 
-  const buildArm = () => {
-    mb.addPrism(0, -0.28, 0, 0.052, 0.066, 0.28, 8, 0, 18, 0.0, 0.95); // ivory sleeve
-    mb.addPrism(0, -0.52, 0, 0.046, 0.056, 0.24, 8, 1, 18, 0.0, 0.96); // dark traveler bracer
-    mb.addPrism(0, -0.30, 0, 0.060, 0.058, 0.04, 8, 2, 18, 0.0, 0.98); // gold cuff ring
-    mb.addSphereCluster(0, -0.56, 0.0, 0.044, 0.048, 0.044, 0, 16, 0.0, 0.96, 1); // hand
+  const buildArm = (side) => {
+    const out = side * 0.028;
+    // Upper sleeve (ivory) tapering gracefully into natural slightly bent elbow
+    addTaperedLimb(mb, [0, 0.02, 0], [out, -0.26, -0.015], 0.062, 0.046, 9, 18, 0.96);
+    // Forearm dark Traveler bracer curving slightly forward for natural anime pose
+    addTaperedLimb(mb, [out, -0.25, -0.015], [out * 0.85, -0.50, 0.035], 0.048, 0.036, 9, 18, 0.96, 1);
+    // Gold shoulder cuff & elbow ring
+    mb.addPrism(out, -0.28, -0.012, 0.052, 0.052, 0.038, 10, 2, 18, 0.0, 0.98);
+    // Delicate sculpted hand
+    mb.addSmoothSphere(out * 0.85, -0.535, 0.042, 0.038, 0.046, 0.036, 0, 16, 0.0, 0.96, 1);
   };
-  record('armL', buildArm);
-  record('armR', buildArm);
+  record('armL', () => buildArm(-1));
+  record('armR', () => buildArm(1));
 
-  const buildLeg = () => {
-    mb.addPrism(0, -0.38, 0, 0.068, 0.088, 0.38, 10, 1, 18, 0.0, 0.94); // dark traveler trousers
-    mb.addPrism(0, -0.74, 0, 0.060, 0.072, 0.36, 10, 0, 18, 0.0, 0.96); // ivory-gold traveler boot shaft
-    mb.addPrism(0, -0.40, 0, 0.078, 0.075, 0.045, 10, 2, 18, 0.0, 0.98); // gold knee trim
-    mb.addSphereCluster(0, -0.75, 0.055, 0.064, 0.052, 0.115, 1, 18, 0.0, 0.95, 1); // sleek boot toe
+  const buildLeg = (side) => {
+    const out = side * 0.012;
+    // Sculpted thigh -> knee -> slender calf -> Traveler boot
+    addTaperedLimb(mb, [0, 0.02, 0], [out, -0.36, 0.015], 0.084, 0.060, 10, 18, 0.95, 1);
+    // Ivory-white high traveler boot shaft with gold knee cuff
+    mb.addPrism(out, -0.73, 0.005, 0.054, 0.066, 0.37, 10, 0, 18, 0.0, 0.96);
+    mb.addPrism(out, -0.39, 0.012, 0.072, 0.070, 0.042, 10, 2, 18, 0.0, 0.98);
+    mb.addPrism(out, -0.68, 0.005, 0.062, 0.058, 0.032, 10, 2, 18, 0.0, 0.98);
+    // Sleek dark-sole traveler boot foot
+    mb.addSmoothSphere(out, -0.755, 0.052, 0.058, 0.044, 0.110, 1, 18, 0.0, 0.95, 1);
   };
-  record('legL', buildLeg);
-  record('legR', buildLeg);
+  record('legL', () => buildLeg(-1));
+  record('legR', () => buildLeg(1));
 
   // Dual flowing Genshin Traveler golden-trimmed ivory/teal scarf tails (GPU wind-animated!)
   record('cape', () => {
@@ -1590,14 +1622,48 @@ export function buildCharacterRig() {
     }
   });
 
+  // Deployable Genshin Anemo / Wings of First Flight Wind Glider (unfolds on mid-air Space!)
+  record('glider', () => {
+    // Antique-gold dorsal clasp & glowing Anemo core crest
+    mb.addSmoothSphere(0, 0.04, -0.02, 0.10, 0.09, 0.07, 2, 18, 0.4, 1.0, 1);
+    mb.addSmoothSphere(0, 0.04, -0.08, 0.06, 0.06, 0.04, 3, 18, 1.0, 1.0, 1);
+    for (const side of [-1, 1]) {
+      // Sweeping golden leading wing spar
+      addTaperedLimb(mb, [side * 0.08, 0.05, -0.03], [side * 0.72, 0.24, -0.18], 0.042, 0.026, 6, 18, 1.0, 2);
+      addTaperedLimb(mb, [side * 0.72, 0.24, -0.18], [side * 1.24, 0.14, -0.44], 0.026, 0.010, 6, 18, 1.0, 2);
+      // 5 Sweeping layered feathered wing blades (ivory upper + glowing Anemo-teal outer tips!)
+      const feathers = [
+        { x0: 0.14, y0: 0.05, z0: -0.05, x1: 0.46, y1: -0.34, z1: -0.48, w: 0.16, pId: 0 },
+        { x0: 0.34, y0: 0.12, z0: -0.10, x1: 0.74, y1: -0.30, z1: -0.62, w: 0.18, pId: 0 },
+        { x0: 0.54, y0: 0.18, z0: -0.15, x1: 0.98, y1: -0.18, z1: -0.72, w: 0.18, pId: 3 },
+        { x0: 0.76, y0: 0.22, z0: -0.22, x1: 1.22, y1: -0.04, z1: -0.74, w: 0.17, pId: 3 },
+        { x0: 0.96, y0: 0.19, z0: -0.32, x1: 1.38, y1: 0.08, z1: -0.68, w: 0.14, pId: 2 },
+      ];
+      for (const f of feathers) {
+        const a = [side * f.x0, f.y0, f.z0];
+        const b = [side * (f.x0 + f.w * 0.75), f.y0 + 0.04, f.z0 - 0.06];
+        const c = [side * f.x1, f.y1, f.z1];
+        const d = [side * (f.x1 - f.w * 0.55), f.y1 - 0.04, f.z1 + 0.12];
+        const em = f.pId === 3 ? 0.85 : f.pId === 2 ? 0.35 : 0.0;
+        mb.addFlatTriangle(a, b, c, f.pId, 18, em, 0.98);
+        mb.addFlatTriangle(a, c, d, f.pId, 18, em, 0.98);
+        mb.addFlatTriangle(b, a, c, f.pId, 18, em, 0.96);
+        mb.addFlatTriangle(c, a, d, f.pId, 18, em, 0.96);
+      }
+    }
+  });
+
   // Floating Luminous Celestial Fairy / Seelie Companion with wispy spirit tail & golden crown halo!
   record('companion', () => {
-    mb.addSmoothSphere(0, 0.02, 0, 0.095, 0.105, 0.095, 0, 19, 1.0, 1.0, 2);
+    mb.addSmoothSphere(0, 0.02, 0, 0.092, 0.102, 0.092, 0, 19, 1.0, 1.0, 2);
     // Graceful curved Seelie wispy spirit tail + tiny ear-wisps
-    addTaperedLimb(mb, [0, -0.04, -0.02], [0, -0.18, -0.11], 0.065, 0.030, 8, 19, 1.0);
-    addTaperedLimb(mb, [0, -0.18, -0.11], [0, -0.32, -0.20], 0.030, 0.006, 6, 19, 1.0);
-    addTaperedLimb(mb, [-0.06, 0.07, -0.02], [-0.13, 0.16, -0.08], 0.025, 0.006, 5, 19, 1.0);
-    addTaperedLimb(mb, [0.06, 0.07, -0.02], [0.13, 0.16, -0.08], 0.025, 0.006, 5, 19, 1.0);
+    addTaperedLimb(mb, [0, -0.04, -0.02], [0, -0.18, -0.11], 0.062, 0.028, 8, 19, 1.0);
+    addTaperedLimb(mb, [0, -0.18, -0.11], [0, -0.34, -0.22], 0.028, 0.005, 6, 19, 1.0);
+    addTaperedLimb(mb, [-0.055, 0.07, -0.02], [-0.13, 0.17, -0.08], 0.024, 0.005, 5, 19, 1.0);
+    addTaperedLimb(mb, [0.055, 0.07, -0.02], [0.13, 0.17, -0.08], 0.024, 0.005, 5, 19, 1.0);
+    // Orbiting tiny golden star motes beside Seelie
+    mb.addSmoothSphere(-0.15, -0.05, 0.06, 0.018, 0.018, 0.018, 2, 18, 0.95, 1.0, 1);
+    mb.addSmoothSphere(0.14, 0.09, -0.05, 0.015, 0.015, 0.015, 3, 18, 1.0, 1.0, 1);
     // Delicate antique-gold floating crown ring above Seelie
     mb.addPrism(0, 0.16, 0, 0.105, 0.105, 0.018, 12, 2, 18, 0.72, 1.0);
   });

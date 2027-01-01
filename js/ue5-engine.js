@@ -818,6 +818,9 @@ export class UE5Engine {
       this._drawMeshRange(this.progShadowDepth, this.meshChar, pMats.armR, r.armR.start, r.armR.count);
       this._drawMeshRange(this.progShadowDepth, this.meshChar, pMats.legL, r.legL.start, r.legL.count);
       this._drawMeshRange(this.progShadowDepth, this.meshChar, pMats.legR, r.legR.start, r.legR.count);
+      if (r.glider && pMats.glider) {
+        this._drawMeshRange(this.progShadowDepth, this.meshChar, pMats.glider, r.glider.start, r.glider.count);
+      }
     }
 
     // 0B. Instanced Boulders & Karst Pillars
@@ -900,6 +903,9 @@ export class UE5Engine {
         this._drawMeshRange(this.progScene, this.meshChar, pMats.companion, r.companion.start, r.companion.count);
       }
       gl.disable(gl.CULL_FACE);
+      if (r.glider && pMats.glider) {
+        this._drawMeshRange(this.progScene, this.meshChar, pMats.glider, r.glider.start, r.glider.count);
+      }
       this._drawMeshRange(this.progScene, this.meshChar, pMats.torso, r.cape.start, r.cape.count);
       gl.enable(gl.CULL_FACE);
     }

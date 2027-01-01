@@ -585,44 +585,54 @@ void main() {
     albedo = mix(vec3(0.46, 0.14, 0.10), vec3(0.76, 0.26, 0.19), shingle * (0.85 + 0.15 * noise2(vWorldPos.xz * 2.0)));
     roughness = 0.64;
   } else if (matId < 16.5) {
-    // 16: Genshin Traveler Warm Cel-Shaded Anime Skin + Crisp Front-Face Anime Eyes/Brows/Blush!
-    albedo = vec3(0.98, 0.85, 0.76);
-    roughness = 0.62;
+    // 16: Genshin Traveler Warm Cel-Shaded Anime Skin + Expressive Blinking Amber-Gold Anime Eyes!
+    albedo = vec3(0.99, 0.87, 0.78);
+    roughness = 0.58;
     if (vMeta.x > 0.5 && vUv.x > 0.0 && vUv.x < 1.0) {
-      vec2 f = vUv - vec2(0.5, 0.48);
+      vec2 f = vUv - vec2(0.5, 0.475);
       vec2 sf = vec2(abs(f.x), f.y);
-      // Soft peach-rose anime cheek blush
-      float blush = smoothstep(0.11, 0.0, length((sf - vec2(0.17, -0.06)) * vec2(1.0, 1.5)));
-      albedo = mix(albedo, vec3(0.98, 0.64, 0.60), blush * 0.42);
-      // Crisp Genshin amber-gold anime eyes (sclera + golden iris + dark pupil + white catchlight + winged upper lash)
-      vec2 ep = (sf - vec2(0.135, 0.01)) * vec2(1.0, 1.25);
+      // Natural periodic anime eye blink every 4.2s
+      float blinkCycle = mod(uTime, 4.2);
+      float blinkAmt = smoothstep(0.0, 0.055, blinkCycle) * (1.0 - smoothstep(0.065, 0.145, blinkCycle));
+      float eyeOpen = max(0.08, 1.0 - blinkAmt * 0.92);
+      // Soft peach-rose anime cheek blush & nose-tip highlight
+      float blush = smoothstep(0.115, 0.0, length((sf - vec2(0.175, -0.055)) * vec2(1.0, 1.55)));
+      albedo = mix(albedo, vec3(0.99, 0.62, 0.58), blush * 0.46);
+      float noseHint = smoothstep(0.018, 0.004, length((f - vec2(0.006, -0.048)) * vec2(1.6, 1.0)));
+      albedo = mix(albedo, vec3(0.90, 0.72, 0.62), noseHint * 0.35);
+      // Expressive Genshin amber-gold anime eyes (scaled vertically by eyeOpen for crisp blinking!)
+      vec2 ep = (sf - vec2(0.132, 0.012)) * vec2(0.96, 1.18 / eyeOpen);
       float eyeDist = length(ep);
-      float sclera = smoothstep(0.066, 0.056, eyeDist);
-      albedo = mix(albedo, vec3(0.99, 0.99, 1.0), sclera);
-      float iris = smoothstep(0.048, 0.040, length(ep - vec2(0.0, -0.005)));
-      vec3 irisCol = mix(vec3(0.68, 0.36, 0.08), vec3(1.0, 0.78, 0.22), smoothstep(0.03, -0.035, ep.y));
-      albedo = mix(albedo, irisCol, iris);
-      float pupil = smoothstep(0.022, 0.015, length(ep - vec2(0.0, -0.002)));
-      albedo = mix(albedo, vec3(0.12, 0.08, 0.06), pupil);
-      // Bright anime specular eye catchlight
-      float catchL = smoothstep(0.016, 0.009, length(ep - vec2(-0.018, 0.016)));
-      albedo = mix(albedo, vec3(1.0, 1.0, 1.0), catchL);
-      emissive += vec3(0.9, 0.85, 0.7) * catchL * 0.5;
-      // Dark upper eyelash arch & delicate golden eyebrow
-      float lash = smoothstep(0.014, 0.005, abs(ep.y - (0.048 - ep.x * ep.x * 5.0))) * smoothstep(0.072, 0.052, abs(ep.x));
-      albedo = mix(albedo, vec3(0.14, 0.10, 0.08), lash);
-      float brow = smoothstep(0.009, 0.003, abs(sf.y - (0.105 - (sf.x - 0.135) * (sf.x - 0.135) * 4.0))) * smoothstep(0.065, 0.045, abs(sf.x - 0.135));
-      albedo = mix(albedo, vec3(0.56, 0.40, 0.16), brow * 0.85);
+      float sclera = smoothstep(0.072, 0.060, eyeDist);
+      albedo = mix(albedo, vec3(0.99, 0.99, 1.0), sclera * step(0.18, eyeOpen));
+      float iris = smoothstep(0.052, 0.043, length(ep - vec2(0.0, -0.004)));
+      vec3 irisCol = mix(vec3(0.58, 0.28, 0.06), vec3(1.0, 0.80, 0.24), smoothstep(0.032, -0.038, ep.y));
+      albedo = mix(albedo, irisCol, iris * step(0.18, eyeOpen));
+      float pupil = smoothstep(0.023, 0.015, length(ep - vec2(0.0, -0.002)));
+      albedo = mix(albedo, vec3(0.10, 0.06, 0.04), pupil * step(0.18, eyeOpen));
+      // Double anime specular eye catchlights (upper-left bright + lower-right twinkle)
+      float catch1 = smoothstep(0.018, 0.009, length(ep - vec2(-0.019, 0.018)));
+      float catch2 = smoothstep(0.011, 0.005, length(ep - vec2(0.018, -0.018)));
+      float catchAll = max(catch1, catch2 * 0.85) * step(0.22, eyeOpen);
+      albedo = mix(albedo, vec3(1.0, 1.0, 1.0), catchAll);
+      emissive += vec3(1.0, 0.94, 0.80) * catchAll * 0.65;
+      // Winged dark upper eyelash arch (smoothly lowers during blink!) + delicate golden eyebrow
+      float lashY = mix(0.002, 0.052, eyeOpen) - ep.x * ep.x * 5.2;
+      float lash = smoothstep(0.016, 0.005, abs((sf.y - 0.012) - lashY)) * smoothstep(0.080, 0.058, abs(sf.x - 0.132));
+      albedo = mix(albedo, vec3(0.14, 0.09, 0.07), lash);
+      float brow = smoothstep(0.009, 0.003, abs(sf.y - (0.108 - (sf.x - 0.132) * (sf.x - 0.132) * 4.2))) * smoothstep(0.068, 0.046, abs(sf.x - 0.132));
+      albedo = mix(albedo, vec3(0.58, 0.40, 0.15), brow * 0.88);
       // Soft delicate anime smile
-      float smile = smoothstep(0.008, 0.002, abs(f.y - (-0.115 + f.x * f.x * 6.0))) * smoothstep(0.050, 0.032, abs(f.x));
-      albedo = mix(albedo, vec3(0.76, 0.42, 0.38), smile * 0.75);
+      float smile = smoothstep(0.008, 0.002, abs(f.y - (-0.112 + f.x * f.x * 6.5))) * smoothstep(0.048, 0.030, abs(f.x));
+      albedo = mix(albedo, vec3(0.78, 0.42, 0.38), smile * 0.78);
     }
   } else if (matId < 17.5) {
-    // 17: Genshin Traveler Golden-Blonde Hair w/ Anime Angel-Ring Specular!
-    albedo = vec3(0.94, 0.76, 0.30);
-    roughness = 0.34;
-    float angelRing = smoothstep(0.45, 0.78, N.y) * pow(max(dot(N, normalize(V + sunDir)), 0.0), 14.0);
-    emissive = vec3(1.0, 0.90, 0.56) * angelRing * 0.55;
+    // 17: Genshin Traveler Golden-Blonde Hair w/ Strand Sheen & Anime Angel-Ring Halo!
+    float strand = 0.92 + 0.08 * sin(vWorldPos.x * 62.0 + vWorldPos.z * 62.0 + vWorldPos.y * 12.0);
+    albedo = vec3(0.96, 0.78, 0.31) * strand;
+    roughness = 0.30;
+    float angelRing = smoothstep(0.38, 0.78, N.y) * pow(max(dot(N, normalize(V + sunDir)), 0.0), 12.0);
+    emissive = vec3(1.0, 0.92, 0.58) * angelRing * 0.72;
   } else if (matId < 18.5) {
     // 18: Genshin Traveler Outfit (partId: 0=ivory tunic, 1=charcoal-brown vest/trousers, 2=antique gold, 3=Anemo gem)
     float pId = vMeta.x;
