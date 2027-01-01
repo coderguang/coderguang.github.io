@@ -1,19 +1,20 @@
 /**
- * Authentic Unreal Engine 5 Editor Viewport HUD
+ * Simplified UE5 Full-Lit Topbar HUD
+ * - Single pure Full Lit mode (debug view modes removed)
+ * - Prominent 3D RPG Mode toggle + FX Post-Process Inspector + SFX toggle + Live Telemetry
  */
-import { VIEW_MODES, QUALITY_PRESETS } from './ue5-engine.js';
+import { QUALITY_PRESETS } from './ue5-engine.js';
 
 export class ViewportHUD {
-  constructor(engine, sound) {
+  constructor({ engine, rpg, rpgHud, sound }) {
     this.engine = engine;
+    this.rpg = rpg;
+    this.rpgHud = rpgHud;
     this.sound = sound;
     this.fxOpen = false;
-    this.modeMenuOpen = false;
 
-    this.elModeBtn = document.getElementById('hud-mode-btn');
-    this.elModeLabel = document.getElementById('hud-mode-label');
-    this.elModeMenu = document.getElementById('hud-mode-menu');
-    this.elFreeCamBtn = document.getElementById('hud-freecam-btn');
+    this.elRpgBtn = document.getElementById('hud-rpg-btn');
+    this.elRpgLabel = this.elRpgBtn?.querySelector('.rpg-btn-label');
     this.elFxBtn = document.getElementById('hud-fx-btn');
     this.elFxPanel = document.getElementById('hud-fx-panel');
     this.elAudioBtn = document.getElementById('hud-audio-btn');
@@ -23,55 +24,20 @@ export class ViewportHUD {
     this.elTris = document.getElementById('tel-tris');
     this.elAlt = document.getElementById('tel-alt');
     this.elFov = document.getElementById('tel-fov');
-    this.elFreeBanner = document.getElementById('freecam-banner');
-    this.elFreeExit = document.getElementById('freecam-exit');
 
-    this._renderModeMenu();
     this._bindControls();
   }
 
-  _renderModeMenu() {
-    if (!this.elModeMenu) return;
-    this.elModeMenu.innerHTML = VIEW_MODES.map(
-      (m) => `
-      <button type="button" class="ue-mode-item ${m.id === 0 ? 'active' : ''}" data-view-mode="${m.id}">
-        <span class="mode-dot mode-${m.key}"></span>
-        <span class="mode-text">${m.label}</span>
-        <span class="mode-key">${m.id + 1}</span>
-      </button>`
-    ).join('');
-  }
-
   _bindControls() {
-    this.elModeBtn?.addEventListener('click', (e) => {
-      e.stopPropagation();
-      this.modeMenuOpen = !this.modeMenuOpen;
-      this.elModeMenu.classList.toggle('open', this.modeMenuOpen);
-      this.sound?.playTick();
-    });
-
-    this.elModeMenu?.addEventListener('click', (e) => {
-      const btn = e.target.closest('[data-view-mode]');
-      if (!btn) return;
-      this.setViewMode(Number(btn.dataset.viewMode));
-      this.modeMenuOpen = false;
-      this.elModeMenu.classList.remove('open');
-    });
+    this.elRpgBtn?.addEventListener('click', () => this.toggleRpgMode());
 
     document.addEventListener('click', (e) => {
-      if (this.modeMenuOpen && !e.target.closest('#hud-mode-wrap')) {
-        this.modeMenuOpen = false;
-        this.elModeMenu?.classList.remove('open');
-      }
       if (this.fxOpen && !e.target.closest('#hud-fx-panel') && !e.target.closest('#hud-fx-btn')) {
         this.fxOpen = false;
         this.elFxPanel?.classList.remove('open');
         this.elFxBtn?.classList.remove('active');
       }
     });
-
-    this.elFreeCamBtn?.addEventListener('click', () => this.toggleFreeCam());
-    this.elFreeExit?.addEventListener('click', () => this.toggleFreeCam(false));
 
     this.elFxBtn?.addEventListener('click', (e) => {
       e.stopPropagation();
@@ -116,13 +82,13 @@ export class ViewportHUD {
       });
     });
 
+    // ESC exits RPG Mode ONLY when Reader Modal & Command Palette are closed
     window.addEventListener('keydown', (e) => {
-      if (e.target.matches('input, textarea, [contenteditable]')) return;
-      if (e.ctrlKey || e.metaKey || e.altKey) return;
-      if (e.key >= '1' && e.key <= '5') {
-        this.setViewMode(Number(e.key) - 1);
-      } else if (e.key === 'Escape' && this.engine?.freeCam) {
-        this.toggleFreeCam(false);
+      if (e.key !== 'Escape') return;
+      if (document.body.classList.contains('reader-open')) return;
+      if (document.getElementById('cmd-palette')?.classList.contains('open')) return;
+      if (this.rpg?.active) {
+        this.toggleRpgMode(false);
       }
     });
   }
@@ -137,23 +103,15 @@ export class ViewportHUD {
     });
   }
 
-  setViewMode(modeId) {
-    const mode = VIEW_MODES[modeId] || VIEW_MODES[0];
-    this.engine?.setViewMode(mode.id);
-    if (this.elModeLabel) this.elModeLabel.textContent = mode.badge;
-    this.elModeMenu?.querySelectorAll('[data-view-mode]').forEach((btn) => {
-      btn.classList.toggle('active', Number(btn.dataset.viewMode) === mode.id);
-    });
-    this.sound?.playSelect();
-  }
-
-  toggleFreeCam(forceState) {
-    const next = typeof forceState === 'boolean' ? forceState : !this.engine?.freeCam;
-    this.engine?.setFreeCam(next);
-    document.body.classList.toggle('freecam-active', next);
-    this.elFreeCamBtn?.classList.toggle('active', next);
-    this.elFreeBanner?.classList.toggle('visible', next);
-    this.sound?.playSelect();
+  toggleRpgMode(forceState) {
+    const next = typeof forceState === 'boolean' ? forceState : !this.rpg?.active;
+    this.rpg?.setActive(next);
+    this.rpgHud?.setVisible(next);
+    document.body.classList.toggle('rpg-active', next);
+    this.elRpgBtn?.classList.toggle('active', next);
+    this.elRpgBtn?.setAttribute('aria-pressed', String(next));
+    if (this.elRpgLabel) this.elRpgLabel.textContent = next ? '退出漫游' : '3D 角色漫游';
+    if (!next) this.sound?.playTick();
   }
 
   updateTelemetry(data) {

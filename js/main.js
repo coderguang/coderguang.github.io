@@ -1,7 +1,9 @@
 /**
- * Royalchen UE5 Theme — Application Bootstrap
+ * Royalchen UE5 Full-Lit + Third-Person RPG Exploration Bootstrap
  */
 import { UE5Engine } from './ue5-engine.js';
+import { UE5RpgWorld } from './ue5-rpg.js';
+import { RpgHud } from './ue5-rpg-hud.js';
 import { SoundEngine } from './ue5-audio.js';
 import { ViewportHUD } from './ue5-hud.js';
 import { CodexReader } from './ue5-codex.js';
@@ -50,7 +52,6 @@ function renderProjects(filter = 'all') {
   bindSpecularSheen(container);
 }
 
-// Pure CSS custom property specular tracking (never mutates transform on pointermove, so clicks never miss!)
 function bindSpecularSheen(scope = document) {
   scope.querySelectorAll('[data-sheen]').forEach((card) => {
     card.addEventListener('pointermove', (e) => {
@@ -63,7 +64,7 @@ function bindSpecularSheen(scope = document) {
   });
 }
 
-function initScrollRevealAndNav(engine, codex) {
+function initScrollRevealAndNav(engine, hud, codex) {
   const sections = [...document.querySelectorAll('section[data-chapter]')];
   const navLinks = [...document.querySelectorAll('.nav-link[data-target]')];
 
@@ -93,11 +94,12 @@ function initScrollRevealAndNav(engine, codex) {
     sec.querySelectorAll('.reveal').forEach((el) => el.classList.add('in-view'));
   };
 
-  // Ensure clicking any internal anchor closes reader (if open) and immediately reveals target section
+  // Top nav & anchor links exit RPG mode cleanly and reveal target section
   document.querySelectorAll('a[href^="#"]').forEach((a) => {
     a.addEventListener('click', () => {
       const id = a.getAttribute('href').slice(1);
       if (!id || id.startsWith('/post/')) return;
+      hud?.toggleRpgMode(false);
       codex?.closePost(false);
       revealAllInSection(id);
     });
@@ -116,7 +118,6 @@ function initScrollRevealAndNav(engine, codex) {
   );
   document.querySelectorAll('.reveal').forEach((el) => observer.observe(el));
 
-  // Safety guarantee: never allow any section to stay hidden
   setTimeout(() => {
     document.querySelectorAll('.reveal:not(.in-view)').forEach((el) => {
       if (el.getBoundingClientRect().top < window.innerHeight * 1.4) {
@@ -127,7 +128,7 @@ function initScrollRevealAndNav(engine, codex) {
 }
 
 function bindActions(sound, hud) {
-  document.getElementById('hero-freecam-cta')?.addEventListener('click', () => hud.toggleFreeCam(true));
+  document.getElementById('hero-rpg-cta')?.addEventListener('click', () => hud.toggleRpgMode(true));
 
   document.getElementById('copy-email-btn')?.addEventListener('click', async () => {
     try {
@@ -154,7 +155,6 @@ function bindActions(sound, hud) {
     sound?.playTick();
   });
 
-  // Always give immediate visible feedback on mailto: links (even when OS has no default mail app)
   document.querySelectorAll('[data-mailto]').forEach((link) => {
     link.addEventListener('click', async () => {
       const addr = link.dataset.mailto;
@@ -186,30 +186,67 @@ function bootstrap() {
   const sound = new SoundEngine();
 
   let engine = null;
+  let rpg = null;
+  let rpgHud = null;
   let hud = null;
+  let codex = null;
+  let palette = null;
+
   const canvas = document.getElementById('ue5-viewport');
   try {
     engine = new UE5Engine(canvas, (tel) => hud?.updateTelemetry(tel));
+    rpg = new UE5RpgWorld({
+      sound,
+      pylons: engine.pylons,
+      onOpenPost: (slug) => codex?.openPost(slug),
+      onNotify: showToast,
+    });
+    rpgHud = new RpgHud({
+      rpg,
+      sound,
+      onExit: () => hud?.toggleRpgMode(false),
+      onOpenPost: (slug) => codex?.openPost(slug),
+    });
+    engine.attachRpg(rpg, rpgHud);
     engine.start();
   } catch (err) {
     console.warn('[UE5Engine] WebGL2 fallback mode active:', err);
     document.body.classList.add('webgl-fallback');
   }
 
-  hud = new ViewportHUD(engine, sound);
+  hud = new ViewportHUD({ engine, rpg, rpgHud, sound });
   renderProjects('all');
 
-  let palette = null;
-  const codex = new CodexReader({
+  codex = new CodexReader({
     engine,
     sound,
     notify: showToast,
-    onPostsLoaded: (posts) => palette?.setPosts(posts),
+    onPostsLoaded: (posts) => {
+      palette?.setPosts(posts);
+      rpg?.setPosts(posts);
+    },
   });
-  palette = new CommandPalette({ hud, codex, sound });
+
+  // Pause RPG character movement whenever Codex Reader opens, and resume smoothly when closed
+  const origOpen = codex.openPost.bind(codex);
+  codex.openPost = async (slug, pushHash = true) => {
+    rpg?.setPaused(true);
+    rpg?.markExplored(slug);
+    if (rpg && rpgHud) rpgHud._syncExploreProgress(rpg);
+    return origOpen(slug, pushHash);
+  };
+  const origClose = codex.closePost.bind(codex);
+  codex.closePost = (updateHash = true) => {
+    origClose(updateHash);
+    if (!document.getElementById('cmd-palette')?.classList.contains('open')) {
+      rpg?.setPaused(false);
+    }
+  };
+
+  palette = new CommandPalette({ hud, rpg, codex, sound });
   codex.init();
 
-  initScrollRevealAndNav(engine, codex);
+  initScrollRevealAndNav(engine, hud, codex);
   bindActions(sound, hud);
 
   requestAnimationFrame(() => {

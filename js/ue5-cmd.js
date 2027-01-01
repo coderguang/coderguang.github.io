@@ -1,15 +1,17 @@
 /**
- * UE5 Quick Command Palette (Ctrl+K / Cmd+K)
+ * Quick Command & Search Palette (Ctrl+K / Cmd+K)
+ * Search all 537 posts, enter 3D RPG Mode, or fast-travel directly to any of the 6 districts
  */
-import { VIEW_MODES } from './ue5-engine.js';
+import { RPG_ZONES } from './ue5-rpg.js';
 
 function escapeHtml(s) {
   return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 }
 
 export class CommandPalette {
-  constructor({ hud, codex, sound }) {
+  constructor({ hud, rpg, codex, sound }) {
     this.hud = hud;
+    this.rpg = rpg;
     this.codex = codex;
     this.sound = sound;
     this.posts = [];
@@ -31,6 +33,7 @@ export class CommandPalette {
     this.open = typeof force === 'boolean' ? force : !this.open;
     this.elBackdrop?.classList.toggle('open', this.open);
     this.elBackdrop?.setAttribute('aria-hidden', String(!this.open));
+    this.rpg?.setPaused(this.open || document.body.classList.contains('reader-open'));
     if (this.open) {
       if (this.elInput) { this.elInput.value = ''; this.elInput.focus(); }
       this._render('');
@@ -42,41 +45,44 @@ export class CommandPalette {
 
   _buildStaticCommands() {
     return [
-      ...VIEW_MODES.map((m) => ({
-        group: 'UE5 视口',
-        title: `切换渲染模式：${m.label}`,
-        sub: `快捷键 ${m.id + 1}`,
-        run: () => this.hud.setViewMode(m.id),
-      })),
       {
-        group: 'UE5 视口',
-        title: '进入 / 退出 3D 自由视角 (Free Cam)',
-        sub: '拖拽旋转 · 滚轮缩放 · WASD 飞行',
-        run: () => this.hud.toggleFreeCam(),
+        group: '3D 世界',
+        title: this.rpg?.active ? '退出 3D 角色漫游，返回网页' : '进入 3D 第三人称角色漫游世界',
+        sub: 'WASD 移动 · Shift 冲刺 · Space 跳跃 · E 阅读文章',
+        run: () => this.hud.toggleRpgMode(),
       },
+      ...RPG_ZONES.map((z) => ({
+        group: '区域传送',
+        title: `传送至：${z.name}`,
+        sub: z.sub,
+        run: () => {
+          if (!this.rpg?.active) this.hud.toggleRpgMode(true);
+          this.rpg?.teleportToZone(z.id);
+        },
+      })),
       {
         group: '站内导航',
         title: '博主其人',
         sub: '#about',
-        run: () => { this.codex.closePost(false); document.getElementById('about')?.scrollIntoView({ behavior: 'smooth' }); },
+        run: () => { this.hud.toggleRpgMode(false); this.codex.closePost(false); document.getElementById('about')?.scrollIntoView({ behavior: 'smooth' }); },
       },
       {
         group: '站内导航',
         title: '个人项目',
         sub: '#projects',
-        run: () => { this.codex.closePost(false); document.getElementById('projects')?.scrollIntoView({ behavior: 'smooth' }); },
+        run: () => { this.hud.toggleRpgMode(false); this.codex.closePost(false); document.getElementById('projects')?.scrollIntoView({ behavior: 'smooth' }); },
       },
       {
         group: '站内导航',
         title: '所有文章',
         sub: '#codex',
-        run: () => { this.codex.closePost(false); document.getElementById('codex')?.scrollIntoView({ behavior: 'smooth' }); },
+        run: () => { this.hud.toggleRpgMode(false); this.codex.closePost(false); document.getElementById('codex')?.scrollIntoView({ behavior: 'smooth' }); },
       },
       {
         group: '站内导航',
         title: '留言板',
         sub: '#contact',
-        run: () => { this.codex.closePost(false); document.getElementById('contact')?.scrollIntoView({ behavior: 'smooth' }); },
+        run: () => { this.hud.toggleRpgMode(false); this.codex.closePost(false); document.getElementById('contact')?.scrollIntoView({ behavior: 'smooth' }); },
       },
     ];
   }
@@ -90,7 +96,7 @@ export class CommandPalette {
       ? this.posts.filter((p) => `${p.title} ${p.categories.join(' ')} ${p.date}`.toLowerCase().includes(q))
       : this.posts
     )
-      .slice(0, q ? 12 : 6)
+      .slice(0, q ? 12 : 5)
       .map((p) => ({
         group: '文章',
         title: p.title,
@@ -98,12 +104,12 @@ export class CommandPalette {
         run: () => this.codex.openPost(p.slug),
       }));
 
-    this.items = [...statics.slice(0, 6), ...postMatches];
+    this.items = [...statics.slice(0, q ? 5 : 4), ...postMatches];
     this.selectedIdx = 0;
 
     if (!this.elList) return;
     if (this.items.length === 0) {
-      this.elList.innerHTML = `<div class="cmd-empty">未找到匹配的文章或指令</div>`;
+      this.elList.innerHTML = `<div class="cmd-empty">未找到匹配的文章或区域</div>`;
       return;
     }
 
