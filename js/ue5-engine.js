@@ -29,6 +29,7 @@ import {
   WATER_Y, getWindmillHub, getBoatAnchor,
   buildCanyonWorld, buildWaterMesh, buildWorldLandmarksMesh, buildWindmillSailsMesh, buildBoatMesh,
   buildBroadleafTreeMesh, buildPineTreeMesh, buildTreeInstances,
+  buildShrubMesh, buildShrubInstances, buildReedMesh, buildReedInstances,
   buildBoulderMesh, buildBoulderInstances,
   buildGrassMesh, buildGrassInstances,
   buildWildlifeMesh, buildWildlifeInstances,
@@ -364,6 +365,11 @@ export class UE5Engine {
     this.worldColliders = [...landmarks.colliders, ...treeInst.colliders, ...boulderInst.colliders];
     this.pylons = this.worldColliders;
 
+    const shrubInst = buildShrubInstances(this.worldColliders);
+    this.instShrubs = this._uploadStaticInstancedMesh(buildShrubMesh(), shrubInst.instanceData, shrubInst.count);
+    const reedInst = buildReedInstances();
+    this.instReeds = this._uploadStaticInstancedMesh(buildReedMesh(), reedInst.instanceData, reedInst.count);
+
     const grassInst = buildGrassInstances(24000);
     this.instGrass = this._uploadStaticInstancedMesh(buildGrassMesh(), grassInst.instanceData, grassInst.count, true);
 
@@ -449,6 +455,8 @@ export class UE5Engine {
       this.meshWater.triangleCount +
       this.instBroadleaf.triangleCount * this.instBroadleaf.count +
       this.instPine.triangleCount * this.instPine.count +
+      this.instShrubs.triangleCount * this.instShrubs.count +
+      this.instReeds.triangleCount * this.instReeds.count +
       this.instBoulders.triangleCount * this.instBoulders.count +
       this.instGrass.triangleCount * this.instGrass.count +
       this.instWildlife.triangleCount * this.instWildlife.count +
@@ -857,6 +865,9 @@ export class UE5Engine {
     gl.drawArraysInstanced(gl.TRIANGLES, 0, this.instBroadleaf.vertexCount, broadCount);
     gl.bindVertexArray(this.instPine.vao);
     gl.drawArraysInstanced(gl.TRIANGLES, 0, this.instPine.vertexCount, pineCount);
+    const shrubCount = Math.max(1, Math.floor(this.instShrubs.count * preset.treeRatio));
+    gl.bindVertexArray(this.instShrubs.vao);
+    gl.drawArraysInstanced(gl.TRIANGLES, 0, this.instShrubs.vertexCount, shrubCount);
     gl.enable(gl.CULL_FACE);
 
     // 0D. Instanced Article Monoliths
@@ -945,6 +956,11 @@ export class UE5Engine {
     gl.drawArraysInstanced(gl.TRIANGLES, 0, this.instBroadleaf.vertexCount, broadCount);
     gl.bindVertexArray(this.instPine.vao);
     gl.drawArraysInstanced(gl.TRIANGLES, 0, this.instPine.vertexCount, pineCount);
+    gl.bindVertexArray(this.instShrubs.vao);
+    gl.drawArraysInstanced(gl.TRIANGLES, 0, this.instShrubs.vertexCount, shrubCount);
+    const reedCount = Math.max(1, Math.floor(this.instReeds.count * preset.treeRatio));
+    gl.bindVertexArray(this.instReeds.vao);
+    gl.drawArraysInstanced(gl.TRIANGLES, 0, this.instReeds.vertexCount, reedCount);
 
     // 1B-4. 16,000 Slender Ground-Blended Grass & Wildflower Tufts Receiving Sun Shadows
     const grassCount = Math.floor(this.instGrass.count * preset.grassRatio);

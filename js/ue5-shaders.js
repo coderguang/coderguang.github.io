@@ -166,8 +166,9 @@ void main() {
   float c = cos(aInstTreeStyle.x), s = sin(aInstTreeStyle.x);
   vec3 lp = aPosition * sc;
   if (aMeta.x > 0.5) {
+    float gust = 0.65 + 0.55 * sin(aInstPosScale.x * 0.08 + aInstPosScale.z * 0.06 - uTime * 1.45);
     float ph = aInstTreeStyle.w * 6.2831 + aInstPosScale.x * 0.14 + aInstPosScale.z * 0.11;
-    float sway = (sin(uTime * 1.85 + ph) + 0.42 * sin(uTime * 3.1 - ph * 0.7)) * 0.11 * aMeta.z * sc;
+    float sway = (sin(uTime * 1.85 + ph) + 0.42 * sin(uTime * 3.1 - ph * 0.7)) * 0.11 * gust * aMeta.z * sc;
     lp.x += sway;
     lp.z += sway * 0.58;
   }
@@ -187,8 +188,8 @@ in float vIsFoliage;
 in float vSpecies;
 uniform sampler2DArray uTexLeafArray;
 void main() {
-  if (vIsFoliage > 0.5) {
-    float layer = (abs(vSpecies - 4.0) < 0.5 || vSpecies > 4.5) ? 1.0 : 0.0;
+  if (vIsFoliage > 0.5 && vIsFoliage < 1.5) {
+    float layer = (abs(vSpecies - 4.0) < 0.5 || abs(vSpecies - 5.0) < 0.5) ? 1.0 : 0.0;
     float a = texture(uTexLeafArray, vec3(vUv, layer)).a;
     if (a < 0.42) discard;
   }
@@ -896,8 +897,10 @@ void main() {
 
   vec3 lp = aPosition * sc;
   if (aMeta.x > 0.5) {
+    float gust = 0.65 + 0.55 * sin(aInstPosScale.x * 0.08 + aInstPosScale.z * 0.06 - uTime * 1.45);
     float ph = aInstTreeStyle.w * 6.2831 + aInstPosScale.x * 0.14 + aInstPosScale.z * 0.11 + aUv.x * 1.8;
-    float sway = (sin(uTime * 1.9 + ph) + 0.42 * sin(uTime * 3.2 - ph * 0.7)) * 0.10 * aMeta.z * sc;
+    float amp = aMeta.x > 1.5 ? 0.14 : 0.10;
+    float sway = (sin(uTime * 1.9 + ph) + 0.42 * sin(uTime * 3.2 - ph * 0.7)) * amp * gust * aMeta.z * sc;
     lp.x += sway;
     lp.z += sway * 0.58;
   }
@@ -963,9 +966,14 @@ void main() {
     float diff = smoothstep(-0.15, 0.55, dot(N, sunDir));
     col = barkBase * (uSunColor * diff * 0.36 * sunShadow * cShad
         + mix(uAmbientGround, uAmbientSky, N.y * 0.5 + 0.5) * ao * mix(shadowTint, vec3(1.0), sunShadow));
-  } else {
-    // Alpha-Cutout Hand-Painted Anime Leaf Cluster Card (Mipmap-dilation compensated!)
-    float layer = (abs(species - 4.0) < 0.5 || species > 4.5) ? 1.0 : 0.0;
+  } else if (isFoliage < 1.5) {
+    // Genshin/BotW camera-proximity dither fade so close-up bushes/leaves NEVER obstruct the camera lens!
+    if (dist < 2.3) {
+      float dither = fract(sin(dot(floor(gl_FragCoord.xy), vec2(12.9898, 78.233))) * 43758.5453);
+      if (dither > smoothstep(0.55, 2.3, dist)) discard;
+    }
+    // Alpha-Cutout Hand-Painted Anime Leaf Cluster Card (Trees + Mid-Canopy Flowering Shrubs!)
+    float layer = (abs(species - 4.0) < 0.5 || abs(species - 5.0) < 0.5) ? 1.0 : 0.0;
     vec4 leafTex = texture(uTexLeafArray, vec3(vUv, layer));
     float alpha = leafTex.a + 0.10 * min(length(fwidth(vUv)) * 32.0, 1.0);
     if (alpha < 0.45) discard;
@@ -988,13 +996,21 @@ void main() {
       darkLeaf = vec3(0.52, 0.24, 0.42);
       litLeaf  = mix(vec3(1.00, 0.68, 0.82), vec3(1.00, 0.84, 0.90), jitter);
     } else if (species < 4.5) {
-      // 4: Highland Alpine Pine
+      // 4: Highland Alpine Pine / Forest Fern
       darkLeaf = vec3(0.05, 0.19, 0.17);
       litLeaf  = mix(vec3(0.16, 0.44, 0.24), vec3(0.26, 0.54, 0.26), jitter);
-    } else {
+    } else if (species < 5.5) {
       // 5: Jade Bamboo / Karst Foliage
       darkLeaf = vec3(0.08, 0.30, 0.22);
       litLeaf  = mix(vec3(0.26, 0.62, 0.30), vec3(0.38, 0.72, 0.34), jitter);
+    } else if (species < 6.5) {
+      // 6: Mondstadt Valberry Flowering Emerald Shrub (lush green with warm berry-blossom accents!)
+      darkLeaf = vec3(0.06, 0.30, 0.16);
+      litLeaf  = mix(vec3(0.24, 0.64, 0.18), vec3(0.44, 0.78, 0.20), jitter);
+    } else {
+      // 7: Lakeside Hydrangea Lavender-Azure Blossom Bush!
+      darkLeaf = vec3(0.12, 0.32, 0.38);
+      litLeaf  = mix(vec3(0.42, 0.72, 0.98), vec3(0.76, 0.66, 0.98), jitter);
     }
 
     float leafLum = clamp(dot(leafTex.rgb, vec3(0.333)), 0.35, 1.0);
@@ -1008,6 +1024,21 @@ void main() {
     vec3 direct = (albedo * celL * 0.42 + litLeaf * sss * 0.48) * uSunColor * vis;
     vec3 ambient = mix(uAmbientGround, uAmbientSky, N.y * 0.5 + 0.5) * albedo * (0.74 + 0.36 * ao) * mix(shadowTint, vec3(1.0), sunShadow * 0.7 + 0.3);
     col = direct + ambient;
+  } else if (isFoliage < 2.5) {
+    // 2: Tall Graceful Lakeside Cattail Reed Blades (sunlit olive-emerald gradient + backlit SSS!)
+    vec3 reedRoot = vec3(0.08, 0.28, 0.14);
+    vec3 reedTip = mix(vec3(0.38, 0.66, 0.18), vec3(0.54, 0.72, 0.22), jitter);
+    vec3 albedo = mix(reedRoot, reedTip, smoothstep(0.1, 0.95, vUv.y));
+    float vis = mix(0.45, 1.0, sunShadow) * cShad;
+    float sss = pow(max(dot(-V, sunDir), 0.0), 3.0) * 0.55 * vUv.y * (1.0 - uNightFactor * 0.8);
+    vec3 direct = (albedo * 0.38 + reedTip * sss * 0.45) * uSunColor * vis;
+    vec3 ambient = mix(uAmbientGround, uAmbientSky, 0.3 + 0.7 * vUv.y) * albedo * ao * mix(shadowTint, vec3(1.0), sunShadow);
+    col = direct + ambient;
+  } else {
+    // 3: Velvety Warm-Brown Cattail Heads perched on Lakeside Reeds!
+    vec3 cattail = vec3(0.36, 0.19, 0.10);
+    float diff = smoothstep(-0.15, 0.55, dot(N, sunDir));
+    col = cattail * (uSunColor * diff * 0.42 * sunShadow * cShad + mix(uAmbientGround, uAmbientSky, 0.55) * 0.95);
   }
 
   float fogAmt = clamp(1.0 - exp(-pow(dist * 0.0022, 1.65)), 0.0, 0.52);
