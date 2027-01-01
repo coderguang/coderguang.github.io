@@ -24,7 +24,7 @@
         var res = await fetch('/data/legacy-map.json');
         if (res.ok) {
           var map = await res.json();
-          var path = decodeURIComponent(window.location.pathname);
+          var path = decodeURIComponent(window.location.pathname).replace(/\/index\.html$/i, '/');
           if (!path.endsWith('/')) path += '/';
           if (map[path]) {
             window.location.replace('/#/post/' + encodeURIComponent(map[path]));
@@ -39,7 +39,7 @@
 <body>
   <div>
     <h1>ROYALCHEN // ARCHIVE ROUTER</h1>
-    <p>站点已升级至 UE5 实时渲染架构，正在为你定位对应文章或跳转至 <a href="/#codex">技术档案库</a>...</p>
+    <p>站点已升级至 UE5 实时渲染架构，正在为你定位对应文章或跳转至 <a href="/#codex">所有文章</a>...</p>
   </div>
 </body>
 </html>

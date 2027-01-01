@@ -40,7 +40,7 @@
           <span class="rpg-btn-label">3D 角色漫游</span>
         </button>
 
-        <button type="button" class="ue-hud-btn" id="hud-fx-btn" title="实时光照与后期参数面板">FX</button>
+        <button type="button" class="ue-hud-btn" id="hud-fx-btn" aria-expanded="false" aria-controls="hud-fx-panel" title="实时光照与后期参数面板">FX</button>
         <button type="button" class="ue-hud-btn" id="hud-audio-btn" aria-pressed="false" title="环境音效与 RPG 交互声效开关">
           <span class="audio-label">SFX</span>
         </button>
@@ -69,7 +69,7 @@
         <kbd>Ctrl K</kbd>
       </button>
 
-      <button type="button" class="ue-hud-btn mobile-menu-btn" id="mobile-nav-toggle" aria-label="菜单">☰</button>
+      <button type="button" class="ue-hud-btn mobile-menu-btn" id="mobile-nav-toggle" aria-expanded="false" aria-controls="top-nav-links" aria-label="菜单">☰</button>
     </div>
   </header>
 
@@ -298,10 +298,10 @@
             <p class="section-desc">来自 <a href="https://github.com/coderguang" target="_blank" rel="noopener noreferrer" class="inline-accent-link">github.com/coderguang</a> 的公开仓库</p>
           </div>
           <div class="filter-bar" role="tablist" aria-label="项目语言筛选">
-            <button type="button" class="filter-pill active" data-proj-filter="all">全部</button>
-            <button type="button" class="filter-pill" data-proj-filter="cpp">C++ / C#</button>
-            <button type="button" class="filter-pill" data-proj-filter="go">Go</button>
-            <button type="button" class="filter-pill" data-proj-filter="python">Python</button>
+            <button type="button" class="filter-pill active" role="tab" aria-selected="true" data-proj-filter="all">全部</button>
+            <button type="button" class="filter-pill" role="tab" aria-selected="false" data-proj-filter="cpp">C++ / C#</button>
+            <button type="button" class="filter-pill" role="tab" aria-selected="false" data-proj-filter="go">Go</button>
+            <button type="button" class="filter-pill" role="tab" aria-selected="false" data-proj-filter="python">Python</button>
           </div>
         </div>
 
@@ -355,7 +355,7 @@
               <a href="mailto:royalchen@royalchen.com" class="ue-btn primary" data-mailto="royalchen@royalchen.com">发送邮件</a>
               <button type="button" class="ue-btn ghost" id="copy-email-btn">复制邮箱</button>
               <button type="button" class="ue-btn amber" id="copy-qq-btn">复制学习交流群</button>
-              <button type="button" class="ue-btn ghost" id="toggle-contact-qr">打赏支持</button>
+              <button type="button" class="ue-btn ghost" id="toggle-contact-qr" aria-expanded="false" aria-controls="contact-reward-qrs">打赏支持</button>
             </div>
             <div class="reward-qrs" id="contact-reward-qrs">
               <div class="qr-card"><img src="./img/weixin.png" alt="微信赞赏" loading="lazy" /><span>微信</span></div>
@@ -394,7 +394,7 @@
   </main>
 
   <!-- Immersive Article Reader Modal -->
-  <div class="reader-modal" id="reader-modal" role="dialog" aria-modal="true" aria-hidden="true">
+  <div class="reader-modal" id="reader-modal" role="dialog" aria-modal="true" aria-hidden="true" aria-labelledby="reader-title">
     <div class="reader-shell">
       <div class="reader-progress-track"><div id="reader-progress"></div></div>
       <div class="reader-bar">
@@ -414,12 +414,12 @@
   </div>
 
   <!-- Image Lightbox -->
-  <div class="img-lightbox" id="img-lightbox" role="dialog" aria-label="放大图片">
+  <div class="img-lightbox" id="img-lightbox" role="dialog" aria-modal="true" aria-hidden="true" tabindex="-1" aria-label="放大图片">
     <img id="img-lightbox-src" src="" alt="Preview" />
   </div>
 
   <!-- Ctrl+K Command Palette -->
-  <div class="cmd-backdrop" id="cmd-palette" role="dialog" aria-modal="true" aria-hidden="true">
+  <div class="cmd-backdrop" id="cmd-palette" role="dialog" aria-modal="true" aria-hidden="true" aria-label="全局搜索与命令面板">
     <div class="cmd-box">
       <div class="cmd-input-row">
         <span>⌘</span>
