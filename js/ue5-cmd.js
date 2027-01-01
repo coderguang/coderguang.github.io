@@ -5,7 +5,7 @@
 import { RPG_ZONES } from './ue5-rpg.js';
 
 function escapeHtml(s) {
-  return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+  return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 }
 
 export class CommandPalette {
@@ -18,6 +18,7 @@ export class CommandPalette {
     this.open = false;
     this.items = [];
     this.selectedIdx = 0;
+    this._prevFocusEl = null;
 
     this.elBackdrop = document.getElementById('cmd-palette');
     this.elInput = document.getElementById('cmd-input');
@@ -29,17 +30,44 @@ export class CommandPalette {
 
   setPosts(posts) { this.posts = posts || []; }
 
-  toggle(force) {
-    this.open = typeof force === 'boolean' ? force : !this.open;
+  toggle(force, restoreFocus = true) {
+    const next = typeof force === 'boolean' ? force : !this.open;
+    if (next === this.open) return;
+    this.open = next;
+    if (this.open) {
+      this._prevFocusEl = document.activeElement;
+      const lightbox = document.getElementById('img-lightbox');
+      if (lightbox?.classList.contains('open')) {
+        lightbox.classList.remove('open');
+        lightbox.setAttribute('aria-hidden', 'true');
+      }
+    }
     this.elBackdrop?.classList.toggle('open', this.open);
     this.elBackdrop?.setAttribute('aria-hidden', String(!this.open));
+    document.body.classList.toggle('cmd-open', this.open);
     this.rpg?.setPaused(this.open || document.body.classList.contains('reader-open'));
     if (this.open) {
       if (this.elInput) { this.elInput.value = ''; this.elInput.focus(); }
       this._render('');
       this.sound?.playSelect();
     } else {
+      const prev = this._prevFocusEl;
+      this._prevFocusEl = null;
+      if (restoreFocus && prev && prev.isConnected && !prev.closest('[aria-hidden="true"]') && typeof prev.focus === 'function') {
+        prev.focus();
+      }
       this.sound?.playTick();
+    }
+  }
+
+  _navigateSection(id) {
+    this.hud.toggleRpgMode(false);
+    this.codex.closePost(false);
+    history.replaceState(null, '', `#${id}`);
+    const sec = document.getElementById(id);
+    if (sec) {
+      sec.querySelectorAll('.reveal').forEach((el) => el.classList.add('in-view'));
+      sec.scrollIntoView({ behavior: 'smooth' });
     }
   }
 
@@ -49,41 +77,45 @@ export class CommandPalette {
         group: '3D 世界',
         title: this.rpg?.active ? '退出 3D 角色漫游，返回网页' : '进入 3D 第三人称角色漫游世界',
         sub: 'WASD 移动 · Shift 冲刺 · Space 跳跃 · E 阅读文章',
-        run: () => this.hud.toggleRpgMode(),
+        run: () => {
+          this.codex.closePost(true);
+          this.hud.toggleRpgMode();
+        },
+      },
+      {
+        group: '站内导航',
+        title: '博主其人',
+        sub: '#about',
+        run: () => this._navigateSection('about'),
+      },
+      {
+        group: '站内导航',
+        title: '个人项目',
+        sub: '#projects',
+        run: () => this._navigateSection('projects'),
+      },
+      {
+        group: '站内导航',
+        title: '所有文章',
+        sub: '#codex',
+        run: () => this._navigateSection('codex'),
+      },
+      {
+        group: '站内导航',
+        title: '留言板',
+        sub: '#contact',
+        run: () => this._navigateSection('contact'),
       },
       ...RPG_ZONES.map((z) => ({
         group: '区域传送',
         title: `传送至：${z.name}`,
         sub: z.sub,
         run: () => {
+          this.codex.closePost(true);
           if (!this.rpg?.active) this.hud.toggleRpgMode(true);
           this.rpg?.teleportToZone(z.id);
         },
       })),
-      {
-        group: '站内导航',
-        title: '博主其人',
-        sub: '#about',
-        run: () => { this.hud.toggleRpgMode(false); this.codex.closePost(false); document.getElementById('about')?.scrollIntoView({ behavior: 'smooth' }); },
-      },
-      {
-        group: '站内导航',
-        title: '个人项目',
-        sub: '#projects',
-        run: () => { this.hud.toggleRpgMode(false); this.codex.closePost(false); document.getElementById('projects')?.scrollIntoView({ behavior: 'smooth' }); },
-      },
-      {
-        group: '站内导航',
-        title: '所有文章',
-        sub: '#codex',
-        run: () => { this.hud.toggleRpgMode(false); this.codex.closePost(false); document.getElementById('codex')?.scrollIntoView({ behavior: 'smooth' }); },
-      },
-      {
-        group: '站内导航',
-        title: '留言板',
-        sub: '#contact',
-        run: () => { this.hud.toggleRpgMode(false); this.codex.closePost(false); document.getElementById('contact')?.scrollIntoView({ behavior: 'smooth' }); },
-      },
     ];
   }
 
@@ -104,7 +136,7 @@ export class CommandPalette {
         run: () => this.codex.openPost(p.slug),
       }));
 
-    this.items = [...statics.slice(0, q ? 5 : 4), ...postMatches];
+    this.items = [...statics.slice(0, q ? 8 : 7), ...postMatches];
     this.selectedIdx = 0;
 
     if (!this.elList) return;
@@ -130,7 +162,7 @@ export class CommandPalette {
   _execute(idx) {
     const item = this.items[idx];
     if (!item) return;
-    this.toggle(false);
+    this.toggle(false, false);
     item.run();
   }
 

@@ -80,7 +80,8 @@ void main() {
     vec3 cloudLit = mix(vec3(0.07, 0.13, 0.22), vec3(0.95, 0.58, 0.30), pow(sunDot, 3.0) * 0.75 + 0.1);
     sky = mix(sky, cloudLit, clouds * 0.52);
 
-    float rayAngle = atan(rd.y - sunDir.y, dot(rd.xz, vec2(-sunDir.z, sunDir.x)));
+    vec2 sunDelta = vec2(dot(rd.xz, vec2(-sunDir.z, sunDir.x)), rd.y - sunDir.y);
+    float rayAngle = dot(sunDelta, sunDelta) > 1e-8 ? atan(sunDelta.y, sunDelta.x) : 0.0;
     float shafts = pow(0.5 + 0.5 * sin(rayAngle * 14.0 + fbm(vec2(rayAngle * 3.0, uTime * 0.08)) * 4.0), 3.0);
     sky += vec3(0.95, 0.60, 0.30) * shafts * pow(sunDot, 4.0) * 0.22;
   }
@@ -192,7 +193,9 @@ vec3 fresnelSchlick(float cosTheta, vec3 F0) {
 }
 
 vec3 evalPBR(vec3 N, vec3 V, vec3 L, vec3 radiance, vec3 albedo, float metallic, float roughness, float specAO) {
-  vec3 H = normalize(V + L);
+  vec3 Hraw = V + L;
+  float Hlen = length(Hraw);
+  vec3 H = Hlen > 0.0001 ? Hraw / Hlen : N;
   vec3 F0 = mix(vec3(0.04), albedo, metallic);
   float NDF = distributionGGX(N, H, roughness);
   float G = geometrySmith(N, V, L, roughness);
@@ -287,7 +290,7 @@ void main() {
     roughness = 0.22;
     emissive = vec3(1.55, 0.84, 0.25) * emMask * 1.45;
   } else if (matId == 3) {
-    float fres = pow(1.0 - max(dot(N, V), 0.0), 2.4);
+    float fres = pow(1.0 - clamp(dot(N, V), 0.0, 1.0), 2.4);
     float plasma = 0.5 + 0.5 * sin(vWorldPos.y * 2.4 + uTime * 2.8 + sin(vWorldPos.x * 2.1 - uTime * 1.9));
     albedo = vec3(0.12, 0.18, 0.26);
     metallic = 0.5;
@@ -406,8 +409,9 @@ void main() {
     // Subtle 12-deg tilt
     float ct = 0.978, st = 0.208;
     vec3 tilted = vec3(pos.x, pos.y * ct - pos.z * st, pos.y * st + pos.z * ct);
+    vec3 tiltedN = vec3(norm.x, norm.y * ct - norm.z * st, norm.y * st + norm.z * ct);
     pos = R * tilted + vec3(0.0, 3.65 + bob, 0.0);
-    norm = R * norm;
+    norm = R * tiltedN;
   } else {
     mat3 R = rotY(aInstStyle.w);
     pos = R * pos;
@@ -464,7 +468,7 @@ void main() {
   float dist = length(uCameraPos - vWorldPos);
 
   vec3 zCol = ZONE_COLORS[zoneId];
-  float fres = pow(1.0 - max(dot(N, V), 0.0), 2.5);
+  float fres = pow(1.0 - clamp(dot(N, V), 0.0, 1.0), 2.5);
   float diff = 0.25 + 0.75 * max(dot(N, L), 0.0);
 
   vec3 col = vec3(0.0);
@@ -553,7 +557,7 @@ void main() {
   float readSt = vState.y;
   float focused = vState.z;
 
-  float vFade = pow(1.0 - vUv.y, 1.85) * smoothstep(0.0, 0.08, vUv.y);
+  float vFade = pow(max(1.0 - vUv.y, 0.0), 1.85) * smoothstep(0.0, 0.08, vUv.y);
   float pulse = 0.72 + 0.28 * sin(vUv.y * 14.0 - uTime * (2.6 + prox * 3.5) + seed * 6.28);
   float distAtten = smoothstep(230.0, 28.0, vDist) * smoothstep(1.2, 5.5, vDist);
   float intensity = mix(0.24, 0.09, readSt) + prox * 0.24 + focused * 0.28;

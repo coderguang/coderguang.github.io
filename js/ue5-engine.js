@@ -310,9 +310,13 @@ export class UE5Engine {
     const gl = this.gl;
     const fbo = gl.createFramebuffer();
     gl.bindFramebuffer(gl.FRAMEBUFFER, fbo);
+    gl.activeTexture(gl.TEXTURE0);
     const tex = gl.createTexture();
     gl.bindTexture(gl.TEXTURE_2D, tex);
-    gl.texImage2D(gl.TEXTURE_2D, 0, this.hasFloatFBO ? gl.RGBA16F : gl.RGBA8, w, h, 0, gl.RGBA, this.hasFloatFBO ? gl.HALF_FLOAT : gl.UNSIGNED_BYTE, null);
+    const allocTex = (useFloat) => {
+      gl.texImage2D(gl.TEXTURE_2D, 0, useFloat ? gl.RGBA16F : gl.RGBA8, w, h, 0, gl.RGBA, useFloat ? gl.HALF_FLOAT : gl.UNSIGNED_BYTE, null);
+    };
+    allocTex(this.hasFloatFBO);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
@@ -325,7 +329,15 @@ export class UE5Engine {
       gl.bindRenderbuffer(gl.RENDERBUFFER, depthRb);
       gl.renderbufferStorage(gl.RENDERBUFFER, gl.DEPTH_COMPONENT24, w, h);
       gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.RENDERBUFFER, depthRb);
+      gl.bindRenderbuffer(gl.RENDERBUFFER, null);
     }
+
+    if (gl.checkFramebufferStatus(gl.FRAMEBUFFER) !== gl.FRAMEBUFFER_COMPLETE && this.hasFloatFBO) {
+      this.hasFloatFBO = false;
+      allocTex(false);
+    }
+
+    gl.bindTexture(gl.TEXTURE_2D, null);
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
     return { fbo, tex, depthRb, w, h };
   }
@@ -340,12 +352,12 @@ export class UE5Engine {
 
   _initFBOs() { this.sceneTarget = null; this.bloomA = null; this.bloomB = null; }
 
-  resize() {
+  resize(force = false) {
     const preset = QUALITY_PRESETS[this.quality] || QUALITY_PRESETS.high;
     const dpr = Math.min(window.devicePixelRatio || 1, preset.maxDpr);
     const w = Math.max(2, Math.floor(window.innerWidth * dpr));
     const h = Math.max(2, Math.floor(window.innerHeight * dpr));
-    if (this.canvas.width === w && this.canvas.height === h && this.sceneTarget) return;
+    if (!force && this.canvas.width === w && this.canvas.height === h && this.sceneTarget) return;
 
     this.dpr = dpr;
     this.canvas.width = w;
@@ -379,8 +391,7 @@ export class UE5Engine {
   setQuality(presetKey) {
     if (!QUALITY_PRESETS[presetKey]) return;
     this.quality = presetKey;
-    this.sceneTarget = null;
-    this.resize();
+    this.resize(true);
   }
 
   setScrollProgress(p) { this.scrollProgress = clamp(p, 0, 1); }
@@ -439,16 +450,15 @@ export class UE5Engine {
   }
 
   renderFrame(now) {
-    const dt = Math.min((now - this.lastTime) * 0.001, 0.05);
+    const dt = clamp((now - this.lastTime) * 0.001, 0, 0.05);
     this.lastTime = now;
 
     if (!this.paused) {
       this.time += dt;
       if (this.rpg) {
-        this.rpg.update(dt, this.time, this.matViewProj, window.innerWidth, window.innerHeight);
+        this.rpg.update(dt, this.time);
       }
       this._updateCamera(dt);
-      // Re-project world labels with current frame's ViewProj for zero-lag tracking
       if (this.rpg?.active && !this.rpg.paused) {
         this.rpg._projectWorldLabels(this.matViewProj, window.innerWidth, window.innerHeight);
         this.rpgHud?.renderFrame(this.rpg);

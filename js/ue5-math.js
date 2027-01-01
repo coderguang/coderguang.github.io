@@ -51,7 +51,12 @@ export function mat4LookAt(eye, target, up, out = new Float32Array(16)) {
   let xx = up[1] * zz - up[2] * zy;
   let xy = up[2] * zx - up[0] * zz;
   let xz = up[0] * zy - up[1] * zx;
-  len = Math.hypot(xx, xy, xz) || 1;
+  len = Math.hypot(xx, xy, xz);
+  if (len < 1e-6) {
+    // Fallback when view ray is parallel to up vector
+    xx = zz; xy = 0; xz = -zx;
+    len = Math.hypot(xx, xy, xz) || 1;
+  }
   xx /= len;
   xy /= len;
   xz /= len;
@@ -131,7 +136,7 @@ export function mat4Invert(a, out = new Float32Array(16)) {
   const b11 = a22 * a33 - a23 * a32;
 
   let det = b00 * b11 - b01 * b10 + b02 * b09 + b03 * b08 - b04 * b07 + b05 * b06;
-  if (!det) return mat4Identity(out);
+  if (!Number.isFinite(det) || Math.abs(det) < 1e-12) return mat4Identity(out);
   det = 1.0 / det;
 
   out[0] = (a11 * b11 - a12 * b10 + a13 * b09) * det;

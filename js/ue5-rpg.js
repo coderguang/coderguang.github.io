@@ -164,6 +164,7 @@ export class UE5RpgWorld {
     this.touchMove = { x: 0, y: 0 };
     this.touchSprint = false;
     this.dragging = false;
+    this.dragPointerId = null;
     this.lastDrag = { x: 0, y: 0 };
 
     // Interaction & Zone State
@@ -204,7 +205,12 @@ export class UE5RpgWorld {
   _generateMonolithSlots() {
     const slots = [];
     const occupied = [];
-    for (const z of RPG_ZONES) occupied.push({ x: z.x, z: z.z, minR: 6.2 });
+    // Reserve district shrines + spawn + all 6 fast-travel landing zones
+    occupied.push({ x: 0, z: 16.5, minR: 4.2 });
+    for (const z of RPG_ZONES) {
+      occupied.push({ x: z.x, z: z.z, minR: 6.2 });
+      if (z.id > 0) occupied.push({ x: z.x * 0.88, z: z.z * 0.88, minR: 4.0 });
+    }
     for (const p of this.pylons) occupied.push({ x: p.x, z: p.z, minR: p.r + 3.2 });
 
     const fits = (x, z) => {
@@ -258,10 +264,20 @@ export class UE5RpgWorld {
         }
 
         if (!found) {
-          const fallbackAng = (globalIdx / 72) * Math.PI * 2;
-          const fallbackR = zone.id === 0 ? 18.0 : 52.0 + (i % 4) * 8.0;
-          px = Math.cos(fallbackAng) * fallbackR;
-          pz = Math.sin(fallbackAng) * fallbackR;
+          // Spiral fallback scan verifying fits() so monoliths never overlap shrines/pylons/teleports
+          for (let step = 0; step < 64; step++) {
+            const fa = (globalIdx * 2.39996 + step * 0.45) % (Math.PI * 2);
+            const fr = zone.id === 0 ? 15.5 + (step % 6) * 1.4 : 26.0 + (step % 16) * 4.2;
+            const cx = Math.cos(fa) * fr, cz = Math.sin(fa) * fr;
+            if (fits(cx, cz)) {
+              px = cx; pz = cz; found = true;
+              break;
+            }
+          }
+          if (!found) {
+            const fa = (globalIdx / 72) * Math.PI * 2;
+            px = Math.cos(fa) * 44.0; pz = Math.sin(fa) * 44.0;
+          }
         }
 
         occupied.push({ x: px, z: pz, minR: 6.4 });
@@ -377,8 +393,10 @@ export class UE5RpgWorld {
     this.active = !!enabled;
     this.keys.clear();
     this.dragging = false;
+    this.dragPointerId = null;
+    this.touchMove.x = 0;
+    this.touchMove.y = 0;
     if (this.active) {
-      // Snap trail cleanly to current character position
       for (const pt of this.trailPoints) {
         pt.x = this.player.x;
         pt.y = this.player.y + 0.9;
@@ -393,6 +411,9 @@ export class UE5RpgWorld {
     if (this.paused) {
       this.keys.clear();
       this.dragging = false;
+      this.dragPointerId = null;
+      this.touchMove.x = 0;
+      this.touchMove.y = 0;
     }
   }
 
@@ -453,7 +474,7 @@ export class UE5RpgWorld {
   _bindInputs() {
     window.addEventListener('keydown', (e) => {
       if (!this.active || this.paused) return;
-      if (e.target.matches('input, textarea, [contenteditable]')) return;
+      if (e.target?.matches?.('input, textarea, [contenteditable]')) return;
 
       const k = e.key.toLowerCase();
       if (['w', 'a', 's', 'd', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright', 'shift', ' '].includes(k)) {
@@ -481,14 +502,16 @@ export class UE5RpgWorld {
 
   bindCanvasEvents(canvas) {
     canvas.addEventListener('pointerdown', (e) => {
-      if (!this.active || this.paused) return;
+      if (!this.active || this.paused || this.dragging) return;
       this.dragging = true;
+      this.dragPointerId = e.pointerId;
       this.lastDrag.x = e.clientX;
       this.lastDrag.y = e.clientY;
+      try { canvas.setPointerCapture(e.pointerId); } catch {}
     });
 
     window.addEventListener('pointermove', (e) => {
-      if (!this.active || this.paused || !this.dragging) return;
+      if (!this.active || this.paused || !this.dragging || e.pointerId !== this.dragPointerId) return;
       const dx = e.clientX - this.lastDrag.x;
       const dy = e.clientY - this.lastDrag.y;
       this.lastDrag.x = e.clientX;
@@ -497,7 +520,13 @@ export class UE5RpgWorld {
       this.cam.tpitch = clamp(this.cam.tpitch + dy * 0.0048, -0.08, 1.05);
     });
 
-    window.addEventListener('pointerup', () => { this.dragging = false; });
+    const endDrag = (e) => {
+      if (e.pointerId !== this.dragPointerId) return;
+      this.dragging = false;
+      this.dragPointerId = null;
+    };
+    window.addEventListener('pointerup', endDrag);
+    window.addEventListener('pointercancel', endDrag);
 
     canvas.addEventListener('contextmenu', (e) => {
       if (this.active) e.preventDefault();
@@ -514,16 +543,15 @@ export class UE5RpgWorld {
     );
   }
 
-  update(dt, time, matViewProj, viewW, viewH) {
+  update(dt, time) {
     if (this.active && !this.paused) {
       this._updatePlayerPhysics(dt);
       this._updateThirdPersonCamera(dt);
       this._updateCharacterRig(dt);
       this._updateTrail(dt);
       this._updateZoneAndProximity(time);
-      this._projectWorldLabels(matViewProj, viewW, viewH);
-    } else {
-      // Keep instance states updated gently for background monolith animations
+    } else if (!this.active) {
+      // Only reset proximity highlights when RPG mode is inactive (keep highlights when paused in Reader)
       this._updateBackgroundInstanceStates();
     }
   }
@@ -557,6 +585,7 @@ export class UE5RpgWorld {
     p.vx = damp(p.vx, targetVx, accel * 0.28, dt);
     p.vz = damp(p.vz, targetVz, accel * 0.28, dt);
 
+    const prevX = p.x, prevZ = p.z;
     let nx = p.x + p.vx * dt;
     let nz = p.z + p.vz * dt;
 
@@ -568,25 +597,41 @@ export class UE5RpgWorld {
       nz *= s;
     }
 
-    // Push-out against perimeter pylons
-    for (const py of this.pylons) {
-      const dx = nx - py.x, dz = nz - py.z;
+    // Circle push-out helper (also projects out inward normal velocity)
+    const pushOut = (ox, oz, rad) => {
+      const dx = nx - ox, dz = nz - oz;
       const d = Math.hypot(dx, dz);
-      if (d < py.r && d > 0.001) {
-        nx = py.x + (dx / d) * py.r;
-        nz = py.z + (dz / d) * py.r;
+      if (d < rad) {
+        const ux = d > 0.001 ? dx / d : 1;
+        const uz = d > 0.001 ? dz / d : 0;
+        nx = ox + ux * rad;
+        nz = oz + uz * rad;
+        const vn = p.vx * ux + p.vz * uz;
+        if (vn < 0) {
+          p.vx -= vn * ux;
+          p.vz -= vn * uz;
+        }
       }
-    }
+    };
+
+    for (const py of this.pylons) pushOut(py.x, py.z, py.r);
+    for (const m of this.monoliths) pushOut(m.x, m.z, 1.05 * m.scale + 0.38);
+    for (let z = 1; z < RPG_ZONES.length; z++) pushOut(RPG_ZONES[z].x, RPG_ZONES[z].z, 3.1);
 
     p.x = nx;
     p.z = nz;
 
-    // Vertical gravity & terrain grounding
+    // Vertical gravity & terrain grounding (with true coyote-time drop detection)
     const groundY = sampleWalkableHeight(p.x, p.z);
     if (p.grounded) {
-      p.coyoteTimer = 0.12;
-      p.y = groundY;
-      p.vy = 0;
+      if (p.y - groundY > 0.45) {
+        p.grounded = false;
+        p.coyoteTimer = 0.12;
+      } else {
+        p.coyoteTimer = 0.12;
+        p.y = groundY;
+        p.vy = 0;
+      }
     } else {
       p.coyoteTimer = Math.max(0, p.coyoteTimer - dt);
       p.vy -= 22.0 * dt;
@@ -602,7 +647,9 @@ export class UE5RpgWorld {
       }
     }
 
-    const horizSpeed = Math.hypot(p.vx, p.vz);
+    // Actual horizontal displacement speed (stops footsteps/run anim when blocked against an obstacle)
+    const actualSpeed = dt > 0.0001 ? Math.hypot(p.x - prevX, p.z - prevZ) / dt : 0;
+    const horizSpeed = Math.min(Math.hypot(p.vx, p.vz), actualSpeed);
     p.speedNorm = clamp(horizSpeed / 13.5, 0, 1);
 
     // Smooth character heading toward velocity direction
@@ -645,17 +692,31 @@ export class UE5RpgWorld {
     const lookZ = p.z;
 
     const cp = Math.cos(this.cam.pitch);
-    let desiredX = lookX + Math.sin(this.cam.yaw) * cp * this.cam.dist;
-    let desiredY = lookY + Math.sin(this.cam.pitch) * this.cam.dist + 0.35;
-    let desiredZ = lookZ + Math.cos(this.cam.yaw) * cp * this.cam.dist;
+    const dirX = Math.sin(this.cam.yaw) * cp;
+    const dirY = Math.sin(this.cam.pitch);
+    const dirZ = Math.cos(this.cam.yaw) * cp;
 
-    // Terrain collision floor clamp so camera never clips underground
-    const camGround = sampleWalkableHeight(desiredX, desiredZ) + 0.55;
-    if (desiredY < camGround) desiredY = camGround;
+    // Pull camera distance inward if outer canyon cliffs or terrain intersect ray
+    let safeDist = this.cam.dist;
+    for (let step = 1; step <= 6; step++) {
+      const td = (this.cam.dist * step) / 6;
+      const tx = lookX + dirX * td;
+      const ty = lookY + dirY * td + 0.35;
+      const tz = lookZ + dirZ * td;
+      if (ty < sampleWalkableHeight(tx, tz) + 0.45) {
+        safeDist = Math.max(2.6, td * 0.85);
+        break;
+      }
+    }
+
+    const desiredX = lookX + dirX * safeDist;
+    const desiredY = Math.max(lookY + dirY * safeDist + 0.35, sampleWalkableHeight(desiredX, lookZ + dirZ * safeDist) + 0.55);
+    const desiredZ = lookZ + dirZ * safeDist;
 
     this.cam.eye[0] = damp(this.cam.eye[0], desiredX, 14, dt);
-    this.cam.eye[1] = damp(this.cam.eye[1], desiredY, 14, dt);
     this.cam.eye[2] = damp(this.cam.eye[2], desiredZ, 14, dt);
+    const eyeFloor = sampleWalkableHeight(this.cam.eye[0], this.cam.eye[2]) + 0.45;
+    this.cam.eye[1] = Math.max(damp(this.cam.eye[1], desiredY, 14, dt), eyeFloor);
     this.cam.target[0] = damp(this.cam.target[0], lookX, 18, dt);
     this.cam.target[1] = damp(this.cam.target[1], lookY, 18, dt);
     this.cam.target[2] = damp(this.cam.target[2], lookZ, 18, dt);
@@ -670,7 +731,10 @@ export class UE5RpgWorld {
     const leanPitch = clamp(s * (0.12 + p.sprintBlend * 0.14), 0, 0.28);
     const bankRoll = clamp(-p.turnRate * 0.055, -0.20, 0.20);
 
-    mat4TRS([p.x, p.y + bobY, p.z], [leanPitch, p.yaw, bankRoll], [p.squashXZ, p.squashY, p.squashXZ], this.rigMats.root);
+    // Apply yaw in world space, then leanPitch & bankRoll in character-local space
+    mat4TRS([p.x, p.y + bobY, p.z], [0, p.yaw, 0], [1, 1, 1], this._tmpA);
+    const localTilt = mat4TRS([0, 0, 0], [leanPitch, 0, bankRoll], [p.squashXZ, p.squashY, p.squashXZ]);
+    mat4Multiply(this._tmpA, localTilt, this.rigMats.root);
 
     // Torso
     const twistY = p.grounded ? -0.14 * Math.sin(ph) * s : 0;

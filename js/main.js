@@ -11,7 +11,7 @@ import { CommandPalette } from './ue5-cmd.js';
 import { PROFILE, PROJECTS } from './ue5-profile.js';
 
 function escapeHtml(s) {
-  return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+  return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 }
 
 let toastTimer = null;
@@ -150,8 +150,10 @@ function bindActions(sound, hud) {
     }
   });
 
-  document.getElementById('toggle-contact-qr')?.addEventListener('click', () => {
-    document.getElementById('contact-reward-qrs')?.classList.toggle('open');
+  const contactQrBtn = document.getElementById('toggle-contact-qr');
+  contactQrBtn?.addEventListener('click', () => {
+    const isOpen = document.getElementById('contact-reward-qrs')?.classList.toggle('open');
+    contactQrBtn.setAttribute('aria-expanded', String(Boolean(isOpen)));
     sound?.playTick();
   });
 
@@ -165,7 +167,11 @@ function bindActions(sound, hud) {
 
   document.querySelectorAll('[data-proj-filter]').forEach((btn) => {
     btn.addEventListener('click', () => {
-      document.querySelectorAll('[data-proj-filter]').forEach((b) => b.classList.toggle('active', b === btn));
+      document.querySelectorAll('[data-proj-filter]').forEach((b) => {
+        const active = b === btn;
+        b.classList.toggle('active', active);
+        b.setAttribute('aria-selected', String(active));
+      });
       renderProjects(btn.dataset.projFilter);
       sound?.playTick();
     });
@@ -173,12 +179,24 @@ function bindActions(sound, hud) {
 
   const navToggle = document.getElementById('mobile-nav-toggle');
   const navLinksWrap = document.getElementById('top-nav-links');
-  navToggle?.addEventListener('click', () => {
-    navLinksWrap?.classList.toggle('mobile-open');
+  const closeMobileNav = () => {
+    if (!navLinksWrap?.classList.contains('mobile-open')) return;
+    navLinksWrap.classList.remove('mobile-open');
+    navToggle?.setAttribute('aria-expanded', 'false');
+  };
+  navToggle?.addEventListener('click', (e) => {
+    e.stopPropagation();
+    const isOpen = navLinksWrap?.classList.toggle('mobile-open');
+    navToggle.setAttribute('aria-expanded', String(Boolean(isOpen)));
     sound?.playTick();
   });
   navLinksWrap?.querySelectorAll('a').forEach((a) => {
-    a.addEventListener('click', () => navLinksWrap.classList.remove('mobile-open'));
+    a.addEventListener('click', closeMobileNav);
+  });
+  document.addEventListener('click', (e) => {
+    if (navLinksWrap?.classList.contains('mobile-open') && !e.target.closest('#top-nav-links') && !e.target.closest('#mobile-nav-toggle')) {
+      closeMobileNav();
+    }
   });
 }
 
@@ -225,14 +243,17 @@ function bootstrap() {
       palette?.setPosts(posts);
       rpg?.setPosts(posts);
     },
+    onPostOpened: (slug) => {
+      rpg?.markExplored(slug);
+      if (rpg && rpgHud) rpgHud._syncExploreProgress(rpg);
+    },
   });
 
   // Pause RPG character movement whenever Codex Reader opens, and resume smoothly when closed
   const origOpen = codex.openPost.bind(codex);
   codex.openPost = async (slug, pushHash = true) => {
     rpg?.setPaused(true);
-    rpg?.markExplored(slug);
-    if (rpg && rpgHud) rpgHud._syncExploreProgress(rpg);
+    rpgHud?.resetTouch();
     return origOpen(slug, pushHash);
   };
   const origClose = codex.closePost.bind(codex);

@@ -28,22 +28,36 @@ export class ViewportHUD {
     this._bindControls();
   }
 
+  _setFxOpen(open) {
+    this.fxOpen = Boolean(open);
+    this.elFxPanel?.classList.toggle('open', this.fxOpen);
+    this.elFxBtn?.classList.toggle('active', this.fxOpen);
+    this.elFxBtn?.setAttribute('aria-expanded', String(this.fxOpen));
+  }
+
+  _closeMobileNav() {
+    const nav = document.getElementById('top-nav-links');
+    const toggle = document.getElementById('mobile-nav-toggle');
+    if (nav?.classList.contains('mobile-open')) {
+      nav.classList.remove('mobile-open');
+      toggle?.setAttribute('aria-expanded', 'false');
+      return true;
+    }
+    return false;
+  }
+
   _bindControls() {
     this.elRpgBtn?.addEventListener('click', () => this.toggleRpgMode());
 
     document.addEventListener('click', (e) => {
       if (this.fxOpen && !e.target.closest('#hud-fx-panel') && !e.target.closest('#hud-fx-btn')) {
-        this.fxOpen = false;
-        this.elFxPanel?.classList.remove('open');
-        this.elFxBtn?.classList.remove('active');
+        this._setFxOpen(false);
       }
     });
 
     this.elFxBtn?.addEventListener('click', (e) => {
       e.stopPropagation();
-      this.fxOpen = !this.fxOpen;
-      this.elFxPanel?.classList.toggle('open', this.fxOpen);
-      this.elFxBtn?.classList.toggle('active', this.fxOpen);
+      this._setFxOpen(!this.fxOpen);
       this.sound?.playTick();
     });
 
@@ -82,11 +96,21 @@ export class ViewportHUD {
       });
     });
 
-    // ESC exits RPG Mode ONLY when Reader Modal & Command Palette are closed
+    // ESC closes secondary drawers first, and exits RPG Mode ONLY when Reader, Lightbox & Command Palette are closed
     window.addEventListener('keydown', (e) => {
       if (e.key !== 'Escape') return;
       if (document.body.classList.contains('reader-open')) return;
+      if (document.getElementById('img-lightbox')?.classList.contains('open')) return;
       if (document.getElementById('cmd-palette')?.classList.contains('open')) return;
+      if (this.fxOpen) {
+        this._setFxOpen(false);
+        this.sound?.playTick();
+        return;
+      }
+      if (this._closeMobileNav()) {
+        this.sound?.playTick();
+        return;
+      }
       if (this.rpg?.active) {
         this.toggleRpgMode(false);
       }
@@ -104,7 +128,13 @@ export class ViewportHUD {
   }
 
   toggleRpgMode(forceState) {
-    const next = typeof forceState === 'boolean' ? forceState : !this.rpg?.active;
+    const current = Boolean(this.rpg?.active);
+    const next = typeof forceState === 'boolean' ? forceState : !current;
+    if (next === current) return;
+    if (next) {
+      this._setFxOpen(false);
+      this._closeMobileNav();
+    }
     this.rpg?.setActive(next);
     this.rpgHud?.setVisible(next);
     document.body.classList.toggle('rpg-active', next);

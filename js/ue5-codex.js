@@ -12,10 +12,11 @@ function escapeHtml(s) {
 }
 
 export class CodexReader {
-  constructor({ engine, sound, onPostsLoaded, notify }) {
+  constructor({ engine, sound, onPostsLoaded, onPostOpened, notify }) {
     this.engine = engine;
     this.sound = sound;
     this.onPostsLoaded = onPostsLoaded;
+    this.onPostOpened = onPostOpened;
     this.notify = notify;
 
     this.posts = [];
@@ -28,6 +29,8 @@ export class CodexReader {
     this.activeYear = 'ALL';
     this.searchQuery = '';
     this.currentSlug = null;
+    this._returnHash = '#codex';
+    this._prevFocusEl = null;
 
     this.elGrid = document.getElementById('codex-grid');
     this.elCats = document.getElementById('codex-categories');
@@ -230,11 +233,17 @@ export class CodexReader {
 
   async openPost(slug, pushHash = true) {
     if (!slug || !this.elModal) return;
-    this.currentSlug = slug;
+    const wasOpen = this.elModal.classList.contains('open');
+    if (!wasOpen) {
+      this._prevFocusEl = document.activeElement;
+      this._returnHash = location.hash && !location.hash.startsWith('#/post/') ? location.hash : '#codex';
+    }
+    const reqSlug = slug;
+    this.currentSlug = reqSlug;
     this.sound?.playSelect();
 
     if (pushHash) {
-      const targetHash = `#/post/${encodeURIComponent(slug)}`;
+      const targetHash = `#/post/${encodeURIComponent(reqSlug)}`;
       if (location.hash !== targetHash) {
         history.pushState(null, '', targetHash);
       }
@@ -249,11 +258,15 @@ export class CodexReader {
     if (this.elReaderBody) this.elReaderBody.innerHTML = '<div class="reader-loading">正在加载文章内容...</div>';
     if (this.elReaderScroll) this.elReaderScroll.scrollTop = 0;
     if (this.elProgress) this.elProgress.style.width = '0%';
+    if (!wasOpen) document.getElementById('reader-close')?.focus();
 
     try {
-      const post = await this._loadPostFromChunk(slug);
+      const post = await this._loadPostFromChunk(reqSlug);
+      if (this.currentSlug !== reqSlug || !this.elModal.classList.contains('open')) return;
       this._renderPostDetail(post);
+      this.onPostOpened?.(post.slug || reqSlug);
     } catch {
+      if (this.currentSlug !== reqSlug || !this.elModal.classList.contains('open')) return;
       if (this.elReaderTitle) this.elReaderTitle.textContent = '文章未找到';
       if (this.elReaderBody) this.elReaderBody.innerHTML = '<p>未能加载该文章，请返回文章列表重试。</p>';
     }
@@ -281,7 +294,7 @@ export class CodexReader {
           </div>
           <div class="reward-actions">
             <button type="button" class="ue-btn ghost sm" data-copy-link>复制文章链接</button>
-            <button type="button" class="ue-btn primary sm" data-toggle-qr>打赏支持</button>
+            <button type="button" class="ue-btn primary sm" data-toggle-qr aria-expanded="false" aria-controls="reader-reward-qrs">打赏支持</button>
           </div>
           <div class="reward-qrs" id="reader-reward-qrs">
             <div class="qr-card"><img src="${PROFILE.weixinQr}" alt="微信赞赏" loading="lazy" /><span>微信</span></div>
@@ -316,15 +329,28 @@ export class CodexReader {
     }
   }
 
+  _closeLightbox() {
+    if (!this.elLightbox?.classList.contains('open')) return;
+    this.elLightbox.classList.remove('open');
+    this.elLightbox.setAttribute('aria-hidden', 'true');
+  }
+
   closePost(updateHash = true) {
     if (!this.elModal?.classList.contains('open')) return;
+    this._closeLightbox();
     this.elModal.classList.remove('open');
     this.elModal.setAttribute('aria-hidden', 'true');
     document.body.classList.remove('reader-open');
     if (this.engine) this.engine.readerDim = 0.0;
     this.currentSlug = null;
     if (updateHash && location.hash.startsWith('#/post/')) {
-      history.replaceState(null, '', '#codex');
+      const fallbackHash = this._returnHash && !this._returnHash.startsWith('#/post/') ? this._returnHash : '#codex';
+      history.replaceState(null, '', fallbackHash);
+    }
+    const prev = this._prevFocusEl;
+    this._prevFocusEl = null;
+    if (prev && prev.isConnected && !prev.closest('[aria-hidden="true"]') && typeof prev.focus === 'function') {
+      prev.focus();
     }
     this.sound?.playTick();
   }
@@ -332,7 +358,12 @@ export class CodexReader {
   _checkHashRoute() {
     const m = location.hash.match(/^#\/post\/(.+)$/);
     if (m) {
-      const slug = decodeURIComponent(m[1]);
+      let slug = m[1];
+      try {
+        slug = decodeURIComponent(m[1]);
+      } catch {
+        // Keep raw slug if malformed percent-encoding
+      }
       if (slug !== this.currentSlug) {
         this.openPost(slug, false);
       }
@@ -417,7 +448,9 @@ export class CodexReader {
       }
       const qrBtn = e.target.closest('[data-toggle-qr]');
       if (qrBtn) {
-        document.getElementById('reader-reward-qrs')?.classList.toggle('open');
+        const qrs = document.getElementById('reader-reward-qrs');
+        const isOpen = qrs?.classList.toggle('open');
+        qrBtn.setAttribute('aria-expanded', String(Boolean(isOpen)));
         this.sound?.playTick();
         return;
       }
@@ -435,6 +468,8 @@ export class CodexReader {
       if (img && this.elLightbox && this.elLightboxImg) {
         this.elLightboxImg.src = img.src;
         this.elLightbox.classList.add('open');
+        this.elLightbox.setAttribute('aria-hidden', 'false');
+        this.elLightbox.focus();
       }
     });
 
@@ -463,7 +498,7 @@ export class CodexReader {
       true
     );
 
-    this.elLightbox?.addEventListener('click', () => this.elLightbox.classList.remove('open'));
+    this.elLightbox?.addEventListener('click', () => this._closeLightbox());
 
     this.elReaderScroll?.addEventListener('scroll', () => {
       if (!this.elProgress) return;
@@ -473,7 +508,8 @@ export class CodexReader {
 
     window.addEventListener('keydown', (e) => {
       if (e.key === 'Escape') {
-        if (this.elLightbox?.classList.contains('open')) this.elLightbox.classList.remove('open');
+        if (document.getElementById('cmd-palette')?.classList.contains('open')) return;
+        if (this.elLightbox?.classList.contains('open')) this._closeLightbox();
         else if (this.elModal?.classList.contains('open')) this.closePost();
       }
     });

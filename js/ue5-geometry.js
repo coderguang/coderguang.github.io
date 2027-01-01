@@ -108,10 +108,10 @@ export function sampleTerrainHeight(x, z) {
   const detail = fbm(x * 0.12, z * 0.12) * 0.45;
   const offRoadRelief = (ridge * 4.5 + detail) * smoothstep(12.0, 28.0, r) * (1.0 - 0.92 * flatMask);
 
-  // Outer UE5 terraced framing cliffs (r = 95m..120m)
+  // Outer UE5 terraced framing cliffs (r = 95m..120m) — smooth continuous terracing with no jump at threshold
   const rim = smoothstep(95.0, 118.0, r);
   let rimH = rim * (22.0 + ridge * 10.0);
-  if (rim > 0.05) {
+  if (rim > 0.0) {
     const step = 2.2;
     const t = rimH / step, fl = Math.floor(t), fr = t - fl;
     const ss = fr < 0.28 ? (fr / 0.28) * 0.16 : fr > 0.78 ? 0.84 + ((fr - 0.78) / 0.22) * 0.16 : 0.16 + ((fr - 0.28) / 0.50) * 0.68;
@@ -184,13 +184,14 @@ class MeshBuilder {
       const t0 = [cx + Math.cos(a0) * rTop, by + h, cz + Math.sin(a0) * rTop];
       const t1 = [cx + Math.cos(a1) * rTop, by + h, cz + Math.sin(a1) * rTop];
       const u0 = i / sides, u1 = (i + 1) / sides;
-      this.addFlatTriangle(b0, b1, t1, partId, matId, em, ao, [u0, 0], [u1, 0], [u1, 1]);
-      this.addFlatTriangle(b0, t1, t0, partId, matId, em, ao, [u0, 0], [u1, 1], [u0, 1]);
+      // Outward-facing CCW winding for +X->+Z sweep around +Y
+      this.addFlatTriangle(b0, t1, b1, partId, matId, em, ao, [u0, 0], [u1, 1], [u1, 0]);
+      this.addFlatTriangle(b0, t0, t1, partId, matId, em, ao, [u0, 0], [u0, 1], [u1, 1]);
       if (rTop > 0.001) {
-        this.addFlatTriangle([cx, by + h, cz], t0, t1, partId, matId, em * 0.4, ao);
+        this.addFlatTriangle([cx, by + h, cz], t1, t0, partId, matId, em * 0.4, ao);
       }
       if (rBot > 0.001) {
-        this.addFlatTriangle([cx, by, cz], b1, b0, partId, matId, 0, ao * 0.8);
+        this.addFlatTriangle([cx, by, cz], b0, b1, partId, matId, 0, ao * 0.8);
       }
     }
   }
@@ -294,7 +295,7 @@ export function buildCanyonWorld(gridRes = 152, size = WORLD_SIZE) {
     const sx = Math.cos(tk) * 68.0, sz = Math.sin(tk) * 68.0;
     const sy = sampleTerrainHeight(sx, sz);
     mb.addPrism(sx, sy - 0.3, sz, 2.9, 2.2, 0.7, 8, 2000 + k, 4, 0.35, 0.95);
-    mb.addPrism(sx, sy + 0.4, sz, 1.25, 0.85, 0.45, 8, 2010 + k, 4, 0.95, 1.0);
+    mb.addPrism(sx, sy + 0.36, sz, 1.25, 0.85, 0.49, 8, 2010 + k, 4, 0.95, 1.0);
   }
 
   // Lumen Reflective Obsidian Mirror Pool filling the sunken central altar (materialId = 5)
@@ -337,8 +338,8 @@ function addMonolithPylon(mb, cx, by, cz, w, h, yaw, tilt, seed) {
   const t2 = xform(w * topScale, h * 1.08, w * 0.65 * topScale), t3 = xform(-w * topScale, h, w * 0.65 * topScale);
 
   const addQuad = (a, b, c, d, em = 0) => {
-    mb.addFlatTriangle(a, b, c, seed, 4, em, 0.92);
-    mb.addFlatTriangle(a, c, d, seed, 4, em, 0.92);
+    mb.addFlatTriangle(a, c, b, seed, 4, em, 0.92);
+    mb.addFlatTriangle(a, d, c, seed, 4, em, 0.92);
   };
   addQuad(b0, b1, t1, t0, 0);
   addQuad(b1, b2, t2, t1, 0);
@@ -424,8 +425,8 @@ export function buildGyroRing(majorR = 4.2, minorR = 0.14, majorSegs = 72, minor
     const isBeacon = i % 12 === 0 || i % 12 === 1;
     for (let j = 0; j < minorSegs; j++) {
       const em = isBeacon && (j === 0 || j === 3) ? 1.0 : 0.0;
-      mb.addFlatTriangle(pts[i][j], pts[i + 1][j], pts[i + 1][j + 1], 0, 2, em, 0.95);
-      mb.addFlatTriangle(pts[i][j], pts[i + 1][j + 1], pts[i][j + 1], 0, 2, em, 0.95);
+      mb.addFlatTriangle(pts[i][j], pts[i + 1][j + 1], pts[i + 1][j], 0, 2, em, 0.95);
+      mb.addFlatTriangle(pts[i][j], pts[i][j + 1], pts[i + 1][j + 1], 0, 2, em, 0.95);
     }
   }
   return mb.build();
@@ -477,14 +478,14 @@ export function buildClusterSatellites(nodeCount = 5) {
     const top = [cx, y + s * 1.35, cz], bot = [cx, y - s * 1.35, cz];
     const p0 = [cx + s, y, cz], p1 = [cx, y, cz + s], p2 = [cx - s, y, cz], p3 = [cx, y, cz - s];
 
-    mb.addFlatTriangle(top, p0, p1, k, 1, 0.75, 1);
-    mb.addFlatTriangle(top, p1, p2, k, 1, 0.75, 1);
-    mb.addFlatTriangle(top, p2, p3, k, 1, 0.75, 1);
-    mb.addFlatTriangle(top, p3, p0, k, 1, 0.75, 1);
-    mb.addFlatTriangle(bot, p1, p0, k, 1, 0.45, 0.9);
-    mb.addFlatTriangle(bot, p2, p1, k, 1, 0.45, 0.9);
-    mb.addFlatTriangle(bot, p3, p2, k, 1, 0.45, 0.9);
-    mb.addFlatTriangle(bot, p0, p3, k, 1, 0.45, 0.9);
+    mb.addFlatTriangle(top, p1, p0, k, 1, 0.75, 1);
+    mb.addFlatTriangle(top, p2, p1, k, 1, 0.75, 1);
+    mb.addFlatTriangle(top, p3, p2, k, 1, 0.75, 1);
+    mb.addFlatTriangle(top, p0, p3, k, 1, 0.75, 1);
+    mb.addFlatTriangle(bot, p0, p1, k, 1, 0.45, 0.9);
+    mb.addFlatTriangle(bot, p1, p2, k, 1, 0.45, 0.9);
+    mb.addFlatTriangle(bot, p2, p3, k, 1, 0.45, 0.9);
+    mb.addFlatTriangle(bot, p3, p0, k, 1, 0.45, 0.9);
 
     const segs = 18;
     const perpX = -Math.sin(ang) * 0.05, perpZ = Math.cos(ang) * 0.05;
@@ -595,7 +596,7 @@ export function buildMonolithMesh() {
 
   // Part 0: Stepped Basalt Pedestal + Glowing Rune Band
   mb.addPrism(0, -0.25, 0, 1.05, 0.85, 0.55, 8, 0, 9, 0.0, 0.92);
-  mb.addPrism(0, 0.30, 0, 0.72, 0.62, 0.18, 8, 0, 9, 0.95, 1.0);
+  mb.addPrism(0, 0.27, 0, 0.72, 0.62, 0.21, 8, 0, 9, 0.95, 1.0);
 
   // Part 1: Double-Terminated Faceted Floating Crystal Obelisk (centered at local origin -> lifted in VS)
   const sides = 6, rMid = 0.42, hTop = 1.05, hBot = -0.82;
@@ -605,8 +606,8 @@ export function buildMonolithMesh() {
     const a1 = ((i + 1) / sides) * Math.PI * 2;
     const m0 = [Math.cos(a0) * rMid, 0.12, Math.sin(a0) * rMid];
     const m1 = [Math.cos(a1) * rMid, 0.12, Math.sin(a1) * rMid];
-    mb.addFlatTriangle(topPt, m0, m1, 1, 9, 0.95, 1.0, [i / sides, 1], [i / sides, 0.5], [(i + 1) / sides, 0.5]);
-    mb.addFlatTriangle(botPt, m1, m0, 1, 9, 0.65, 0.95, [i / sides, 0], [(i + 1) / sides, 0.5], [i / sides, 0.5]);
+    mb.addFlatTriangle(topPt, m1, m0, 1, 9, 0.95, 1.0, [i / sides, 1], [(i + 1) / sides, 0.5], [i / sides, 0.5]);
+    mb.addFlatTriangle(botPt, m0, m1, 1, 9, 0.65, 0.95, [i / sides, 0], [i / sides, 0.5], [(i + 1) / sides, 0.5]);
   }
   // 2 small flanking orbiting crystal slivers
   for (const sign of [-1, 1]) {

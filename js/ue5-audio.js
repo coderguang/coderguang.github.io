@@ -16,6 +16,7 @@ export class SoundEngine {
     this._stepParity = 0;
     this._lastLandAt = 0;
     this._lastCrystalNearAt = -10;
+    this._suspendTimer = null;
   }
 
   _ensureContext() {
@@ -37,20 +38,46 @@ export class SoundEngine {
     this._sfxBus = comp;
   }
 
+  _anchorGain(param, now) {
+    if (typeof param.cancelAndHoldAtTime === 'function') {
+      param.cancelAndHoldAtTime(now);
+    } else {
+      const cur = param.value;
+      param.cancelScheduledValues(now);
+      param.setValueAtTime(cur, now);
+    }
+  }
+
   toggle() {
     this._ensureContext();
     if (!this.ctx) return false;
     this.enabled = !this.enabled;
-    const now = this.ctx.currentTime;
+    clearTimeout(this._suspendTimer);
+    this._suspendTimer = null;
+
     if (this.enabled) {
-      if (this.ctx.state === 'suspended') this.ctx.resume();
-      if (!this.droneNodes) this._startDrone();
-      this.master.gain.cancelScheduledValues(now);
-      this.master.gain.setTargetAtTime(0.28, now, 0.35);
-      this.playSelect();
+      const activate = () => {
+        if (!this.enabled || !this.ctx) return;
+        const now = this.ctx.currentTime;
+        if (!this.droneNodes) this._startDrone();
+        this._anchorGain(this.master.gain, now);
+        this.master.gain.setTargetAtTime(0.28, now, 0.35);
+        this.playSelect();
+      };
+      if (this.ctx.state === 'suspended') {
+        this.ctx.resume().then(activate).catch(() => {});
+      } else {
+        activate();
+      }
     } else {
-      this.master.gain.cancelScheduledValues(now);
-      this.master.gain.setTargetAtTime(0.0, now, 0.25);
+      const now = this.ctx.currentTime;
+      this._anchorGain(this.master.gain, now);
+      this.master.gain.setTargetAtTime(0.0, now, 0.22);
+      this._suspendTimer = setTimeout(() => {
+        if (!this.enabled && this.ctx?.state === 'running') {
+          this.ctx.suspend().catch(() => {});
+        }
+      }, 950);
     }
     return this.enabled;
   }
@@ -110,7 +137,7 @@ export class SoundEngine {
   }
 
   playTick() {
-    if (!this.enabled || !this.ctx) return;
+    if (!this.enabled || !this.ctx || this.ctx.state !== 'running') return;
     const now = this.ctx.currentTime;
     const dst = this._sfxBus || this.master;
     const osc = this.ctx.createOscillator();
@@ -118,15 +145,16 @@ export class SoundEngine {
     osc.type = 'sine';
     osc.frequency.setValueAtTime(920, now);
     osc.frequency.exponentialRampToValueAtTime(480, now + 0.032);
-    g.gain.setValueAtTime(0.07, now);
-    g.gain.exponentialRampToValueAtTime(0.0001, now + 0.035);
+    g.gain.setValueAtTime(0.0001, now);
+    g.gain.linearRampToValueAtTime(0.07, now + 0.003);
+    g.gain.exponentialRampToValueAtTime(0.0001, now + 0.036);
     osc.connect(g).connect(dst);
     osc.start(now);
-    osc.stop(now + 0.04);
+    osc.stop(now + 0.042);
   }
 
   playSelect() {
-    if (!this.enabled || !this.ctx) return;
+    if (!this.enabled || !this.ctx || this.ctx.state !== 'running') return;
     const now = this.ctx.currentTime;
     const dst = this._sfxBus || this.master;
     const osc = this.ctx.createOscillator();
@@ -134,15 +162,16 @@ export class SoundEngine {
     osc.type = 'triangle';
     osc.frequency.setValueAtTime(520, now);
     osc.frequency.exponentialRampToValueAtTime(880, now + 0.065);
-    g.gain.setValueAtTime(0.11, now);
-    g.gain.exponentialRampToValueAtTime(0.0001, now + 0.085);
+    g.gain.setValueAtTime(0.0001, now);
+    g.gain.linearRampToValueAtTime(0.11, now + 0.004);
+    g.gain.exponentialRampToValueAtTime(0.0001, now + 0.088);
     osc.connect(g).connect(dst);
     osc.start(now);
-    osc.stop(now + 0.09);
+    osc.stop(now + 0.095);
   }
 
   playFootstep(surface = 'stone', isSprint = false) {
-    if (!this.enabled || !this.ctx) return;
+    if (!this.enabled || !this.ctx || this.ctx.state !== 'running') return;
     const now = this.ctx.currentTime;
     const minInterval = isSprint ? 0.26 : 0.40;
     if (now - this._lastFootstepAt < minInterval) return;
@@ -219,7 +248,7 @@ export class SoundEngine {
   }
 
   playJump() {
-    if (!this.enabled || !this.ctx) return;
+    if (!this.enabled || !this.ctx || this.ctx.state !== 'running') return;
     const now = this.ctx.currentTime;
     const dst = this._sfxBus || this.master;
 
@@ -250,7 +279,7 @@ export class SoundEngine {
   }
 
   playLand(intensity = 1.0) {
-    if (!this.enabled || !this.ctx) return;
+    if (!this.enabled || !this.ctx || this.ctx.state !== 'running') return;
     const now = this.ctx.currentTime;
     if (now - this._lastLandAt < 0.12) return;
     this._lastLandAt = now;
@@ -286,7 +315,7 @@ export class SoundEngine {
   }
 
   playCrystalNear() {
-    if (!this.enabled || !this.ctx) return;
+    if (!this.enabled || !this.ctx || this.ctx.state !== 'running') return;
     const now = this.ctx.currentTime;
     if (now - this._lastCrystalNearAt < 4.5) return;
     this._lastCrystalNearAt = now;
@@ -317,7 +346,7 @@ export class SoundEngine {
   }
 
   playCrystalOpen() {
-    if (!this.enabled || !this.ctx) return;
+    if (!this.enabled || !this.ctx || this.ctx.state !== 'running') return;
     const now = this.ctx.currentTime;
     const dst = this._sfxBus || this.master;
 
@@ -362,7 +391,7 @@ export class SoundEngine {
   }
 
   playTeleport() {
-    if (!this.enabled || !this.ctx) return;
+    if (!this.enabled || !this.ctx || this.ctx.state !== 'running') return;
     const now = this.ctx.currentTime;
     const dst = this._sfxBus || this.master;
 

@@ -47,11 +47,13 @@ export class RpgHud {
     this.elRefreshBtn = document.getElementById('rpg-refresh-btn');
 
     // Touch controls
+    this.elTouchControls = document.getElementById('rpg-touch-controls');
     this.elJoystick = document.getElementById('rpg-joystick');
     this.elJoyNub = document.getElementById('rpg-joystick-nub');
     this.elTouchJump = document.getElementById('rpg-touch-jump');
     this.elTouchSprint = document.getElementById('rpg-touch-sprint');
     this.elTouchInteract = document.getElementById('rpg-touch-interact');
+    this._resetJoyFn = null;
 
     this.labelPool = [];
     this._lastZoneId = -1;
@@ -111,7 +113,7 @@ export class RpgHud {
     if (!this.elFtList) return;
     this.elFtList.innerHTML = RPG_ZONES.map(
       (z) => `
-      <button type="button" class="rpg-ft-pill ${z.id === 0 ? 'is-current' : ''}" data-ft-zone="${z.id}">
+      <button type="button" role="menuitem" class="rpg-ft-pill ${z.id === 0 ? 'is-current' : ''}" data-ft-zone="${z.id}">
         <span class="ft-dot" style="background:${z.color}"></span>
         <span>${z.shortName}</span>
       </button>`
@@ -137,12 +139,13 @@ export class RpgHud {
       if (window.innerWidth <= 820) {
         this.ftOpen = false;
         this.elFtList.classList.remove('open');
+        this.elFtToggle?.setAttribute('aria-expanded', 'false');
       }
     });
 
     window.addEventListener('keydown', (e) => {
       if (!this.rpg.active || this.rpg.paused) return;
-      if (e.target.matches('input, textarea, [contenteditable]')) return;
+      if (e.target?.matches?.('input, textarea, [contenteditable]')) return;
       if (e.key.toLowerCase() === 'm') {
         e.preventDefault();
         this.ftOpen = !this.ftOpen;
@@ -168,6 +171,16 @@ export class RpgHud {
         this.rpg.touchMove.x = dx / maxR;
         this.rpg.touchMove.y = -dy / maxR;
       };
+      const resetJoy = () => {
+        if (joyPid !== null) {
+          try { this.elJoystick.releasePointerCapture(joyPid); } catch {}
+        }
+        joyPid = null;
+        this.elJoyNub.style.transform = '';
+        this.rpg.touchMove.x = 0;
+        this.rpg.touchMove.y = 0;
+      };
+      this._resetJoyFn = resetJoy;
       this.elJoystick.addEventListener('pointerdown', (e) => {
         e.stopPropagation();
         joyPid = e.pointerId;
@@ -180,10 +193,7 @@ export class RpgHud {
       });
       const endJoy = (e) => {
         if (e.pointerId !== joyPid) return;
-        joyPid = null;
-        this.elJoyNub.style.transform = '';
-        this.rpg.touchMove.x = 0;
-        this.rpg.touchMove.y = 0;
+        resetJoy();
       };
       this.elJoystick.addEventListener('pointerup', endJoy);
       this.elJoystick.addEventListener('pointercancel', endJoy);
@@ -200,8 +210,26 @@ export class RpgHud {
     });
   }
 
+  resetTouch() {
+    this._resetJoyFn?.();
+    if (this.rpg) {
+      this.rpg.touchMove.x = 0;
+      this.rpg.touchMove.y = 0;
+      this.rpg.touchSprint = false;
+    }
+    this.elTouchSprint?.setAttribute('aria-pressed', 'false');
+    this.elTouchSprint?.classList.remove('active');
+  }
+
   setVisible(visible) {
+    if (!visible) {
+      this.resetTouch();
+      if (this.elRoot?.contains(document.activeElement)) {
+        document.getElementById('hud-rpg-btn')?.focus();
+      }
+    }
     this.elRoot?.setAttribute('aria-hidden', String(!visible));
+    this.elTouchControls?.setAttribute('aria-hidden', String(!visible));
     if (visible) {
       this.ftOpen = window.innerWidth > 820;
       this.elFtList?.classList.toggle('open', this.ftOpen);
