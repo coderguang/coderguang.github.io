@@ -2321,6 +2321,76 @@ export function buildWildlifeInstances() {
   return { instanceData: new Float32Array(data), count: data.length / 8 };
 }
 
+/**
+ * Graceful 3D Swimming Koi Fish Mesh (for Starfell Lake crystal shallows!)
+ * Per-vertex layout (2-float meta compatible with _uploadStaticInstancedMesh(..., is2FloatAttr=true)):
+ *   loc 0: aPosition (vec3: +Z nose -> -Z forked tail fin)
+ *   loc 1: aUv       (vec2: x = lateral [-1..1], y = body length 0=head..1=tail)
+ *   loc 2: aMeta     (vec2: x = swimFlexWeight [0=head..1=tail], y = shade)
+ */
+export function buildKoiMesh() {
+  const positions = [];
+  const uvs = [];
+  const meta = [];
+  const pushTri = (a, b, c, uva, uvb, uvc, fa, fb, fc, sh = 1.0) => {
+    positions.push(...a, ...b, ...c);
+    uvs.push(...uva, ...uvb, ...uvc);
+    meta.push(fa, sh, fb, sh, fc, sh);
+  };
+  // Tapered Koi body diamond-fuselage (nose z=+0.52 -> mid z=+0.08 -> tail root z=-0.38 -> forked caudal fin z=-0.68)
+  const nose = [0, 0.0, 0.52];
+  const mTop = [0, 0.11, 0.08], mL = [-0.14, 0.0, 0.08], mR = [0.14, 0.0, 0.08];
+  const tRoot = [0, 0.02, -0.38];
+  const tTipL = [-0.16, 0.04, -0.68], tTipR = [0.16, 0.04, -0.68], tMid = [0, 0.02, -0.54];
+  // Upper body
+  pushTri(nose, mL, mTop, [0, 0], [-1, 0.35], [0, 0.35], 0.05, 0.25, 0.25, 1.0);
+  pushTri(nose, mTop, mR, [0, 0], [0, 0.35], [1, 0.35], 0.05, 0.25, 0.25, 1.0);
+  pushTri(mTop, mL, tRoot, [0, 0.35], [-1, 0.35], [0, 0.78], 0.25, 0.25, 0.72, 0.96);
+  pushTri(mTop, tRoot, mR, [0, 0.35], [0, 0.78], [1, 0.35], 0.25, 0.72, 0.25, 0.96);
+  // Twin pectoral fins sweeping gracefully outward
+  pushTri([mL[0] * 0.8, -0.02, 0.16], [-0.36, -0.03, -0.04], [mL[0] * 0.8, -0.02, -0.08], [-0.6, 0.3], [-1, 0.5], [-0.6, 0.5], 0.2, 0.45, 0.35, 0.92);
+  pushTri([mR[0] * 0.8, -0.02, 0.16], [mR[0] * 0.8, -0.02, -0.08], [0.36, -0.03, -0.04], [0.6, 0.3], [0.6, 0.5], [1, 0.5], 0.2, 0.35, 0.45, 0.92);
+  // Flowing forked Koi tail fin
+  pushTri(tRoot, tTipL, tMid, [0, 0.78], [-1, 1.0], [0, 0.9], 0.72, 1.0, 0.88, 0.98);
+  pushTri(tRoot, tMid, tTipR, [0, 0.78], [0, 0.9], [1, 1.0], 0.72, 0.88, 1.0, 0.98);
+  return {
+    positions: new Float32Array(positions),
+    uvs: new Float32Array(uvs),
+    meta: new Float32Array(meta),
+    vertexCount: positions.length / 3,
+    triangleCount: positions.length / 9,
+  };
+}
+
+/**
+ * 18 Underwater Swimming Koi Fish gliding smoothly through Starfell Lake shallows!
+ * Layout (8 floats): aInstA (centerX, waterDepthY, centerZ, orbitR), aInstB (speed, phase, scale, patternKind)
+ */
+export function buildKoiInstances() {
+  const data = [];
+  // 4 scenic Koi schools: South Bridge Lagoon, East Bridge Cove, NW Pier & Boat Cove, Blossom Island North Ring
+  const schools = [
+    { cx: 6.5, cz: 21.0, rMin: 3.5, rMax: 6.5, count: 5 },
+    { cx: -7.5, cz: 20.0, rMin: 3.5, rMax: 6.5, count: 4 },
+    { cx: 20.5, cz: -6.5, rMin: 3.0, rMax: 6.0, count: 5 },
+    { cx: -18.5, cz: -8.5, rMin: 2.8, rMax: 5.5, count: 4 },
+  ];
+  let idx = 0;
+  for (const s of schools) {
+    for (let k = 0; k < s.count; k++) {
+      idx++;
+      const orbitR = s.rMin + hash2(idx, 2.7) * (s.rMax - s.rMin);
+      const speed = (0.32 + hash2(idx, 5.1) * 0.28) * (idx % 2 === 0 ? 1 : -1);
+      const phase = hash2(idx, 7.9) * Math.PI * 2;
+      const scale = 0.72 + hash2(idx, 4.3) * 0.42;
+      const depthY = WATER_Y - 0.34 - hash2(idx, 8.5) * 0.36;
+      const kind = idx % 4; // 0=Kohaku Crimson-White, 1=Yamabuki Gold, 2=Calico Orange-White, 3=Celestial Azure-Gold
+      data.push(s.cx, depthY, s.cz, orbitR, speed, phase, scale, kind);
+    }
+  }
+  return { instanceData: new Float32Array(data), count: data.length / 8 };
+}
+
 export function buildNiagaraParticles(count = 3800) {
   const seeds = new Float32Array(count * 4);
   let idx = 0;

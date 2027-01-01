@@ -22,7 +22,7 @@ import {
   WATER_VERT, WATER_FRAG, TREE_VERT, TREE_FRAG, GRASS_VERT, GRASS_FRAG,
   MONOLITH_VERT, MONOLITH_FRAG, BEAM_VERT, BEAM_FRAG, UPDRAFT_VERT, UPDRAFT_FRAG,
   SHADOW_VERT, SHADOW_FRAG, TRAIL_VERT, TRAIL_FRAG,
-  WILDLIFE_VERT, WILDLIFE_FRAG,
+  WILDLIFE_VERT, WILDLIFE_FRAG, KOI_VERT, KOI_FRAG,
   NIAGARA_VERT, NIAGARA_FRAG, BRIGHTPASS_FRAG, BLUR_FRAG, COMPOSITE_FRAG, FXAA_FRAG,
 } from './ue5-shaders.js';
 
@@ -33,7 +33,7 @@ import {
   buildShrubMesh, buildShrubInstances, buildReedMesh, buildReedInstances,
   buildBoulderMesh, buildBoulderInstances,
   buildGrassMesh, buildGrassInstances,
-  buildWildlifeMesh, buildWildlifeInstances,
+  buildWildlifeMesh, buildWildlifeInstances, buildKoiMesh, buildKoiInstances,
   buildServerCore, buildGyroRing, buildOrbitalShards, buildClusterSatellites,
   buildCharacterRig, buildMonolithMesh, buildSkyBeamMesh, buildUpdraftsMesh, buildContactShadowMesh,
   buildNiagaraParticles,
@@ -169,6 +169,10 @@ export class UE5Engine {
     this.lightView = mat4Create();
     this.lightProj = mat4Create();
     this.lightViewProj = mat4Create();
+    this.reflView = mat4Create();
+    this.reflViewProj = mat4Create();
+    this.reflInvViewProj = mat4Create();
+    this.clipPlaneY = -999.0;
     this.cameraPos = [18.0, 12.0, 46.0];
     this.cameraTarget = [-2.0, 3.8, -2.0];
     this.currentFov = 48;
@@ -267,6 +271,7 @@ export class UE5Engine {
     this.progShadow = this._createProgram(SHADOW_VERT, SHADOW_FRAG);
     this.progTrail = this._createProgram(TRAIL_VERT, TRAIL_FRAG);
     this.progWildlife = this._createProgram(WILDLIFE_VERT, WILDLIFE_FRAG);
+    this.progKoi = this._createProgram(KOI_VERT, KOI_FRAG);
     this.progNiagara = this._createProgram(NIAGARA_VERT, NIAGARA_FRAG);
     this.progBright = this._createProgram(FULLSCREEN_VERT, BRIGHTPASS_FRAG);
     this.progBlur = this._createProgram(FULLSCREEN_VERT, BLUR_FRAG);
@@ -378,6 +383,8 @@ export class UE5Engine {
 
     const wildlifeInst = buildWildlifeInstances();
     this.instWildlife = this._uploadStaticInstancedMesh(buildWildlifeMesh(), wildlifeInst.instanceData, wildlifeInst.count, true);
+    const koiInst = buildKoiInstances();
+    this.instKoi = this._uploadStaticInstancedMesh(buildKoiMesh(), koiInst.instanceData, koiInst.count, true);
     this.meshBoat = this._uploadMesh(buildBoatMesh());
 
     this.meshCore = this._uploadMesh(buildServerCore(2.05, 3));
@@ -577,7 +584,7 @@ export class UE5Engine {
 
   _disposeTargets() {
     const gl = this.gl;
-    for (const t of [this.hdrTarget, this.bloomA, this.bloomB, this.ldrTarget]) {
+    for (const t of [this.hdrTarget, this.bloomA, this.bloomB, this.ldrTarget, this.reflTarget]) {
       if (!t) continue;
       if (t.fbo) gl.deleteFramebuffer(t.fbo);
       if (t.tex) gl.deleteTexture(t.tex);
@@ -592,7 +599,7 @@ export class UE5Engine {
       gl.deleteFramebuffer(this.shadowTarget.fbo);
       gl.deleteTexture(this.shadowTarget.tex);
     }
-    this.hdrTarget = this.bloomA = this.bloomB = this.ldrTarget = this.msaaTarget = this.shadowTarget = null;
+    this.hdrTarget = this.bloomA = this.bloomB = this.ldrTarget = this.msaaTarget = this.shadowTarget = this.reflTarget = null;
   }
 
   _initTargets() {
@@ -616,6 +623,7 @@ export class UE5Engine {
     this.bloomA = this._createColorTarget(bw, bh, false, false);
     this.bloomB = this._createColorTarget(bw, bh, false, false);
     this.shadowTarget = this._createShadowTarget(preset.shadowSize);
+    this.reflTarget = preset.msaa > 0 ? this._createColorTarget(512, 512, true, false) : null;
   }
 
   setQuality(q) {
@@ -718,6 +726,7 @@ export class UE5Engine {
     gl.activeTexture(gl.TEXTURE3); gl.bindTexture(gl.TEXTURE_2D_ARRAY, this.textures.texLeafArray);
     gl.activeTexture(gl.TEXTURE4); gl.bindTexture(gl.TEXTURE_2D, this.textures.texWaterNormal);
     gl.activeTexture(gl.TEXTURE5); gl.bindTexture(gl.TEXTURE_2D, this.textures.texWaterCaustic);
+    if (this.reflTarget) { gl.activeTexture(gl.TEXTURE6); gl.bindTexture(gl.TEXTURE_2D, this.reflTarget.tex); }
     gl.activeTexture(gl.TEXTURE7); gl.bindTexture(gl.TEXTURE_2D, this.shadowTarget.tex);
     gl.activeTexture(gl.TEXTURE0);
   }
@@ -730,7 +739,9 @@ export class UE5Engine {
     if (u.uTexLeafArray) gl.uniform1i(u.uTexLeafArray, 3);
     if (u.uTexWaterNormal) gl.uniform1i(u.uTexWaterNormal, 4);
     if (u.uTexWaterCaustic) gl.uniform1i(u.uTexWaterCaustic, 5);
+    if (u.uTexReflection) gl.uniform1i(u.uTexReflection, 6);
     if (u.uTexShadow) gl.uniform1i(u.uTexShadow, 7);
+    if (u.uClipPlaneY) gl.uniform1f(u.uClipPlaneY, this.clipPlaneY);
     if (u.uLightViewProj) gl.uniformMatrix4fv(u.uLightViewProj, false, this.lightViewProj);
     if (u.uShadowTexel) gl.uniform1f(u.uShadowTexel, 1.0 / this.shadowTarget.size);
 
@@ -897,6 +908,78 @@ export class UE5Engine {
     gl.disable(gl.POLYGON_OFFSET_FILL);
     gl.colorMask(true, true, true, true);
 
+    // ==================== PASS 0R: REAL-TIME STARFELL LAKE PLANAR MIRROR REFLECTION ====================
+    let hasReflection = false;
+    if (this.reflTarget && this.cameraPos[1] > WATER_Y + 0.15) {
+      hasReflection = true;
+      const savedCam = this.cameraPos;
+      const reflEye = [savedCam[0], 2.0 * WATER_Y - savedCam[1], savedCam[2]];
+      const reflTgt = [this.cameraTarget[0], 2.0 * WATER_Y - this.cameraTarget[1], this.cameraTarget[2]];
+      mat4LookAt(reflEye, reflTgt, [0, 1, 0], this.reflView);
+      mat4Multiply(this.proj, this.reflView, this.reflViewProj);
+      mat4Invert(this.reflViewProj, this.reflInvViewProj);
+
+      this.cameraPos = reflEye;
+      this.clipPlaneY = WATER_Y - 0.12;
+      this._bindSharedTextures();
+      // Unbind reflTarget.tex from TEXTURE6 during Pass 0R to prevent WebGL2 feedback loop!
+      gl.activeTexture(gl.TEXTURE6);
+      gl.bindTexture(gl.TEXTURE_2D, null);
+      gl.activeTexture(gl.TEXTURE0);
+      gl.bindFramebuffer(gl.FRAMEBUFFER, this.reflTarget.fbo);
+      gl.viewport(0, 0, this.reflTarget.w, this.reflTarget.h);
+      gl.clearColor(0.05, 0.14, 0.28, 1);
+      gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+
+      // 0R-A. Mirrored Sky Dome
+      gl.disable(gl.DEPTH_TEST);
+      gl.disable(gl.CULL_FACE);
+      gl.useProgram(this.progSky.program);
+      gl.uniformMatrix4fv(this.progSky.u.uInvViewProj, false, this.reflInvViewProj);
+      this._bindLightingUniforms(this.progSky.u, sunDir, elapsed);
+      gl.bindVertexArray(this.emptyVao);
+      gl.drawArrays(gl.TRIANGLES, 0, 3);
+
+      // 0R-B. Mirrored Above-Water Terrain, Landmarks, Windmill, Boat, Core & Traveler
+      gl.enable(gl.DEPTH_TEST);
+      gl.depthMask(true);
+      gl.enable(gl.CULL_FACE);
+      gl.cullFace(gl.BACK);
+      gl.useProgram(this.progScene.program);
+      gl.uniformMatrix4fv(this.progScene.u.uViewProj, false, this.reflViewProj);
+      gl.uniform1f(this.progScene.u.uCharSpeed, this.rpg ? this.rpg.player.speed : 0.0);
+      this._bindLightingUniforms(this.progScene.u, sunDir, elapsed);
+      this._drawMeshRange(this.progScene, this.meshTerrain, identity);
+      this._drawMeshRange(this.progScene, this.meshLandmarks, identity);
+      this._drawMeshRange(this.progScene, this.meshWindmillSails, mSails);
+      this._drawMeshRange(this.progScene, this.meshBoat, mBoat);
+      this._drawMeshRange(this.progScene, this.meshCore, mCore);
+      this._drawMeshRange(this.progScene, this.meshRing1, mR1);
+      this._drawMeshRange(this.progScene, this.meshRing2, mR2);
+      if (pMats) {
+        const r = this.meshChar.ranges;
+        this._drawMeshRange(this.progScene, this.meshChar, pMats.torso, r.torso.start, r.torso.count);
+        this._drawMeshRange(this.progScene, this.meshChar, pMats.head, r.head.start, r.head.count);
+        this._drawMeshRange(this.progScene, this.meshChar, pMats.armL, r.armL.start, r.armL.count);
+        this._drawMeshRange(this.progScene, this.meshChar, pMats.armR, r.armR.start, r.armR.count);
+        this._drawMeshRange(this.progScene, this.meshChar, pMats.legL, r.legL.start, r.legL.count);
+        this._drawMeshRange(this.progScene, this.meshChar, pMats.legR, r.legR.start, r.legR.count);
+      }
+      // 0R-C. Mirrored Trees (Sakura, Ginkgo, Emerald, Maple, Pine!)
+      gl.disable(gl.CULL_FACE);
+      gl.useProgram(this.progTree.program);
+      gl.uniformMatrix4fv(this.progTree.u.uViewProj, false, this.reflViewProj);
+      this._bindLightingUniforms(this.progTree.u, sunDir, elapsed);
+      gl.bindVertexArray(this.instBroadleaf.vao);
+      gl.drawArraysInstanced(gl.TRIANGLES, 0, this.instBroadleaf.vertexCount, broadCount);
+      gl.bindVertexArray(this.instPine.vao);
+      gl.drawArraysInstanced(gl.TRIANGLES, 0, this.instPine.vertexCount, pineCount);
+      gl.enable(gl.CULL_FACE);
+
+      this.cameraPos = savedCam;
+      this.clipPlaneY = -999.0;
+    }
+
     // ==================== PASS 1: HDR 3D OPEN-WORLD SCENE (4x HARDWARE MSAA!) ====================
     this._bindSharedTextures();
     const sceneTarget = this.msaaTarget || this.hdrTarget;
@@ -1020,6 +1103,14 @@ export class UE5Engine {
     gl.uniform1f(this.progWildlife.u.uTime, elapsed);
     gl.bindVertexArray(this.instWildlife.vao);
     gl.drawArraysInstanced(gl.TRIANGLES, 0, this.instWildlife.vertexCount, this.instWildlife.count);
+
+    // 1B-4C. 18 Underwater Swimming Koi Fish (drawn before transparent water so caustics refract over them!)
+    gl.useProgram(this.progKoi.program);
+    gl.uniformMatrix4fv(this.progKoi.u.uViewProj, false, this.viewProj);
+    gl.uniform1f(this.progKoi.u.uTime, elapsed);
+    gl.uniform1f(this.progKoi.u.uNightFactor, this.nightFactor);
+    gl.bindVertexArray(this.instKoi.vao);
+    gl.drawArraysInstanced(gl.TRIANGLES, 0, this.instKoi.vertexCount, this.instKoi.count);
     gl.enable(gl.CULL_FACE);
 
     // 1B-5. 72 Article Waypoint Monoliths
@@ -1039,6 +1130,7 @@ export class UE5Engine {
     gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
     gl.useProgram(this.progWater.program);
     gl.uniformMatrix4fv(this.progWater.u.uViewProj, false, this.viewProj);
+    if (this.progWater.u.uHasReflection) gl.uniform1f(this.progWater.u.uHasReflection, hasReflection ? 1.0 : 0.0);
     const waterPlayerPos = this.rpg?.active ? [this.rpg.player.x, this.rpg.player.y, this.rpg.player.z] : [9999, 99, 9999];
     if (this.progWater.u.uPlayerPos) gl.uniform3fv(this.progWater.u.uPlayerPos, waterPlayerPos);
     this._bindLightingUniforms(this.progWater.u, sunDir, elapsed);

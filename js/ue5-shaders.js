@@ -416,6 +416,7 @@ uniform vec3 uFogColor;
 uniform float uNightFactor;
 uniform vec3 uCorePos;
 uniform float uWaterY;
+uniform float uClipPlaneY;
 uniform float uTime;
 
 const float PI = 3.14159265;
@@ -460,6 +461,7 @@ void sampleTriplanar(vec3 wp, vec3 N, float layer, float scale, out vec3 col, ou
 }
 
 void main() {
+  if (vWorldPos.y < uClipPlaneY) discard;
   vec3 geomN = normalize(vNormal);
   vec3 N = geomN;
   vec3 V = normalize(uCameraPos - vWorldPos);
@@ -819,6 +821,7 @@ uniform float uTime;
 out vec3 vWorldPos;
 out vec2 vUv;
 out vec2 vWaterData;
+out vec4 vClipPos;
 
 void main() {
   vec3 pos = aPosition;
@@ -830,7 +833,9 @@ void main() {
   vWorldPos = pos;
   vUv = aUv;
   vWaterData = aWaterData;
-  gl_Position = uViewProj * vec4(pos, 1.0);
+  vec4 clip = uViewProj * vec4(pos, 1.0);
+  vClipPos = clip;
+  gl_Position = clip;
 }
 `;
 
@@ -840,11 +845,15 @@ precision highp float;
 in vec3 vWorldPos;
 in vec2 vUv;
 in vec2 vWaterData;
+in vec4 vClipPos;
 
 out vec4 outColor;
 
 uniform sampler2D uTexWaterNormal;
 uniform sampler2D uTexWaterCaustic;
+uniform sampler2D uTexReflection;
+uniform float uHasReflection;
+uniform float uWaterY;
 uniform vec3 uCameraPos;
 uniform vec3 uPlayerPos;
 uniform vec3 uSunDir;
@@ -907,11 +916,23 @@ void main() {
   vec3 rMtnCol = mix(vec3(0.12, 0.30, 0.40), vec3(0.05, 0.09, 0.18), uNightFactor);
   skyRefl = mix(skyRefl, rMtnCol, smoothstep(rMtn + 0.018, rMtn - 0.012, ry) * 0.55);
 
+  // Real-Time Planar Mirror Reflection FBO (mirrors Blossom Island Sanctuary, Sakura Trees, Bridges, Cottage & Traveler!)
+  vec3 reflCol = skyRefl;
+  if (uHasReflection > 0.5 && abs(vWorldPos.y - uWaterY) < 0.38) {
+    vec2 screenUv = (vClipPos.xy / max(vClipPos.w, 0.001)) * 0.5 + 0.5;
+    vec2 reflUv = clamp(vec2(screenUv.x, 1.0 - screenUv.y) + N.xz * 0.044, vec2(0.004), vec2(0.996));
+    vec3 planar = max(texture(uTexReflection, reflUv).rgb, vec3(0.0));
+    if (!any(isnan(planar)) && !any(isinf(planar))) {
+      float edgeSafe = smoothstep(0.0, 0.06, screenUv.x) * smoothstep(1.0, 0.94, screenUv.x) * smoothstep(0.0, 0.06, screenUv.y);
+      reflCol = mix(skyRefl, planar, 0.88 * edgeSafe);
+    }
+  }
+
   float glintTight = pow(max(dot(R, sunDir), 0.0), 220.0);
   float glintSparkle = pow(max(dot(R, sunDir), 0.0), 36.0) * (0.20 + caustic * 0.28);
   vec3 sunGlint = uSunColor * (glintTight * 2.5 + glintSparkle);
 
-  vec3 col = mix(waterBody, skyRefl, fres * 0.78) + sunGlint;
+  vec3 col = mix(waterBody, reflCol, clamp(fres * 0.82 + 0.10 * uHasReflection, 0.0, 0.90)) + sunGlint;
 
   // Delicate Organic Swimming / Wading Ripple Wake Rings around Traveler!
   float wakeFoam = 0.0;
@@ -1006,12 +1027,14 @@ uniform vec3 uAmbientSky;
 uniform vec3 uAmbientGround;
 uniform vec3 uFogColor;
 uniform float uNightFactor;
+uniform float uClipPlaneY;
 uniform float uTime;
 
 ${GLSL_NOISE}
 ${GLSL_SHADOW}
 
 void main() {
+  if (vWorldPos.y < uClipPlaneY) discard;
   vec3 N = normalize(vNormal);
   vec3 V = normalize(uCameraPos - vWorldPos);
   vec3 sunDir = normalize(uSunDir);
@@ -1590,6 +1613,85 @@ void main() {
   col += em;
   float fogAmt = clamp(1.0 - exp(-pow(dist * 0.0022, 1.65)), 0.0, 0.52);
   col = mix(col, uFogColor, fogAmt);
+  outColor = vec4(col, 1.0);
+}
+`;
+
+/* ===================== 7C. UNDERWATER SWIMMING KOI FISH ===================== */
+export const KOI_VERT = /* glsl */ `#version 300 es
+precision highp float;
+
+layout(location = 0) in vec3 aPosition;
+layout(location = 1) in vec2 aUv;
+layout(location = 2) in vec2 aMeta;
+layout(location = 3) in vec4 aInstA; // centerX, depthY, centerZ, orbitR
+layout(location = 4) in vec4 aInstB; // speed, phase, scale, patternKind
+
+uniform mat4 uViewProj;
+uniform float uTime;
+
+out vec2 vUv;
+out float vKind;
+out float vShade;
+
+void main() {
+  float speed = aInstB.x;
+  float phase = aInstB.y;
+  float sc = aInstB.z;
+  float orbitR = aInstA.w;
+  float ang = phase + uTime * speed;
+  float dirSign = speed >= 0.0 ? 1.0 : -1.0;
+
+  // Lazy figure-8 / undulating circular glide beneath Starfell Lake shallows
+  float rad = orbitR + sin(ang * 2.0 + phase) * 0.95;
+  float wx = aInstA.x + cos(ang) * rad;
+  float wz = aInstA.z + sin(ang) * rad;
+  float wy = aInstA.y + sin(uTime * 1.4 + phase * 3.0) * 0.08;
+  float yaw = atan(-sin(ang) * dirSign, cos(ang) * dirSign);
+
+  // Sinusoidal S-curve Koi body & tail fin swimming wave!
+  vec3 lp = aPosition * sc;
+  float swimWave = sin(uTime * 7.8 + phase * 11.0 - aPosition.z * 5.2) * 0.14 * sc * aMeta.x;
+  lp.x += swimWave;
+
+  float cy = cos(yaw), sy = sin(yaw);
+  vec3 wp = vec3(wx + lp.x * cy + lp.z * sy, wy + lp.y, wz - lp.x * sy + lp.z * cy);
+
+  vUv = aUv;
+  vKind = aInstB.w;
+  vShade = aMeta.y;
+  gl_Position = uViewProj * vec4(wp, 1.0);
+}
+`;
+
+export const KOI_FRAG = /* glsl */ `#version 300 es
+precision highp float;
+
+in vec2 vUv;
+in float vKind;
+in float vShade;
+
+out vec4 outColor;
+
+uniform float uNightFactor;
+
+void main() {
+  vec3 col;
+  float patchM = smoothstep(0.18, 0.52, sin(vUv.y * 12.0 + vUv.x * 3.0) * 0.5 + 0.5);
+  if (vKind < 0.5) {
+    // 0: Kohaku Pure White & Vibrant Vermilion Crimson Koi (punchy through turquoise water!)
+    col = mix(vec3(1.15, 1.05, 0.96), vec3(1.85, 0.16, 0.04), patchM);
+  } else if (vKind < 1.5) {
+    // 1: Yamabuki Luminous Golden Koi
+    col = mix(vec3(1.75, 0.88, 0.06), vec3(1.45, 1.15, 0.25), patchM);
+  } else if (vKind < 2.5) {
+    // 2: Sunset Vermilion-Orange & Ivory Calico Koi
+    col = mix(vec3(1.80, 0.44, 0.06), vec3(1.18, 1.10, 0.96), patchM);
+  } else {
+    // 3: Celestial Turquoise & Bright Gold Spirit Koi
+    col = mix(vec3(0.20, 1.15, 1.25), vec3(1.70, 1.05, 0.12), patchM);
+  }
+  col *= vShade * mix(1.08, 0.62, uNightFactor);
   outColor = vec4(col, 1.0);
 }
 `;
