@@ -840,6 +840,115 @@ section.chapter {
   opacity: 1;
 }
 
+/* ---------- 02 ABOUT / CATEGORY OVERVIEW ---------- */
+.about-layout {
+  display: grid;
+  grid-template-columns: 360px 1fr;
+  gap: 24px;
+  align-items: stretch;
+}
+.category-overview {
+  padding: 26px 28px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+.overview-head {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--border-subtle);
+  font-family: var(--font-mono);
+  font-size: 11px;
+}
+.overview-bars {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.cat-bar-row {
+  display: grid;
+  grid-template-columns: 200px 1fr 64px;
+  align-items: center;
+  gap: 12px;
+  padding: 6px 8px;
+  border-radius: 6px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--text-primary);
+  text-align: left;
+  cursor: pointer;
+  transition: all 0.18s ease;
+}
+.cat-bar-row:hover {
+  border-color: var(--border-bright);
+  background: rgba(56, 189, 248, 0.1);
+}
+.cat-bar-name {
+  font-size: 13px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.cat-bar-track {
+  height: 7px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.07);
+  overflow: hidden;
+}
+.cat-bar-fill {
+  display: block;
+  height: 100%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, var(--accent-cyan), var(--accent-amber));
+}
+.cat-bar-cnt {
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  color: var(--accent-cyan);
+  text-align: right;
+}
+.inline-accent-link {
+  color: var(--accent-cyan);
+  text-decoration: none;
+  border-bottom: 1px dashed rgba(56, 189, 248, 0.45);
+}
+.inline-accent-link:hover {
+  color: #fff;
+  border-bottom-color: #fff;
+}
+.project-card:hover {
+  transform: translateY(-3px);
+}
+
+/* Toast Notification */
+.ue-toast {
+  position: fixed;
+  bottom: 26px;
+  right: 26px;
+  z-index: 200;
+  padding: 11px 18px;
+  border-radius: 8px;
+  background: rgba(10, 16, 26, 0.94);
+  backdrop-filter: blur(18px);
+  border: 1px solid var(--border-bright);
+  color: #eef4fc;
+  font-family: var(--font-mono);
+  font-size: 12px;
+  box-shadow: 0 14px 40px rgba(0, 0, 0, 0.6);
+  opacity: 0;
+  transform: translateY(12px);
+  pointer-events: none;
+  transition: all 0.24s var(--ease-ue);
+}
+.ue-toast.show {
+  opacity: 1;
+  transform: translateY(0);
+}
+
 /* ---------- 02 ARCHITECT SECTION ---------- */
 .architect-layout {
   display: grid;
@@ -1461,6 +1570,8 @@ section.chapter {
   border: 1px solid var(--border-subtle);
   display: flex;
   flex-direction: column;
+  text-decoration: none;
+  color: inherit;
   cursor: pointer;
   transition: all 0.22s var(--ease-ue);
 }
@@ -2098,6 +2209,7 @@ section.chapter {
 }
 
 @media (max-width: 1080px) {
+  .about-layout { grid-template-columns: 1fr; }
   .architect-layout { grid-template-columns: 1fr; }
   .sim-foot { grid-template-columns: 1fr; }
   .codex-tracks { grid-template-columns: repeat(2, minmax(0, 1fr)); }
@@ -2141,6 +2253,7 @@ section.chapter {
   .top-nav.mobile-open { display: flex; }
   .mobile-menu-btn { display: inline-flex; }
   .hero-metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .cat-bar-row { grid-template-columns: 130px 1fr 54px; }
   .architect-grid { grid-template-columns: 1fr; }
   .projects-grid { grid-template-columns: 1fr; }
   .project-card.featured { grid-column: span 1; }
