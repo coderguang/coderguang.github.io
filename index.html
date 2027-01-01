@@ -77,20 +77,29 @@
   <aside class="fx-panel" id="hud-fx-panel" aria-label="UE5 Post-Process Inspector">
     <div class="fx-title">POST PROCESS · LUMEN INSPECTOR</div>
     <div class="fx-row">
-      <div class="fx-row-head"><span>EXPOSURE (ACES)</span><span id="fx-exposure-val">1.14</span></div>
-      <input type="range" id="fx-exposure" min="0.55" max="1.95" step="0.02" value="1.14" />
+      <div class="fx-row-head"><span>TIME OF DAY · 天色光照</span><span id="fx-tod-val">晴昼</span></div>
+      <div class="tod-row" role="group" aria-label="天色光照预设">
+        <button type="button" class="tod-pill" data-tod="dawn" aria-pressed="false">晨曦</button>
+        <button type="button" class="tod-pill active" data-tod="noon" aria-pressed="true">晴昼</button>
+        <button type="button" class="tod-pill" data-tod="golden" aria-pressed="false">落日</button>
+        <button type="button" class="tod-pill" data-tod="starlight" aria-pressed="false">星夜</button>
+      </div>
     </div>
     <div class="fx-row">
-      <div class="fx-row-head"><span>ANAMORPHIC BLOOM</span><span id="fx-bloom-val">0.74</span></div>
-      <input type="range" id="fx-bloom" min="0.0" max="1.65" step="0.05" value="0.74" />
+      <div class="fx-row-head"><span>EXPOSURE (ACES)</span><span id="fx-exposure-val">1.12</span></div>
+      <input type="range" id="fx-exposure" min="0.55" max="1.95" step="0.02" value="1.12" />
     </div>
     <div class="fx-row">
-      <div class="fx-row-head"><span>LUMEN SUN ELEVATION</span><span id="fx-sun-elev-val">14°</span></div>
-      <input type="range" id="fx-sun-elev" min="0.06" max="1.05" step="0.02" value="0.25" />
+      <div class="fx-row-head"><span>ANAMORPHIC BLOOM</span><span id="fx-bloom-val">0.55</span></div>
+      <input type="range" id="fx-bloom" min="0.0" max="1.65" step="0.05" value="0.55" />
     </div>
     <div class="fx-row">
-      <div class="fx-row-head"><span>LUMEN SUN AZIMUTH</span><span id="fx-sun-azim-val">39°</span></div>
-      <input type="range" id="fx-sun-azim" min="-3.14" max="3.14" step="0.05" value="0.68" />
+      <div class="fx-row-head"><span>LUMEN SUN ELEVATION</span><span id="fx-sun-elev-val">42°</span></div>
+      <input type="range" id="fx-sun-elev" min="0.06" max="1.25" step="0.02" value="0.74" />
+    </div>
+    <div class="fx-row">
+      <div class="fx-row-head"><span>LUMEN SUN AZIMUTH</span><span id="fx-sun-azim-val">36°</span></div>
+      <input type="range" id="fx-sun-azim" min="-3.14" max="3.14" step="0.05" value="0.62" />
     </div>
     <div class="fx-row">
       <div class="fx-row-head"><span>SCALABILITY QUALITY</span><span>GPU</span></div>
@@ -102,47 +111,82 @@
     </div>
   </aside>
 
-  <!-- Third-Person 3D RPG Exploration Overlay HUD -->
+  <!-- Genshin-Inspired Third-Person 3D RPG Exploration Overlay HUD -->
   <div id="rpg-hud" class="rpg-hud" aria-hidden="true">
     <!-- 6 Pooled 3D World-Space Floating Article Labels -->
     <div id="rpg-world-labels" class="rpg-world-labels" aria-label="附近文章石碑"></div>
 
-    <!-- Top-Left: Current District Banner + Exploration Counter -->
-    <section id="rpg-zone-banner" class="rpg-zone-banner" aria-live="polite">
-      <div class="rpg-zone-accent" id="rpg-zone-accent"></div>
-      <div class="rpg-zone-body">
-        <div class="rpg-zone-kicker">SECTOR // 区域定位</div>
-        <div class="rpg-zone-name" id="rpg-zone-name">黑曜镜坛 · 里程碑圣殿</div>
-        <div class="rpg-zone-sub" id="rpg-zone-sub">里程碑 · 图形学 · 归档枢纽</div>
-        <div class="rpg-explore-row">
-          <span class="rpg-explore-text">已探索 <b id="rpg-explored-count">0</b> / <span id="rpg-total-count">537</span> 篇</span>
-          <span class="rpg-explore-pct" id="rpg-explore-pct">0%</span>
-        </div>
-        <div class="rpg-explore-track"><div class="rpg-explore-fill" id="rpg-explore-fill"></div></div>
-      </div>
-    </section>
-
-    <!-- Top-Right: Tactical 2D Radar Minimap + Fast-Travel Dock -->
-    <aside id="rpg-radar-panel" class="rpg-radar-panel" aria-label="雷达小地图与快速传送">
+    <!-- Top-Left: Genshin-Style Ecological Circular Minimap + Biome Meta + Waypoint Dock -->
+    <aside id="rpg-radar-panel" class="rpg-radar-panel" aria-label="地图雷达与区域传送">
       <div class="rpg-minimap-frame">
         <canvas id="rpg-minimap" width="168" height="168"></canvas>
+        <div class="radar-gold-ring" aria-hidden="true"></div>
         <span class="radar-cardinal n" aria-hidden="true">N</span>
         <span class="radar-cardinal e" aria-hidden="true">E</span>
         <span class="radar-cardinal s" aria-hidden="true">S</span>
         <span class="radar-cardinal w" aria-hidden="true">W</span>
-        <div class="radar-coords" id="rpg-radar-coords">X 0 · Z 17</div>
+      </div>
+
+      <div class="rpg-map-meta">
+        <div class="rpg-map-biome-row">
+          <span class="rpg-biome-dot" id="rpg-zone-accent"></span>
+          <span class="rpg-biome-name" id="rpg-zone-name">星落湖心岛</span>
+          <span class="rpg-biome-coords" id="rpg-radar-coords">0, 40</span>
+        </div>
+        <div class="rpg-explore-row">
+          <span>已探索 <b id="rpg-explored-count">0</b> / <span id="rpg-total-count">537</span> 篇</span>
+          <span class="rpg-explore-pct" id="rpg-explore-pct">0%</span>
+        </div>
+        <div class="rpg-explore-track"><div class="rpg-explore-fill" id="rpg-explore-fill"></div></div>
       </div>
 
       <div class="rpg-ft-bar" id="rpg-fast-travel">
-        <button type="button" class="rpg-ft-toggle" id="rpg-ft-toggle" aria-expanded="false" title="展开/收起快速传送点 (M)">
-          <span>快速传送</span>
+        <button type="button" class="rpg-ft-toggle" id="rpg-ft-toggle" aria-expanded="false" title="展开/收起传送锚点 (M)">
+          <span class="ft-toggle-left"><span class="ft-diamond" aria-hidden="true"></span><span>传送锚点</span></span>
           <kbd>M</kbd>
         </button>
         <div class="rpg-ft-list" id="rpg-ft-list" role="menu"></div>
       </div>
     </aside>
 
-    <!-- Bottom-Center: Proximity [E] Interaction Prompt -->
+    <!-- Center-Top: Auto-Fading Cinematic Region Discovery Banner -->
+    <div id="rpg-zone-discovery" class="rpg-zone-discovery" aria-live="polite" aria-hidden="true">
+      <div class="zd-filigree top" aria-hidden="true">
+        <span class="zd-line"></span>
+        <span class="zd-diamond"></span>
+        <span class="zd-line"></span>
+      </div>
+      <div class="zd-kicker">SECTOR DISCOVERED · 踏入区域</div>
+      <div class="zd-title" id="rpg-zd-title">星落湖心岛</div>
+      <div class="zd-sub" id="rpg-zd-sub">中央花岛亭台 · 里程碑 · 图形学 · 归档枢纽</div>
+      <div class="zd-filigree bottom" aria-hidden="true">
+        <span class="zd-line"></span>
+        <span class="zd-diamond sm"></span>
+        <span class="zd-line"></span>
+      </div>
+    </div>
+
+    <!-- Top-Right: Compact Open-World Quick Actions (Time-of-Day + Refresh Crystals) -->
+    <div class="rpg-quick-actions" aria-label="大世界快捷控制">
+      <button type="button" class="rpg-quick-pill" id="rpg-tod-btn" title="切换天色光照（晴昼 / 落日 / 星夜 / 晨曦）">
+        <span class="qp-icon" aria-hidden="true">☀</span>
+        <span id="rpg-tod-label">晴昼</span>
+      </button>
+      <button type="button" class="rpg-quick-pill" id="rpg-quick-refresh-btn" title="刷新全图 72 座文章水晶 (R)">
+        <span class="qp-icon" aria-hidden="true">✦</span>
+        <span>换一批</span>
+      </button>
+    </div>
+
+    <!-- Auto-Hiding Genshin Stamina Crescent Arc (visible only while sprinting / jumping) -->
+    <div id="rpg-stamina-arc" class="rpg-stamina-arc is-full" aria-hidden="true">
+      <svg viewBox="0 0 64 64" width="54" height="54">
+        <circle class="stam-track" cx="32" cy="32" r="24" />
+        <circle class="stam-fill" id="rpg-stamina-fill" cx="32" cy="32" r="24" />
+      </svg>
+    </div>
+
+    <!-- Right-of-Center (Desktop) / Bottom-Center (Mobile): Proximity [E] Interaction Card -->
     <div id="rpg-interact-prompt" class="rpg-interact-prompt" aria-hidden="true">
       <button type="button" class="rpg-interact-btn" id="rpg-interact-btn">
         <span class="rpg-keycap-wrap"><kbd class="rpg-keycap">E</kbd></span>
@@ -154,7 +198,7 @@
           </span>
           <span class="rpg-prompt-title" id="rpg-prompt-title">靠近文章水晶即可打开阅读</span>
         </span>
-        <span class="rpg-prompt-cta" id="rpg-prompt-cta">打开文章</span>
+        <span class="rpg-prompt-cta" id="rpg-prompt-cta">打开文章 ↵</span>
       </button>
     </div>
 
