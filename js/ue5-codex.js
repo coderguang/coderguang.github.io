@@ -438,6 +438,31 @@ export class CodexReader {
       }
     });
 
+    this.elReaderBody?.addEventListener(
+      'error',
+      (e) => {
+        const img = e.target;
+        if (!(img instanceof HTMLImageElement)) return;
+        const src = img.getAttribute('src') || '';
+        const step = Number(img.dataset.retry || '0');
+        // Automatic jsDelivr CDN mirror fallback for raw.githubusercontent.com images in mainland China
+        const ghMatch = src.match(/^https?:\/\/raw\.githubusercontent\.com\/([^/]+)\/([^/]+)\/([^/]+)\/(.+)$/i);
+        if (ghMatch && step === 0) {
+          img.dataset.retry = '1';
+          img.src = `https://fastly.jsdelivr.net/gh/${ghMatch[1]}/${ghMatch[2]}@${ghMatch[3]}/${ghMatch[4]}`;
+          return;
+        }
+        const jsdMatch = src.match(/^https?:\/\/fastly\.jsdelivr\.net\/(.+)$/i);
+        if (jsdMatch && step === 1) {
+          img.dataset.retry = '2';
+          img.src = `https://cdn.jsdelivr.net/${jsdMatch[1]}`;
+          return;
+        }
+        img.closest('figure')?.classList.add('img-error');
+      },
+      true
+    );
+
     this.elLightbox?.addEventListener('click', () => this.elLightbox.classList.remove('open'));
 
     this.elReaderScroll?.addEventListener('scroll', () => {
