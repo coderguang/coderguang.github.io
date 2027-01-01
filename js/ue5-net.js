@@ -1,7 +1,7 @@
 /**
  * Real-Time Multiplayer Open-World Presence & State-Snapshot Interpolation Client
- * - Production: connects automatically to wss://ws.royalchen.com/ws (override via ?ws=...)
- * - Localhost: connects to ws://127.0.0.1:8786/ws with zero-config BroadcastChannel same-device fallback
+ * - Production: connects automatically to wss://game.royalchen.com/blog (override via ?ws=...)
+ * - Localhost: connects to ws://127.0.0.1:8786/blog with zero-config BroadcastChannel same-device fallback
  * - Silent graceful degradation: if sync server is offline, runs cleanly in solo mode with 0 console errors
  * - 100ms snapshot interpolation + velocity lead for buttery-smooth remote running, jumping & 3D gliding
  */
@@ -32,11 +32,14 @@ function makeLocalId() {
 }
 
 export class UE5WorldNet {
-  constructor({ onOnlineChange } = {}) {
+  constructor({ onOnlineChange, onPeerJoin } = {}) {
     this.onOnlineChange = onOnlineChange;
+    this.onPeerJoin = onPeerJoin;
     this.selfId = makeLocalId();
     this.selfName = `旅人#${this.selfId}`;
     this.selfColor = parseInt(this.selfId, 16) % PEER_PALETTE.length;
+    this._greetedPeerIds = new Set();
+    this._welcomeReceived = false;
 
     // Distinct gentle idle position near South Bridge Overlook for visitors browsing the webpage
     const idleAng = (this.selfColor / PEER_PALETTE.length) * Math.PI * 2 + 0.35;
@@ -77,10 +80,10 @@ export class UE5WorldNet {
       if (override && /^wss?:\/\//i.test(override)) return override;
       const host = window.location.hostname;
       if (host === '127.0.0.1' || host === 'localhost') {
-        return 'ws://127.0.0.1:8786/ws';
+        return 'ws://127.0.0.1:8786/blog';
       }
       if (host.endsWith('royalchen.com')) {
-        return 'wss://ws.royalchen.com/ws';
+        return 'wss://game.royalchen.com/blog';
       }
       return null;
     } catch {
@@ -102,10 +105,13 @@ export class UE5WorldNet {
         const now = performance.now();
         if (msg.t === 'l') {
           this.peers.delete(msg.id);
+          this._greetedPeerIds.delete(String(msg.id));
           this._recomputeOnline();
         } else if (msg.t === 's') {
-          this._upsertPeer(msg, now);
+          const isNew = !this.peers.has(String(msg.id));
+          const peer = this._upsertPeer(msg, now);
           this._recomputeOnline();
+          if (isNew && peer) this._emitPeerJoin(peer);
         }
       };
       window.addEventListener('beforeunload', () => {
@@ -138,29 +144,60 @@ export class UE5WorldNet {
           if (msg.nm) this.selfName = msg.nm;
           if (typeof msg.c === 'number') this.selfColor = msg.c % PEER_PALETTE.length;
           this.peers.clear();
+          this._greetedPeerIds.clear();
           if (Array.isArray(msg.p)) {
             for (const p of msg.p) {
-              if (p.id && p.id !== this.selfId) this._upsertPeer(p, now);
+              if (p.id && p.id !== this.selfId) {
+                this._upsertPeer(p, now);
+                this._greetedPeerIds.add(String(p.id));
+              }
             }
           }
+          this._welcomeReceived = true;
           this.onlineCount = Math.max(1, Number(msg.n) || this.peers.size + 1);
           this._notifyOnline();
+        } else if (msg.t === 'j') {
+          if (msg.id && msg.id !== this.selfId) {
+            const peer = this._upsertPeer({
+              id: msg.id,
+              nm: msg.nm,
+              c: msg.c,
+              x: SPAWN_POS.x,
+              y: sampleWalkableHeight(SPAWN_POS.x, SPAWN_POS.z),
+              z: SPAWN_POS.z,
+              yaw: Math.PI,
+              f: 1,
+            }, now);
+            this.onlineCount = Math.max(1, Number(msg.n) || this.peers.size + 1);
+            this._notifyOnline();
+            if (peer) this._emitPeerJoin(peer);
+          }
         } else if (msg.t === 'u') {
           const seen = new Set();
           if (Array.isArray(msg.p)) {
             for (const p of msg.p) {
               if (!p.id || p.id === this.selfId) continue;
               seen.add(p.id);
-              this._upsertPeer(p, now);
+              const isNew = !this.peers.has(String(p.id));
+              const peer = this._upsertPeer(p, now);
+              if (this._welcomeReceived && isNew && peer) {
+                this._emitPeerJoin(peer);
+              }
             }
           }
           for (const id of [...this.peers.keys()]) {
-            if (!seen.has(id)) this.peers.delete(id);
+            if (!seen.has(id)) {
+              this.peers.delete(id);
+              this._greetedPeerIds.delete(id);
+            }
           }
           this.onlineCount = Math.max(1, Number(msg.n) || this.peers.size + 1);
           this._notifyOnline();
         } else if (msg.t === 'l') {
-          if (msg.id) this.peers.delete(msg.id);
+          if (msg.id) {
+            this.peers.delete(msg.id);
+            this._greetedPeerIds.delete(String(msg.id));
+          }
           this.onlineCount = Math.max(1, Number(msg.n) || this.peers.size + 1);
           this._notifyOnline();
         }
@@ -254,6 +291,18 @@ export class UE5WorldNet {
       peer.boosting = boosting;
       peer.lastUpdateMs = nowMs;
     }
+    return peer;
+  }
+
+  _emitPeerJoin(peer) {
+    if (!peer || !peer.id || this._greetedPeerIds.has(peer.id)) return;
+    this._greetedPeerIds.add(peer.id);
+    this.onPeerJoin?.({
+      id: peer.id,
+      name: peer.name,
+      colorHex: peer.colorHex,
+      online: this.getOnlineCount(),
+    });
   }
 
   _recomputeOnline() {

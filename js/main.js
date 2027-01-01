@@ -25,6 +25,21 @@ function showToast(msg) {
   toastTimer = setTimeout(() => el.classList.remove('show'), 2600);
 }
 
+let hostGreetTimer = null;
+function showHostGreeting({ text, duration = 7.8 } = {}) {
+  const banner = document.getElementById('host-greeting-banner');
+  const txtEl = document.getElementById('host-greeting-text');
+  if (!banner || !txtEl || !text) return;
+  txtEl.textContent = text;
+  banner.classList.add('show');
+  banner.setAttribute('aria-hidden', 'false');
+  clearTimeout(hostGreetTimer);
+  hostGreetTimer = setTimeout(() => {
+    banner.classList.remove('show');
+    banner.setAttribute('aria-hidden', 'true');
+  }, Math.max(3000, duration * 1000));
+}
+
 function renderProjects(filter = 'all') {
   const container = document.getElementById('projects-grid');
   if (!container) return;
@@ -228,20 +243,43 @@ function bootstrap() {
       onCycleTod: () => hud?.cycleTimeOfDay(),
     });
     engine.attachRpg(rpg, rpgHud);
+    rpg.onHostGreet = (payload) => showHostGreeting(payload);
+
     const elOnline = document.getElementById('tel-online');
     const net = new UE5WorldNet({
       onOnlineChange: ({ online }) => {
         if (elOnline) elOnline.textContent = String(online);
       },
+      onPeerJoin: (peer) => {
+        const msg = `嗨，欢迎新朋友 ${peer.name} 来到 royalchen 的个人博客！这里是一个 3D 开放世界 Blog，可以阅读文章或飞跃珠峰，欢迎游玩~`;
+        rpg?.triggerHostGreeting(msg, { duration: 7.5 });
+      },
     });
     engine.attachNet(net);
     engine.start();
+
+    // Blogger NPC greets the arriving visitor right after entering the site
+    setTimeout(() => {
+      rpg?.triggerHostGreeting(
+        '嗨，欢迎来到 royalchen 的个人博客！我是博主本人，这里是一个 3D 开放世界 Blog，收录了 537 篇技术文章与随笔，欢迎游玩~',
+        { duration: 8.5 }
+      );
+    }, 1100);
   } catch (err) {
     console.warn('[UE5Engine] WebGL2 fallback mode active:', err);
     document.body.classList.add('webgl-fallback');
   }
 
   hud = new ViewportHUD({ engine, rpg, rpgHud, sound });
+  document.getElementById('host-greeting-close')?.addEventListener('click', () => {
+    const banner = document.getElementById('host-greeting-banner');
+    banner?.classList.remove('show');
+    banner?.setAttribute('aria-hidden', 'true');
+    clearTimeout(hostGreetTimer);
+  });
+  document.getElementById('host-greeting-rpg')?.addEventListener('click', () => {
+    hud?.toggleRpgMode(true);
+  });
   renderProjects('all');
 
   codex = new CodexReader({

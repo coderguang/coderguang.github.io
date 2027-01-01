@@ -201,6 +201,11 @@ export function computeAvatarMatrices(p, elapsed = 0) {
     armLRx = -0.52; armRRx = -0.42;
     armLRz = 0.28; armRRz = -0.28;
     legLRx = 0.36; legRRx = -0.18;
+  } else if ((p.waveAmount || 0) > 0.01) {
+    const w = clamp(p.waveAmount, 0, 1);
+    const waveOsc = Math.sin(elapsed * 8.6) * 0.44;
+    armRRx = armRRx * (1 - w) + (-2.38) * w;
+    armRRz = armRRz * (1 - w) + (-0.36 + waveOsc) * w;
   }
 
   return {
@@ -251,6 +256,42 @@ export class UE5RpgWorld {
       boostTimer: 0,
       surface: 'stone',
     };
+
+    // Permanent Blogger Host NPC ("博主 · royalchen") standing at Spawn Point to greet every arriving visitor!
+    const npcX = 2.35;
+    const npcZ = 29.8;
+    const npcY = sampleWalkableHeight(npcX, npcZ);
+    const npcBaseYaw = Math.atan2(SPAWN_POS.x - npcX, SPAWN_POS.z - npcZ);
+    this.hostNpc = {
+      id: 'HOST_ROYALCHEN',
+      name: '博主 · royalchen',
+      role: '博客主人',
+      x: npcX,
+      y: npcY,
+      z: npcZ,
+      yaw: npcBaseYaw,
+      baseYaw: npcBaseYaw,
+      speed: 0,
+      grounded: true,
+      gliding: false,
+      gliderOpen: 0,
+      gaitPhase: 0,
+      landSquash: 0,
+      bankRoll: 0,
+      sprintTilt: 0,
+      waveTimer: 0,
+      waveAmount: 0,
+      bubbleText: '',
+      bubbleTimer: 0,
+      chatIdx: 0,
+    };
+    this._hostChatLines = [
+      '嗨，欢迎来到 royalchen 的个人博客！我是博主本人，这里是一个 3D 开放世界 Blog，收录了 537 篇技术文章与随笔，欢迎游玩~',
+      '沿着石桥走向星落湖心岛，靠近发光的水晶石碑按 E 就能直接阅读博客文章，按 R 可随时换一批！',
+      '按 M 打开大地图，可以直接传送到 50m 摘星高台、285m 天际边缘，或者 630m 珠穆朗玛峰顶展开风之翼俯瞰全图！',
+      '顶部显示的是实时在线访客，大家都会一起出现在这个 3D 博客世界里，祝你在本站玩得开心~',
+    ];
+    this.onHostGreet = null;
     this._ringCooldowns = new Map();
 
     // Third-person orbit camera (genshin-style horizon framing showing bridge, lake, island & blue sky)
@@ -542,6 +583,13 @@ export class UE5RpgWorld {
       this.currentZoneId = this._detectZoneId(this.player.x, this.player.z);
       this.zoneDiscoverySeq++;
       this.sound?.playTeleport();
+      if (!this._greetedInRpg) {
+        this._greetedInRpg = true;
+        this.triggerHostGreeting(
+          '嗨，欢迎来到 royalchen 的 3D 个人博客！我就站在出生点旁，这里是一个可以自由漫游的 Blog，靠近水晶按 E 读文章，欢迎游玩~',
+          { duration: 8.0 }
+        );
+      }
     }
   }
 
@@ -594,7 +642,46 @@ export class UE5RpgWorld {
     } else if (this.activeTarget.type === 'shrine') {
       this._spawnResonanceBurst(this.activeTarget.zone.x, this.player.y + 1.2, this.activeTarget.zone.z, 14);
       this.cycleZoneBatch(this.activeTarget.zone.id);
+    } else if (this.activeTarget.type === 'npc') {
+      const npc = this.hostNpc;
+      const line = this._hostChatLines[npc.chatIdx % this._hostChatLines.length];
+      npc.chatIdx++;
+      this._spawnResonanceBurst(npc.x, npc.y + 1.35, npc.z, 14);
+      this.sound?.playCrystalNear?.();
+      this.triggerHostGreeting(line, { isInteractive: true });
     }
+  }
+
+  triggerHostGreeting(text, { duration = 7.5, isInteractive = false } = {}) {
+    const npc = this.hostNpc;
+    if (!npc) return;
+    npc.waveTimer = 4.2;
+    npc.bubbleText = text;
+    npc.bubbleTimer = duration;
+    this.onHostGreet?.({ text, duration, isInteractive, npc });
+  }
+
+  updateHostNpc(dt) {
+    const npc = this.hostNpc;
+    if (!npc) return;
+    if (npc.waveTimer > 0) npc.waveTimer = Math.max(0, npc.waveTimer - dt);
+    if (npc.bubbleTimer > 0) npc.bubbleTimer = Math.max(0, npc.bubbleTimer - dt);
+    const tgtWave = npc.waveTimer > 0 ? 1.0 : 0.0;
+    npc.waveAmount += (tgtWave - npc.waveAmount) * Math.min(1, dt * 8.0);
+    // Gently turn toward the local visitor when nearby at South Bridge Overlook
+    let targetYaw = npc.baseYaw;
+    if (this.active && this.player) {
+      const dx = this.player.x - npc.x;
+      const dz = this.player.z - npc.z;
+      if (dx * dx + dz * dz < 16.0 * 16.0) {
+        targetYaw = Math.atan2(dx, dz);
+      }
+    }
+    npc.yaw += shortestAngleDiff(npc.yaw, targetYaw) * Math.min(1, dt * 5.0);
+  }
+
+  getHostNpcMatrices(elapsed = 0) {
+    return this.hostNpc ? computeAvatarMatrices(this.hostNpc, elapsed) : null;
   }
 
   _spawnResonanceBurst(cx, cy, cz, count = 14) {
@@ -814,6 +901,9 @@ export class UE5RpgWorld {
         const sy = sampleTerrainHeight(RPG_ZONES[i].x, RPG_ZONES[i].z);
         pushOut(RPG_ZONES[i].x, RPG_ZONES[i].z, 2.35, sy - 1.0, sy + 4.2);
       }
+      if (this.hostNpc) {
+        pushOut(this.hostNpc.x, this.hostNpc.z, 0.85, this.hostNpc.y - 0.5, this.hostNpc.y + 2.2);
+      }
 
       const groundY = sampleSupportHeight(p.x, p.z, p.y);
       const wasGrounded = p.grounded;
@@ -999,6 +1089,13 @@ export class UE5RpgWorld {
       if (d < bestDist && dy < 4.2 && m.post) {
         bestDist = d;
         bestTarget = { type: 'post', monolith: m, dist: d };
+      }
+    }
+    if (!bestTarget && this.hostNpc) {
+      const npc = this.hostNpc;
+      const d = Math.hypot(p.x - npc.x, p.z - npc.z);
+      if (d < 4.5 && Math.abs(p.y - npc.y) < 3.5) {
+        bestTarget = { type: 'npc', npc, dist: d };
       }
     }
     if (!bestTarget) {

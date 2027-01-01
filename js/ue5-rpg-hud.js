@@ -109,6 +109,7 @@ export class RpgHud {
     this.elRefreshBtn = document.getElementById('rpg-refresh-btn');
     this.net = null;
     this.peerLabelPool = [];
+    this._hostNpcSlot = null;
 
     // Touch controls
     this.elTouchControls = document.getElementById('rpg-touch-controls');
@@ -145,9 +146,64 @@ export class RpgHud {
     this.net = net;
   }
 
-  syncPeerLabels(remotePeers, viewProj, width, height) {
+  syncPeerLabels(remotePeers, viewProj, width, height, hostNpc = null) {
     if (!this.elPeerLabelsWrap) return;
-    if (!this.rpg?.active || this.photoMode || !remotePeers || remotePeers.length === 0) {
+    if (!this.rpg?.active || this.photoMode) {
+      for (const slot of this.peerLabelPool) slot.el.hidden = true;
+      if (this._hostNpcSlot) this._hostNpcSlot.wrap.hidden = true;
+      return;
+    }
+
+    // Dedicated Spawn-Point Blogger Host NPC Nameplate + Floating Speech Bubble
+    if (hostNpc) {
+      if (!this._hostNpcSlot) {
+        const wrap = document.createElement('div');
+        wrap.className = 'rpg-host-wrap';
+        wrap.hidden = true;
+        wrap.innerHTML =
+          '<div class="rpg-host-bubble" hidden></div>' +
+          '<div class="rpg-peer-tag is-host">' +
+          '<span class="host-crown">★</span>' +
+          '<span class="peer-name">博主 · royalchen</span>' +
+          '<span class="peer-state">博客主人</span>' +
+          '</div>';
+        this.elPeerLabelsWrap.appendChild(wrap);
+        this._hostNpcSlot = {
+          wrap,
+          bubble: wrap.querySelector('.rpg-host-bubble'),
+        };
+      }
+      const px0 = this.rpg.player.x, py0 = this.rpg.player.y, pz0 = this.rpg.player.z;
+      const dHost = Math.hypot(hostNpc.x - px0, hostNpc.y - py0, hostNpc.z - pz0);
+      let showHost = false;
+      if (dHost <= 95.0) {
+        const wx = hostNpc.x, wy = hostNpc.y + 2.18, wz = hostNpc.z;
+        const cx = viewProj[0] * wx + viewProj[4] * wy + viewProj[8] * wz + viewProj[12];
+        const cy = viewProj[1] * wx + viewProj[5] * wy + viewProj[9] * wz + viewProj[13];
+        const cw = viewProj[3] * wx + viewProj[7] * wy + viewProj[11] * wz + viewProj[15];
+        if (cw > 0.1) {
+          const ndcX = cx / cw, ndcY = cy / cw;
+          if (ndcX >= -1.05 && ndcX <= 1.05 && ndcY >= -1.05 && ndcY <= 1.05) {
+            const sx = Math.max(96, Math.min(width - 96, (ndcX * 0.5 + 0.5) * width));
+            const sy = Math.max(82, Math.min(height - 54, (-ndcY * 0.5 + 0.5) * height));
+            this._hostNpcSlot.wrap.hidden = false;
+            this._hostNpcSlot.wrap.style.left = `${sx.toFixed(1)}px`;
+            this._hostNpcSlot.wrap.style.top = `${sy.toFixed(1)}px`;
+            const hasBubble = hostNpc.bubbleTimer > 0 && Boolean(hostNpc.bubbleText);
+            this._hostNpcSlot.bubble.hidden = !hasBubble;
+            if (hasBubble && this._hostNpcSlot.bubble.textContent !== hostNpc.bubbleText) {
+              this._hostNpcSlot.bubble.textContent = hostNpc.bubbleText;
+            }
+            showHost = true;
+          }
+        }
+      }
+      if (!showHost) this._hostNpcSlot.wrap.hidden = true;
+    } else if (this._hostNpcSlot) {
+      this._hostNpcSlot.wrap.hidden = true;
+    }
+
+    if (!remotePeers || remotePeers.length === 0) {
       for (const slot of this.peerLabelPool) slot.el.hidden = true;
       return;
     }
@@ -610,7 +666,18 @@ export class RpgHud {
       ctx.arc(cx + m.x * scale, cy + m.z * scale, 3.6, 0, Math.PI * 2);
       ctx.fill();
     }
-    // Draw Remote Online Visitors on large Interactive World Map!
+    // Draw Spawn-Point Blogger Host NPC (gold ring) + Remote Online Visitors on large Interactive World Map!
+    if (this.rpg.hostNpc) {
+      const hx = cx + this.rpg.hostNpc.x * scale;
+      const hy = cy + this.rpg.hostNpc.z * scale;
+      ctx.fillStyle = '#fbbf24';
+      ctx.strokeStyle = '#fffbeb';
+      ctx.lineWidth = 2.0;
+      ctx.beginPath();
+      ctx.arc(hx, hy, 5.6, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+    }
     const mapPeers = this.net ? this.net.getAllPeersForMap() : [];
     for (const rp of mapPeers) {
       const rx = cx + rp.x * scale;
@@ -752,7 +819,9 @@ export class RpgHud {
     const key = t
       ? t.type === 'post'
         ? `p:${t.monolith.post?.slug}:${rpg.exploredSlugs.has(t.monolith.post?.slug)}`
-        : `s:${t.zone.id}:${rpg.zoneBatch[t.zone.id]}`
+        : t.type === 'npc'
+          ? `npc:${t.npc?.id}`
+          : `s:${t.zone.id}:${rpg.zoneBatch[t.zone.id]}`
       : '';
     if (key === this._lastTargetKey) return;
     this._lastTargetKey = key;
@@ -788,6 +857,15 @@ export class RpgHud {
       }
       if (this.elPromptTitle) this.elPromptTitle.textContent = `共鸣 ${z.name} 的下一批文章`;
       if (this.elPromptCta) this.elPromptCta.textContent = '换一批 ↵';
+    } else if (t.type === 'npc') {
+      if (this.elPromptCat) this.elPromptCat.textContent = '博主本人';
+      if (this.elPromptDate) this.elPromptDate.textContent = '出生点向导';
+      if (this.elPromptStatus) {
+        this.elPromptStatus.textContent = '可对话';
+        this.elPromptStatus.classList.remove('is-read');
+      }
+      if (this.elPromptTitle) this.elPromptTitle.textContent = '与 博主 · royalchen 打招呼';
+      if (this.elPromptCta) this.elPromptCta.textContent = '对话 ↵';
     }
 
     this.elPrompt?.classList.add('visible');
@@ -904,7 +982,18 @@ export class RpgHud {
       ctx.fill();
     }
 
-    // Remote Online Visitors on Circular Minimap!
+    // Spawn-Point Blogger Host NPC (warm gold dot) + Remote Online Visitors on Circular Minimap!
+    if (rpg.hostNpc) {
+      const hx = cx + rpg.hostNpc.x * scale;
+      const hy = cy + rpg.hostNpc.z * scale;
+      ctx.fillStyle = '#fbbf24';
+      ctx.strokeStyle = '#fffbeb';
+      ctx.lineWidth = 1.4;
+      ctx.beginPath();
+      ctx.arc(hx, hy, 4.0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+    }
     const miniPeers = this.net ? this.net.getAllPeersForMap() : [];
     for (const rp of miniPeers) {
       const rx = cx + rp.x * scale;

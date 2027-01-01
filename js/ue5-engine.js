@@ -814,6 +814,7 @@ export class UE5Engine {
     }
 
     this._updateCamera(dt, elapsed);
+    this.rpg?.updateHostNpc?.(dt);
     this.net?.update(dt, elapsed, this.rpg);
 
     const gl = this.gl;
@@ -845,10 +846,20 @@ export class UE5Engine {
     mat4RotateZ(mBoat, mBoat, Math.cos(elapsed * 1.35) * 0.045);
 
     const pMats = this.rpg?.active ? this.rpg.getCharacterMatrices(elapsed) : null;
+    const hostNpc = this.rpg?.hostNpc || null;
     const remotePeers = this.net ? this.net.getRemotePeers(this.cameraPos, 48) : [];
     const allAvatars = [];
     if (pMats) {
       allAvatars.push({ mats: pMats, speed: this.rpg.player.speed, isLocal: true });
+    }
+    if (hostNpc) {
+      allAvatars.push({
+        mats: this.rpg.getHostNpcMatrices(elapsed),
+        speed: 0,
+        isLocal: false,
+        isHostNpc: true,
+        peer: hostNpc,
+      });
     }
     for (let i = 0; i < remotePeers.length; i++) {
       const rp = remotePeers[i];
@@ -859,7 +870,7 @@ export class UE5Engine {
         peer: rp,
       });
     }
-    this.rpgHud?.syncPeerLabels?.(remotePeers, this.viewProj, window.innerWidth, window.innerHeight);
+    this.rpgHud?.syncPeerLabels?.(remotePeers, this.viewProj, window.innerWidth, window.innerHeight, hostNpc);
     const broadCount = Math.max(1, Math.floor(this.instBroadleaf.count * preset.treeRatio));
     const pineCount = Math.max(1, Math.floor(this.instPine.count * preset.treeRatio));
 
@@ -1200,6 +1211,12 @@ export class UE5Engine {
         gl.uniform3fv(this.progShadow.u.uShadowPos, sh.pos);
         gl.uniform1f(this.progShadow.u.uShadowScale, sh.scale);
         gl.uniform1f(this.progShadow.u.uShadowAlpha, sh.alpha);
+        gl.drawArrays(gl.TRIANGLES, 0, 6);
+      }
+      if (hostNpc) {
+        gl.uniform3fv(this.progShadow.u.uShadowPos, [hostNpc.x, hostNpc.y + 0.04, hostNpc.z]);
+        gl.uniform1f(this.progShadow.u.uShadowScale, 0.95);
+        gl.uniform1f(this.progShadow.u.uShadowAlpha, 0.55);
         gl.drawArrays(gl.TRIANGLES, 0, 6);
       }
       for (let i = 0; i < remotePeers.length; i++) {
