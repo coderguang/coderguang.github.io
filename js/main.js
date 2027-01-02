@@ -12,6 +12,7 @@ import { CommandPalette } from './ue5-cmd.js';
 import { PROFILE, PROJECTS } from './ue5-profile.js';
 import { BlogApi } from './ue5-blog-api.js';
 import { WorldChatPanel, BuildAvatar, GH_MARK_SVG } from './ue5-chat.js';
+import { CommentSection } from './ue5-comments.js';
 
 function escapeHtml(s) {
   return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
@@ -361,8 +362,28 @@ function bootstrap() {
   hud = new ViewportHUD({ engine, rpg, rpgHud, sound, onRpgToggle: (active) => chat.setRpgActive(active) });
   renderProjects('all');
 
-  // Blog service boot: identity -> (only when reachable) stats + REST chat history fallback
+  // Blog service boot: identity -> (only when reachable) stats + guestbook + REST chat history fallback
   const renderNavAuth = initNavAuth(api, { onLoggedOut: () => net?.Reconnect() });
+  const guestbookCard = document.getElementById('guestbook-card');
+  const guestbook = new CommentSection({
+    api,
+    el: document.getElementById('guestbook-comments'),
+    notify: showToast,
+    labels: {
+      title: '留言列表',
+      subtitle: '使用 GitHub 账号登录 · 欢迎交流技术、游戏开发或随便聊聊',
+      loginLabel: '使用 GitHub 登录后留言',
+      placeholder: '在这里给博主留言…（2～1000 字，Ctrl + Enter 发送）',
+      submitLabel: '发表留言',
+      moreLabel: '加载更多留言',
+      emptyText: '还没有留言，来写下第一条吧～',
+      loadingText: '正在加载留言…',
+      offlineText: '留言板服务暂时无法连接',
+      okText: '留言发表成功',
+      pendingText: '留言已提交，待博主审核后显示',
+    },
+  });
+  let guestbookLoaded = false;
   let restChatTimer = null;
   function refreshBlogData() {
     api.GetMe().then(() => {
@@ -370,6 +391,11 @@ function bootstrap() {
       chat.setConnected(Boolean(net?.isConnected()));
       if (api.available !== true) return;
       api.FetchStats();
+      if (!guestbookLoaded && guestbookCard) {
+        guestbookLoaded = true;
+        guestbookCard.hidden = false;
+        guestbook.load('guestbook');
+      }
       clearTimeout(restChatTimer);
       restChatTimer = setTimeout(() => {
         if (!net?.isConnected()) chat.loadRecentViaRest();

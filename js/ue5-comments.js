@@ -35,8 +35,8 @@ function postErrorText(res) {
 
 const SKELETON = `
   <div class="rc-head">
-    <h3 class="rc-title">评论 <span class="rc-count" data-rc="count"></span></h3>
-    <span class="rc-sub">使用 GitHub 账号登录 · 友善交流</span>
+    <h3 class="rc-title"><span data-rc="title">评论</span> <span class="rc-count" data-rc="count"></span></h3>
+    <span class="rc-sub" data-rc="sub">使用 GitHub 账号登录 · 友善交流</span>
   </div>
   <div class="rc-composer" data-rc="composer">
     <button type="button" class="rc-login-btn" data-rc="login"></button>
@@ -63,11 +63,25 @@ const SKELETON = `
 `;
 
 export class CommentSection {
-  constructor({ api, el, notify, onCountChange = null }) {
+  constructor({ api, el, notify, onCountChange = null, labels = null }) {
     this.api = api;
     this.el = el;
     this.notify = notify;
     this.onCountChange = onCountChange;
+    this.labels = {
+      title: '评论',
+      subtitle: '使用 GitHub 账号登录 · 友善交流',
+      loginLabel: '使用 GitHub 登录后评论',
+      placeholder: `写下你的想法…（${MIN_LEN}～${MAX_LEN} 字，Ctrl + Enter 发送）`,
+      submitLabel: '发表评论',
+      moreLabel: '加载更多评论',
+      emptyText: '还没有评论，来抢沙发吧～',
+      loadingText: '正在加载评论…',
+      offlineText: '评论服务暂时无法连接',
+      okText: '评论发表成功',
+      pendingText: '评论已提交，待博主审核后显示',
+      ...(labels || {}),
+    };
     this.slug = null;
     this.total = 0;
     this.cursor = null;
@@ -80,6 +94,8 @@ export class CommentSection {
 
     this.el.innerHTML = SKELETON;
     const q = (k) => this.el.querySelector(`[data-rc="${k}"]`);
+    this.elTitle = q('title');
+    this.elSub = q('sub');
     this.elCount = q('count');
     this.elLogin = q('login');
     this.elForm = q('form');
@@ -94,7 +110,16 @@ export class CommentSection {
     this.elList = q('list');
     this.elState = q('state');
     this.elMore = q('more');
-    this.elLogin.innerHTML = `${GH_MARK_SVG}<span>使用 GitHub 登录后评论</span>`;
+    if (this.elTitle) this.elTitle.textContent = this.labels.title;
+    if (this.elSub) this.elSub.textContent = this.labels.subtitle;
+    if (this.elTextarea) {
+      this.elTextarea.placeholder = this.labels.placeholder;
+      this.elTextarea.setAttribute('aria-label', `${this.labels.title}内容`);
+    }
+    if (this.elSubmit) this.elSubmit.textContent = this.labels.submitLabel;
+    if (this.elMore) this.elMore.textContent = this.labels.moreLabel;
+    this.elLogin.innerHTML = `${GH_MARK_SVG}<span></span>`;
+    this.elLogin.querySelector('span').textContent = this.labels.loginLabel;
 
     this._bindEvents();
     this.api?.onMeChange(() => this._renderComposer());
@@ -126,11 +151,11 @@ export class CommentSection {
     this._syncCounter();
     this._renderComposer();
     this._setCount(null);
-    this._setState('正在加载评论…');
+    this._setState(this.labels.loadingText);
     const data = await this.api.ListComments(slug, '', PAGE_SIZE);
     if (token !== this._token) return;
     if (!data) {
-      this._setState('评论服务暂时无法连接', true);
+      this._setState(this.labels.offlineText, true);
       this._renderComposer();
       return;
     }
@@ -181,7 +206,7 @@ export class CommentSection {
 
   _syncEmpty() {
     const has = this.elList && this.elList.children.length > 0;
-    this._setState(has ? '' : '还没有评论，来抢沙发吧～');
+    this._setState(has ? '' : this.labels.emptyText);
   }
 
   _buildItem(c, isReply) {
@@ -320,7 +345,7 @@ export class CommentSection {
     this.loading = false;
     if (this.elMore) {
       this.elMore.disabled = false;
-      this.elMore.textContent = '加载更多评论';
+      this.elMore.textContent = this.labels.moreLabel;
     }
     if (!data) {
       this.notify?.('评论加载失败，请稍后重试');
@@ -355,10 +380,10 @@ export class CommentSection {
     this._setReplyTo(null);
     this._syncCounter();
     if (res.data?.pending) {
-      this._setStatus('评论已提交，待博主审核后显示', 'pending');
+      this._setStatus(this.labels.pendingText, 'pending');
       return;
     }
-    this._setStatus('评论发表成功', 'ok');
+    this._setStatus(this.labels.okText, 'ok');
     const c = res.data?.comment;
     if (c) {
       if (parent) {
