@@ -7,7 +7,7 @@
   <meta name="description" content="游戏界的一枚码农 — 专注游戏服务器开发" />
   <meta name="theme-color" content="#06090f" />
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Cpolygon points='32,3 58,18 58,46 32,61 6,46 6,18' fill='%23070b12' stroke='%2338bdf8' stroke-width='3'/%3E%3Ctext x='32' y='40' text-anchor='middle' font-family='monospace' font-weight='700' font-size='26' fill='%23f59e0b'%3ER%3C/text%3E%3C/svg%3E" />
-  <link rel="stylesheet" href="./css/ue5.css?v=v36" />
+  <link rel="stylesheet" href="./css/ue5.css?v=v37" />
 </head>
 <body>
   <!-- Boot Splash -->
@@ -573,12 +573,12 @@
       </div>
       <div class="wc-hint" id="wc-hint" role="alert" hidden></div>
       <div class="wc-compose">
-        <button type="button" class="wc-login-btn" id="wc-login-btn" hidden>GitHub 登录后发言</button>
         <form class="wc-form" id="wc-form" autocomplete="off" hidden>
-          <input type="text" id="wc-input" class="wc-input" maxlength="200" enterkeyhint="send" aria-label="输入聊天消息" placeholder="说点什么…（Enter 发送）" />
+          <input type="text" id="wc-input" class="wc-input" maxlength="200" enterkeyhint="send" aria-label="输入聊天消息" placeholder="以游客身份说点什么…（Enter 发送）" />
           <span class="wc-counter" id="wc-counter">0/200</span>
           <button type="submit" class="wc-send" id="wc-send" disabled>发送</button>
         </form>
+        <button type="button" class="wc-login-btn" id="wc-login-btn" hidden>GitHub 登录（显示头像）</button>
         <div class="wc-offline" id="wc-offline" hidden></div>
       </div>
     </div>
