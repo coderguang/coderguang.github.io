@@ -9,7 +9,9 @@ import { BuildAvatar, GH_MARK_SVG, ForceBlur } from './ue5-chat.js';
 
 const MIN_LEN = 2;
 const MAX_LEN = 1000;
+const NICK_MAX_LEN = 24;
 const PAGE_SIZE = 20;
+const GUEST_NICK_KEY = 'royalchen_guest_nick';
 
 const POST_ERROR_TEXT = {
   login_required: '登录状态已失效，请重新登录后再评论',
@@ -36,11 +38,15 @@ function postErrorText(res) {
 const SKELETON = `
   <div class="rc-head">
     <h3 class="rc-title"><span data-rc="title">评论</span> <span class="rc-count" data-rc="count"></span></h3>
-    <span class="rc-sub" data-rc="sub">使用 GitHub 账号登录 · 友善交流</span>
+    <span class="rc-sub" data-rc="sub">支持游客直接交流 · 也可使用 GitHub 登录显示头像</span>
   </div>
   <div class="rc-composer" data-rc="composer">
-    <button type="button" class="rc-login-btn" data-rc="login"></button>
     <form class="rc-form" data-rc="form" hidden>
+      <div class="rc-guest-bar" data-rc="guestBar" hidden>
+        <input type="text" class="rc-nick-input" data-rc="nickname" maxlength="${NICK_MAX_LEN}" autocomplete="nickname"
+          aria-label="游客昵称" placeholder="游客昵称（选填，留空显示为 旅人#XXXX）" />
+        <button type="button" class="rc-gh-inline" data-rc="login"></button>
+      </div>
       <div class="rc-reply-to" data-rc="replyTo" hidden>
         <span data-rc="replyLabel"></span>
         <button type="button" class="rc-link-btn" data-rc="replyCancel">取消回复</button>
@@ -70,8 +76,8 @@ export class CommentSection {
     this.onCountChange = onCountChange;
     this.labels = {
       title: '评论',
-      subtitle: '使用 GitHub 账号登录 · 友善交流',
-      loginLabel: '使用 GitHub 登录后评论',
+      subtitle: '支持游客直接交流 · 也可使用 GitHub 登录显示头像',
+      loginLabel: 'GitHub 登录',
       placeholder: `写下你的想法…（${MIN_LEN}～${MAX_LEN} 字，Ctrl + Enter 发送）`,
       submitLabel: '发表评论',
       moreLabel: '加载更多评论',
@@ -97,6 +103,8 @@ export class CommentSection {
     this.elTitle = q('title');
     this.elSub = q('sub');
     this.elCount = q('count');
+    this.elGuestBar = q('guestBar');
+    this.elNickname = q('nickname');
     this.elLogin = q('login');
     this.elForm = q('form');
     this.elReplyTo = q('replyTo');
@@ -118,6 +126,11 @@ export class CommentSection {
     }
     if (this.elSubmit) this.elSubmit.textContent = this.labels.submitLabel;
     if (this.elMore) this.elMore.textContent = this.labels.moreLabel;
+    if (this.elNickname) {
+      try {
+        this.elNickname.value = (localStorage.getItem(GUEST_NICK_KEY) || '').slice(0, NICK_MAX_LEN);
+      } catch {}
+    }
     this.elLogin.innerHTML = `${GH_MARK_SVG}<span></span>`;
     this.elLogin.querySelector('span').textContent = this.labels.loginLabel;
 
@@ -223,8 +236,9 @@ export class CommentSection {
 
     const meta = document.createElement('div');
     meta.className = 'rc-meta';
+    const isGithubUser = c.role !== 'guest' && String(c.uid || '').startsWith('gh_');
     let nameEl;
-    if (/^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})$/.test(login)) {
+    if (isGithubUser && /^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})$/.test(login)) {
       nameEl = document.createElement('a');
       nameEl.href = `https://github.com/${encodeURIComponent(login)}`;
       nameEl.target = '_blank';
@@ -239,6 +253,11 @@ export class CommentSection {
       const badge = document.createElement('span');
       badge.className = 'rc-admin-badge';
       badge.textContent = '博主';
+      meta.appendChild(badge);
+    } else if (c.role === 'guest') {
+      const badge = document.createElement('span');
+      badge.className = 'rc-guest-badge';
+      badge.textContent = '游客';
       meta.appendChild(badge);
     }
     const time = document.createElement('time');
@@ -297,13 +316,18 @@ export class CommentSection {
     const loggedIn = Boolean(this.api?.me);
     const reachable = this.api?.available !== false;
     this.el.classList.toggle('is-admin', Boolean(this.api?.isAdmin()));
+    if (this.elForm) this.elForm.hidden = !reachable;
+    if (this.elGuestBar) this.elGuestBar.hidden = loggedIn || !reachable;
     if (this.elLogin) this.elLogin.hidden = loggedIn || !reachable;
-    if (this.elForm) this.elForm.hidden = !loggedIn;
-    if (loggedIn && this.elMeAvatar) {
+    if (this.elMeAvatar) {
       this.elMeAvatar.textContent = '';
-      this.elMeAvatar.appendChild(BuildAvatar(this.api.me.avatar, this.api.me.login, 'rc-avatar'));
+      if (loggedIn) {
+        this.elMeAvatar.appendChild(BuildAvatar(this.api.me.avatar, this.api.me.login, 'rc-avatar'));
+      } else {
+        const nick = this.elNickname?.value.trim() || '游';
+        this.elMeAvatar.appendChild(BuildAvatar('', nick, 'rc-avatar'));
+      }
     }
-    if (!loggedIn) this._setReplyTo(null);
     this._syncCounter();
   }
 
@@ -364,10 +388,14 @@ export class CommentSection {
     const slug = this.slug;
     const token = this._token;
     const parent = this.replyTo;
+    const nickname = this.api?.me ? '' : (this.elNickname?.value || '').trim().slice(0, NICK_MAX_LEN);
+    if (!this.api?.me && this.elNickname) {
+      try { localStorage.setItem(GUEST_NICK_KEY, nickname); } catch {}
+    }
     this.sending = true;
     this._setStatus('发送中…', 'busy');
     this._syncCounter();
-    const res = await this.api.PostComment(slug, content, parent ? parent.id : '');
+    const res = await this.api.PostComment(slug, content, parent ? parent.id : '', nickname);
     this.sending = false;
     if (token !== this._token) return;
     if (!res.ok) {
@@ -439,6 +467,12 @@ export class CommentSection {
       e.preventDefault();
       this._submit();
     });
+    this.elNickname?.addEventListener('input', () => {
+      if (!this.api?.me) {
+        try { localStorage.setItem(GUEST_NICK_KEY, this.elNickname.value.trim().slice(0, NICK_MAX_LEN)); } catch {}
+        this._renderComposer();
+      }
+    });
     this.elTextarea?.addEventListener('input', () => {
       this._syncCounter();
       if (this.elStatus?.classList.contains('is-error') || this.elStatus?.classList.contains('is-ok')) this._setStatus('');
@@ -461,10 +495,6 @@ export class CommentSection {
       }
       const replyBtn = e.target.closest('[data-rc-reply]');
       if (replyBtn) {
-        if (!this.api?.me) {
-          this.api?.Login();
-          return;
-        }
         const login = replyBtn.dataset.rcReplyLogin || '';
         this._setReplyTo({ id: replyBtn.dataset.rcReply, login });
         if (replyBtn.dataset.rcMention === '1' && this.elTextarea && !this.elTextarea.value.startsWith(`@${login}`)) {

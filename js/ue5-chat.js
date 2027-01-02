@@ -148,7 +148,7 @@ export class WorldChatPanel {
     this._setCollapsed(collapsed, false);
 
     if (this.elLoginBtn) {
-      this.elLoginBtn.innerHTML = `${GH_MARK_SVG}<span>GitHub 登录后发言</span>`;
+      this.elLoginBtn.innerHTML = `${GH_MARK_SVG}<span>GitHub 登录（显示头像 · 查看更多历史）</span>`;
     }
     if (this.elInput) this.elInput.maxLength = MAX_LEN;
 
@@ -211,7 +211,9 @@ export class WorldChatPanel {
     this._insertMessage(msg);
     this._trim();
     this._renderEmpty();
-    const mine = this.api?.me && msg.uid === this.api.me.uid;
+    const mine =
+      (this.api?.me && msg.uid === this.api.me.uid) ||
+      (!this.api?.me && this.net?.myName && msg.login === this.net.myName);
     if (this._collapsed) {
       this.unread++;
       this._renderUnread();
@@ -265,7 +267,7 @@ export class WorldChatPanel {
       uid: String(msg.uid || ''),
       login: String(msg.login || '旅人'),
       avatar: msg.avatar,
-      role: msg.role === 'admin' ? 'admin' : 'user',
+      role: msg.role === 'admin' ? 'admin' : msg.role === 'guest' ? 'guest' : 'user',
       text: String(msg.text || ''),
       ts: Number(msg.ts) || Date.now(),
     };
@@ -286,7 +288,13 @@ export class WorldChatPanel {
     row.className = 'wc-msg';
     row.dataset.id = m.id;
     if (m.role === 'admin') row.classList.add('is-admin');
-    if (this.api?.me && m.uid === this.api.me.uid) row.classList.add('is-self');
+    if (m.role === 'guest') row.classList.add('is-guest');
+    if (
+      (this.api?.me && m.uid === this.api.me.uid) ||
+      (!this.api?.me && this.net?.myName && m.login === this.net.myName)
+    ) {
+      row.classList.add('is-self');
+    }
 
     row.appendChild(BuildAvatar(m.avatar, m.login, 'wc-avatar'));
     const main = document.createElement('div');
@@ -366,17 +374,21 @@ export class WorldChatPanel {
     this.elRoot.classList.toggle('is-logged-in', loggedIn);
     this.elRoot.classList.toggle('is-admin', Boolean(this.api?.isAdmin()));
     this.elRoot.classList.toggle('is-online', online);
-    if (this.elLoginBtn) this.elLoginBtn.hidden = !enabled || loggedIn || this.api?.available === false;
-    if (this.elForm) this.elForm.hidden = !loggedIn;
+    if (this.elForm) this.elForm.hidden = !online;
+    if (this.elLoginBtn) this.elLoginBtn.hidden = !enabled || loggedIn || this.api?.available !== true;
     if (this.elInput) {
       this.elInput.disabled = !online;
-      this.elInput.placeholder = online ? '说点什么…（Enter 发送）' : '聊天服务连接中…';
+      this.elInput.placeholder = online
+        ? loggedIn
+          ? '说点什么…（Enter 发送）'
+          : '以游客身份说点什么…（Enter 发送）'
+        : '聊天服务连接中…';
     }
     if (this.elSend) this.elSend.disabled = !online || !this.elInput?.value.trim();
     if (this.elOffline) {
-      const showOffline = !loggedIn && (!enabled || this.api?.available === false) && !online;
+      const showOffline = !online;
       this.elOffline.hidden = !showOffline;
-      this.elOffline.textContent = enabled ? '聊天服务暂不可用，稍后自动重连' : '聊天服务未开启';
+      this.elOffline.textContent = enabled ? '聊天服务连接中，稍后自动重连' : '聊天服务未开启';
     }
   }
 
@@ -480,15 +492,11 @@ export class WorldChatPanel {
   _send() {
     if (!this.elInput) return;
     const text = this.elInput.value.replace(/[\r\n\t]+/g, ' ').trim();
-    if (!text) {
-      this._showHint(CHAT_ERROR_TEXT.empty, 'error');
-      return;
-    }
-    if (!this.api?.me) {
-      this._showHint(CHAT_ERROR_TEXT.login_required, 'error');
-      return;
-    }
     const now = performance.now();
+    if (!text) {
+      if (now - this._lastSendAt >= 400) this._showHint(CHAT_ERROR_TEXT.empty, 'error');
+      return;
+    }
     if (now - this._lastSendAt < SEND_COOLDOWN_MS) {
       this._showHint(chatErrorText('rate_limited', (SEND_COOLDOWN_MS - (now - this._lastSendAt)) / 1000), 'error');
       return;
@@ -520,13 +528,9 @@ export class WorldChatPanel {
 
   focusInput() {
     if (this._collapsed) this._setCollapsed(false);
-    if (this.api?.me && this.elInput && !this.elInput.disabled) {
+    if (this.elInput && !this.elInput.disabled && !this.elForm?.hidden) {
       this.elInput.focus();
       return true;
-    }
-    if (!this.api?.me && this.api?.enabled && this.api?.available !== false) {
-      this._showHint('使用 GitHub 登录后即可在世界频道发言', 'info');
-      this.elLoginBtn?.focus();
     }
     return false;
   }

@@ -396,10 +396,11 @@ export class BlogApi {
   }
 
   /** POST /comments → { ok, data: { comment, pending }, code, msg, retryAfter } */
-  async PostComment(slug, content, parentId = '') {
-    const res = await this._request('POST', '/comments', {
-      body: { slug, content: String(content || ''), parent_id: parentId || '' },
-    });
+  async PostComment(slug, content, parentId = '', nickname = '') {
+    const body = { slug, content: String(content || ''), parent_id: parentId || '' };
+    const cleanNick = String(nickname || '').trim();
+    if (cleanNick) body.nickname = cleanNick;
+    const res = await this._request('POST', '/comments', { body });
     if (res.ok && res.data && !res.data.pending) {
       const stat = this.getPostStat(slug);
       if (stat) this._patchStat(slug, { comments: stat.comments + 1 });

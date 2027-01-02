@@ -371,8 +371,8 @@ function bootstrap() {
     notify: showToast,
     labels: {
       title: '留言列表',
-      subtitle: '使用 GitHub 账号登录 · 欢迎交流技术、游戏开发或随便聊聊',
-      loginLabel: '使用 GitHub 登录后留言',
+      subtitle: '支持游客直接留言 · 也可使用 GitHub 登录显示头像',
+      loginLabel: 'GitHub 登录',
       placeholder: '在这里给博主留言…（2～1000 字，Ctrl + Enter 发送）',
       submitLabel: '发表留言',
       moreLabel: '加载更多留言',
