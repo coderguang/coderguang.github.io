@@ -80,6 +80,36 @@ export function FormatShortTime(ts, { yearAware = false } = {}) {
   return `${p.mo}-${p.d} ${p.h}:${p.mi}`;
 }
 
+/**
+ * Resolve current real-time FX cycle in Beijing time (UTC+8), matching blog backend rules:
+ * - 05:00-08:59 -> dawn (晨曦)
+ * - 09:00-16:59 -> noon (晴昼)
+ * - 17:00-19:59 -> golden (落日)
+ * - 20:00-04:59 -> starlight (星夜, 00:00-04:59 stays in previous day's starlight cycle!)
+ */
+export function GetBeijingTodCycle(nowMs = Date.now()) {
+  const bjt = new Date(Number(nowMs) + BEIJING_OFFSET_MS);
+  const hour = bjt.getUTCHours();
+  const p2 = (x) => String(x).padStart(2, '0');
+  const fmtDay = (dt) => `${dt.getUTCFullYear()}-${p2(dt.getUTCMonth() + 1)}-${p2(dt.getUTCDate())}`;
+
+  if (hour >= 5 && hour < 9) {
+    const day = fmtDay(bjt);
+    return { preset: 'dawn', cycleId: `${day}:dawn`, label: '晨曦', rangeLabel: '05:00-09:00' };
+  }
+  if (hour >= 9 && hour < 17) {
+    const day = fmtDay(bjt);
+    return { preset: 'noon', cycleId: `${day}:noon`, label: '晴昼', rangeLabel: '09:00-17:00' };
+  }
+  if (hour >= 17 && hour < 20) {
+    const day = fmtDay(bjt);
+    return { preset: 'golden', cycleId: `${day}:golden`, label: '落日', rangeLabel: '17:00-20:00' };
+  }
+  const cycleDt = hour < 5 ? new Date(bjt.getTime() - 24 * 3600 * 1000) : bjt;
+  const day = fmtDay(cycleDt);
+  return { preset: 'starlight', cycleId: `${day}:starlight`, label: '星夜', rangeLabel: '20:00-05:00' };
+}
+
 function makeVisitorId() {
   const arr = new Uint8Array(16);
   try {
@@ -451,5 +481,38 @@ export class BlogApi {
     const res = await this._request('GET', '/chat/recent', { query: { limit, before }, cache: 'no-store' });
     if (!res.ok || !res.data) return null;
     return Array.isArray(res.data.items) ? res.data.items : [];
+  }
+
+  // ---------------------------------------------------------------- NPC likes & synced real-time FX
+
+  /** GET /npc/likes?npc=<id> → { npc, likes } | null */
+  async GetNpcLikes(npcId = 'everest_mc_kid') {
+    const res = await this._request('GET', '/npc/likes', { query: { npc: npcId }, cache: 'no-store' });
+    if (!res.ok || !res.data) return null;
+    return {
+      npc: String(res.data.npc || npcId),
+      likes: Math.max(0, Math.floor(Number(res.data.likes) || 0)),
+    };
+  }
+
+  /** POST /npc/like { npc, visitor_id } → { ok, data: { npc, likes }, code, retryAfter } */
+  async LikeNpc(npcId = 'everest_mc_kid') {
+    return this._request('POST', '/npc/like', {
+      body: { npc: String(npcId || 'everest_mc_kid'), visitor_id: this.visitorId },
+    });
+  }
+
+  /** GET /fx → { preset, mode, cycle_id, auto_preset, updated_by, updated_at } | null */
+  async GetFxState() {
+    const res = await this._request('GET', '/fx', { cache: 'no-store' });
+    if (!res.ok || !res.data || typeof res.data.preset !== 'string') return null;
+    return res.data;
+  }
+
+  /** POST /fx { preset, visitor_id } → { ok, data, code, retryAfter } */
+  async SwitchFx(preset) {
+    return this._request('POST', '/fx', {
+      body: { preset: String(preset || ''), visitor_id: this.visitorId },
+    });
   }
 }

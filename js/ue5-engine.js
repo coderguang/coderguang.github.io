@@ -25,7 +25,7 @@ import {
   SHADOW_VERT, SHADOW_FRAG, TRAIL_VERT, TRAIL_FRAG,
   WILDLIFE_VERT, WILDLIFE_FRAG, KOI_VERT, KOI_FRAG,
   NIAGARA_VERT, NIAGARA_FRAG, BRIGHTPASS_FRAG, BLUR_FRAG, COMPOSITE_FRAG, FXAA_FRAG,
-} from './ue5-shaders.js';
+} from './ue5-shaders.js?v=v39';
 
 import {
   WATER_Y, getWindmillHub, getBoatAnchor, sampleSupportHeight,
@@ -36,10 +36,10 @@ import {
   buildGrassMesh, buildGrassInstances,
   buildWildlifeMesh, buildWildlifeInstances, buildKoiMesh, buildKoiInstances,
   buildServerCore, buildGyroRing, buildOrbitalShards, buildClusterSatellites,
-  buildCharacterRig, buildMonolithMesh, buildSkyBeamMesh, buildUpdraftsMesh, buildRainbowAndShaftsMesh, buildContactShadowMesh,
+  buildCharacterRig, buildMinecraftNpcRig, buildMonolithMesh, buildSkyBeamMesh, buildUpdraftsMesh, buildRainbowAndShaftsMesh, buildContactShadowMesh,
   buildNiagaraParticles,
-} from './ue5-geometry.js';
-import { computeAvatarMatrices } from './ue5-rpg.js';
+} from './ue5-geometry.js?v=v39';
+import { computeAvatarMatrices } from './ue5-rpg.js?v=v39';
 
 export const QUALITY_PRESETS = {
   epic: { maxDpr: 2.0, bloomScale: 0.50, shadowSize: 2048, msaa: 4, particleRatio: 1.0, grassRatio: 1.0, grassFade: [56.0, 86.0], treeRatio: 1.0 },
@@ -404,6 +404,7 @@ export class UE5Engine {
     this.meshShards = this._uploadMesh(buildOrbitalShards(14, 3.2));
     this.meshSatellites = this._uploadMesh(buildClusterSatellites(5, 8.8));
     this.meshChar = this._uploadMesh(buildCharacterRig());
+    this.meshMcNpc = this._uploadMesh(buildMinecraftNpcRig());
 
     const monoMesh = buildMonolithMesh();
     const beamMesh = buildSkyBeamMesh();
@@ -815,6 +816,7 @@ export class UE5Engine {
 
     this._updateCamera(dt, elapsed);
     this.rpg?.updateHostNpc?.(dt);
+    this.rpg?.updateMcNpc?.(dt);
     this.net?.update(dt, elapsed, this.rpg);
 
     const gl = this.gl;
@@ -847,6 +849,8 @@ export class UE5Engine {
 
     const pMats = this.rpg?.active ? this.rpg.getCharacterMatrices(elapsed) : null;
     const hostNpc = this.rpg?.hostNpc || null;
+    const mcNpc = this.rpg?.mcNpc || null;
+    const mcMats = mcNpc ? this.rpg.getMcNpcMatrices(elapsed) : null;
     const remotePeers = this.net ? this.net.getRemotePeers(this.cameraPos, 48) : [];
     const allAvatars = [];
     if (pMats) {
@@ -870,7 +874,7 @@ export class UE5Engine {
         peer: rp,
       });
     }
-    this.rpgHud?.syncPeerLabels?.(remotePeers, this.viewProj, window.innerWidth, window.innerHeight, hostNpc);
+    this.rpgHud?.syncPeerLabels?.(remotePeers, this.viewProj, window.innerWidth, window.innerHeight, hostNpc, mcNpc);
     const broadCount = Math.max(1, Math.floor(this.instBroadleaf.count * preset.treeRatio));
     const pineCount = Math.max(1, Math.floor(this.instPine.count * preset.treeRatio));
 
@@ -921,6 +925,17 @@ export class UE5Engine {
           this._drawMeshRange(this.progShadowDepth, this.meshChar, avMats.glider, r.glider.start, r.glider.count);
         }
       }
+    }
+    if (mcMats && this.meshMcNpc) {
+      const mr = this.meshMcNpc.ranges;
+      this._drawMeshRange(this.progShadowDepth, this.meshMcNpc, mcMats.torso, mr.torso.start, mr.torso.count);
+      this._drawMeshRange(this.progShadowDepth, this.meshMcNpc, mcMats.head, mr.head.start, mr.head.count);
+      this._drawMeshRange(this.progShadowDepth, this.meshMcNpc, mcMats.armL, mr.armL.start, mr.armL.count);
+      this._drawMeshRange(this.progShadowDepth, this.meshMcNpc, mcMats.armR, mr.armR.start, mr.armR.count);
+      this._drawMeshRange(this.progShadowDepth, this.meshMcNpc, mcMats.legL, mr.legL.start, mr.legL.count);
+      this._drawMeshRange(this.progShadowDepth, this.meshMcNpc, mcMats.legR, mr.legR.start, mr.legR.count);
+      this._drawMeshRange(this.progShadowDepth, this.meshMcNpc, mcMats.elytraL, mr.elytraL.start, mr.elytraL.count);
+      this._drawMeshRange(this.progShadowDepth, this.meshMcNpc, mcMats.elytraR, mr.elytraR.start, mr.elytraR.count);
     }
 
     // 0B. Instanced Boulders & Karst Pillars
@@ -1122,6 +1137,36 @@ export class UE5Engine {
       gl.cullFace(gl.BACK);
     }
 
+    // 1B-1B. Minecraft Voxel Mini NPC on 630m Mount Everest Peak Deck + Crisp Pixel Contour!
+    if (mcMats && this.meshMcNpc) {
+      const mr = this.meshMcNpc.ranges;
+      gl.useProgram(this.progScene.program);
+      gl.uniform1f(this.progScene.u.uCharSpeed, 0.0);
+      this._drawMeshRange(this.progScene, this.meshMcNpc, mcMats.torso, mr.torso.start, mr.torso.count);
+      this._drawMeshRange(this.progScene, this.meshMcNpc, mcMats.head, mr.head.start, mr.head.count);
+      this._drawMeshRange(this.progScene, this.meshMcNpc, mcMats.armL, mr.armL.start, mr.armL.count);
+      this._drawMeshRange(this.progScene, this.meshMcNpc, mcMats.armR, mr.armR.start, mr.armR.count);
+      this._drawMeshRange(this.progScene, this.meshMcNpc, mcMats.legL, mr.legL.start, mr.legL.count);
+      this._drawMeshRange(this.progScene, this.meshMcNpc, mcMats.legR, mr.legR.start, mr.legR.count);
+      this._drawMeshRange(this.progScene, this.meshMcNpc, mcMats.elytraL, mr.elytraL.start, mr.elytraL.count);
+      this._drawMeshRange(this.progScene, this.meshMcNpc, mcMats.elytraR, mr.elytraR.start, mr.elytraR.count);
+
+      gl.cullFace(gl.FRONT);
+      gl.useProgram(this.progOutline.program);
+      gl.uniformMatrix4fv(this.progOutline.u.uViewProj, false, this.viewProj);
+      gl.uniform3fv(this.progOutline.u.uCameraPos, this.cameraPos);
+      gl.uniform3fv(this.progOutline.u.uFogColor, this.palette.fogColor);
+      gl.uniform1f(this.progOutline.u.uNightFactor, this.nightFactor);
+      gl.uniform1f(this.progOutline.u.uOutlineWidth, 0.0110);
+      this._drawMeshRange(this.progOutline, this.meshMcNpc, mcMats.torso, mr.torso.start, mr.torso.count);
+      this._drawMeshRange(this.progOutline, this.meshMcNpc, mcMats.head, mr.head.start, mr.head.count);
+      this._drawMeshRange(this.progOutline, this.meshMcNpc, mcMats.armL, mr.armL.start, mr.armL.count);
+      this._drawMeshRange(this.progOutline, this.meshMcNpc, mcMats.armR, mr.armR.start, mr.armR.count);
+      this._drawMeshRange(this.progOutline, this.meshMcNpc, mcMats.legL, mr.legL.start, mr.legL.count);
+      this._drawMeshRange(this.progOutline, this.meshMcNpc, mcMats.legR, mr.legR.start, mr.legR.count);
+      gl.cullFace(gl.BACK);
+    }
+
     // 1B-2. Instanced Triplanar-Textured Mossy Boulders & Karst Pillars
     gl.useProgram(this.progBoulder.program);
     gl.uniformMatrix4fv(this.progBoulder.u.uViewProj, false, this.viewProj);
@@ -1217,6 +1262,12 @@ export class UE5Engine {
         gl.uniform3fv(this.progShadow.u.uShadowPos, [hostNpc.x, hostNpc.y + 0.04, hostNpc.z]);
         gl.uniform1f(this.progShadow.u.uShadowScale, 0.95);
         gl.uniform1f(this.progShadow.u.uShadowAlpha, 0.55);
+        gl.drawArrays(gl.TRIANGLES, 0, 6);
+      }
+      if (mcNpc) {
+        gl.uniform3fv(this.progShadow.u.uShadowPos, [mcNpc.x, mcNpc.y + 0.04, mcNpc.z]);
+        gl.uniform1f(this.progShadow.u.uShadowScale, 0.72);
+        gl.uniform1f(this.progShadow.u.uShadowAlpha, 0.52);
         gl.drawArrays(gl.TRIANGLES, 0, 6);
       }
       for (let i = 0; i < remotePeers.length; i++) {

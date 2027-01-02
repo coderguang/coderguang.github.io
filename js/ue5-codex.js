@@ -4,8 +4,8 @@
  * - Full bidirectional hash routing (Back/Forward & anchor navigation cleanly close/open reader)
  */
 import { PROFILE } from './ue5-profile.js';
-import { FormatCount } from './ue5-blog-api.js?v=v38';
-import { CommentSection } from './ue5-comments.js?v=v38';
+import { FormatCount } from './ue5-blog-api.js?v=v39';
+import { CommentSection } from './ue5-comments.js?v=v39';
 
 const PAGE_SIZE = 12;
 

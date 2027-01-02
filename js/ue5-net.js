@@ -9,7 +9,7 @@
 
 import {
   sampleWalkableHeight, PickSpawnPoint, IsValidSpawnPoint, MakeSeededRng,
-} from './ue5-geometry.js';
+} from './ue5-geometry.js?v=v39';
 
 export const PEER_PALETTE = [
   '#38bdf8', // Sky Anemo
@@ -35,7 +35,10 @@ function makeLocalId() {
 }
 
 export class UE5WorldNet {
-  constructor({ onOnlineChange, onPeerJoin, onChatMessage, onChatDelete, onChatError, onWelcome, onConnectionChange } = {}) {
+  constructor({
+    onOnlineChange, onPeerJoin, onChatMessage, onChatDelete, onChatError, onWelcome, onConnectionChange,
+    onNpcLikes, onFxChange,
+  } = {}) {
     this.onOnlineChange = onOnlineChange;
     this.onPeerJoin = onPeerJoin;
     this.onConnectionChange = onConnectionChange;
@@ -43,6 +46,8 @@ export class UE5WorldNet {
     this.onChatDelete = onChatDelete;
     this.onChatError = onChatError;
     this.onWelcome = onWelcome;
+    this.onNpcLikes = onNpcLikes;
+    this.onFxChange = onFxChange;
     this.selfId = makeLocalId();
     this.selfName = `旅人#${this.selfId}`;
     this.selfColor = parseInt(this.selfId, 16) % PEER_PALETTE.length;
@@ -227,6 +232,17 @@ export class UE5WorldNet {
           if (msg.id) this._safeEmit(this.onChatDelete, String(msg.id));
         } else if (msg.t === 'me') {
           this._safeEmit(this.onChatError, { code: String(msg.code || 'error'), retryAfter: Number(msg.retry_after) || 0 });
+        } else if (msg.t === 'nl') {
+          if (msg.npc) {
+            this._safeEmit(this.onNpcLikes, {
+              npc: String(msg.npc),
+              likes: Math.max(0, Math.floor(Number(msg.likes) || 0)),
+            });
+          }
+        } else if (msg.t === 'fx') {
+          if (typeof msg.preset === 'string') {
+            this._safeEmit(this.onFxChange, msg);
+          }
         }
       };
 

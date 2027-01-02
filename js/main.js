@@ -1,19 +1,19 @@
 /**
  * Royalchen UE5 Full-Lit + Third-Person RPG Exploration Bootstrap
  */
-import { UE5Engine } from './ue5-engine.js';
-import { UE5RpgWorld } from './ue5-rpg.js';
-import { RpgHud } from './ue5-rpg-hud.js?v=v38';
-import { UE5WorldNet } from './ue5-net.js';
+import { UE5Engine } from './ue5-engine.js?v=v39';
+import { UE5RpgWorld, MC_NPC_ID } from './ue5-rpg.js?v=v39';
+import { RpgHud } from './ue5-rpg-hud.js?v=v39';
+import { UE5WorldNet } from './ue5-net.js?v=v39';
 import { SoundEngine } from './ue5-audio.js';
-import { ViewportHUD } from './ue5-hud.js?v=v38';
-import { CodexReader } from './ue5-codex.js?v=v38';
-import { CommandPalette } from './ue5-cmd.js';
+import { ViewportHUD } from './ue5-hud.js?v=v39';
+import { CodexReader } from './ue5-codex.js?v=v39';
+import { CommandPalette } from './ue5-cmd.js?v=v39';
 import { PROFILE, PROJECTS } from './ue5-profile.js';
-import { BlogApi } from './ue5-blog-api.js?v=v38';
-import { WorldChatPanel, BuildAvatar, GH_MARK_SVG } from './ue5-chat.js?v=v38';
-import { CommentSection } from './ue5-comments.js?v=v38';
-import { AdminModerationConsole } from './ue5-admin.js?v=v38';
+import { BlogApi } from './ue5-blog-api.js?v=v39';
+import { WorldChatPanel, BuildAvatar, GH_MARK_SVG } from './ue5-chat.js?v=v39';
+import { CommentSection } from './ue5-comments.js?v=v39';
+import { AdminModerationConsole } from './ue5-admin.js?v=v39';
 
 function escapeHtml(s) {
   return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
@@ -296,6 +296,62 @@ function bootstrap() {
     onEnterRpg: () => hud?.toggleRpgMode(true),
   });
 
+  const MC_LIKE_STORAGE_KEY = 'royalchen_mc_npc_likes_v1';
+  let mcLikeCdUntil = 0;
+  let mcLikeBusy = false;
+
+  const readLocalMcLikes = () => {
+    try {
+      return Math.max(0, Math.floor(Number(localStorage.getItem(MC_LIKE_STORAGE_KEY)) || 0));
+    } catch {
+      return 0;
+    }
+  };
+  const saveLocalMcLikes = (n) => {
+    try { localStorage.setItem(MC_LIKE_STORAGE_KEY, String(Math.max(0, Math.floor(Number(n) || 0)))); } catch {}
+  };
+
+  async function handleLikeMcNpc() {
+    if (!rpg?.mcNpc) return;
+    const now = performance.now();
+    if (mcLikeBusy || now < mcLikeCdUntil) {
+      sound?.playTick?.();
+      showToast('点赞冷却中，单用户每秒限点 1 次');
+      return;
+    }
+    mcLikeCdUntil = now + 1000;
+    mcLikeBusy = true;
+    const prevLikes = rpg.mcNpc.likes || 0;
+    const nextLikes = prevLikes + 1;
+    rpg.triggerMcNpcLikeCelebrate(nextLikes);
+    rpgHud?.flashMcNpcLike?.();
+    saveLocalMcLikes(nextLikes);
+
+    try {
+      if (api.enabled && api.available !== false) {
+        const res = await api.LikeNpc(MC_NPC_ID);
+        if (res.ok && res.data && Number.isFinite(Number(res.data.likes))) {
+          const total = Math.max(0, Math.floor(Number(res.data.likes)));
+          rpg.setMcNpcLikes(total);
+          saveLocalMcLikes(total);
+          showToast(`点赞成功！爱飞的小方块已收获 ${total} 个赞 👍`);
+          return;
+        }
+        if (!res.ok && res.code === 'rate_limited') {
+          rpg.setMcNpcLikes(prevLikes);
+          saveLocalMcLikes(prevLikes);
+          const waitMs = Math.max(1000, Math.ceil((res.retryAfter || 1) * 1000));
+          mcLikeCdUntil = performance.now() + waitMs;
+          showToast('点赞太快啦，单用户每秒限点 1 次');
+          return;
+        }
+      }
+      showToast(`点赞成功！爱飞的小方块已收获 ${nextLikes} 个赞 👍`);
+    } finally {
+      mcLikeBusy = false;
+    }
+  }
+
   const canvas = document.getElementById('ue5-viewport');
   try {
     engine = new UE5Engine(canvas, (tel) => hud?.updateTelemetry(tel));
@@ -305,6 +361,8 @@ function bootstrap() {
       onOpenPost: (slug) => codex?.openPost(slug),
       onNotify: showToast,
     });
+    rpg.setMcNpcLikes(readLocalMcLikes());
+    rpg.onLikeMcNpc = handleLikeMcNpc;
     chat.rpg = rpg;
     rpgHud = new RpgHud({
       rpg,
@@ -312,6 +370,7 @@ function bootstrap() {
       onExit: () => hud?.toggleRpgMode(false),
       onOpenPost: (slug) => codex?.openPost(slug),
       onCycleTod: () => hud?.cycleTimeOfDay(),
+      onLikeMcNpc: handleLikeMcNpc,
     });
     rpgHud.setApi(api);
     engine.attachRpg(rpg, rpgHud);
@@ -338,6 +397,15 @@ function bootstrap() {
       onChatMessage: (msg) => chat.addMessage(msg),
       onChatDelete: (id) => chat.removeMessage(id),
       onChatError: (err) => chat.showError(err),
+      onNpcLikes: ({ npc, likes }) => {
+        if (npc === MC_NPC_ID) {
+          rpg?.setMcNpcLikes(likes);
+          saveLocalMcLikes(likes);
+        }
+      },
+      onFxChange: (fxState) => {
+        hud?.applySyncedFx(fxState, { announce: true });
+      },
     });
     net.setIdleSpot(rpg.initialSpawn);
     chat.setNet(net);
@@ -362,7 +430,15 @@ function bootstrap() {
     }, 1100);
   }
 
-  hud = new ViewportHUD({ engine, rpg, rpgHud, sound, onRpgToggle: (active) => chat.setRpgActive(active) });
+  hud = new ViewportHUD({
+    engine,
+    rpg,
+    rpgHud,
+    sound,
+    api,
+    notify: showToast,
+    onRpgToggle: (active) => chat.setRpgActive(active),
+  });
   renderProjects('all');
 
   // Blog service boot: identity -> (only when reachable) stats + guestbook + REST chat history fallback
@@ -403,6 +479,15 @@ function bootstrap() {
       chat.setConnected(Boolean(net?.isConnected()));
       if (api.available !== true) return;
       api.FetchStats();
+      api.GetFxState().then((fx) => {
+        if (fx) hud?.applySyncedFx(fx);
+      });
+      api.GetNpcLikes(MC_NPC_ID).then((res) => {
+        if (res && res.npc === MC_NPC_ID) {
+          rpg?.setMcNpcLikes(res.likes);
+          saveLocalMcLikes(res.likes);
+        }
+      });
       if (api.isAdmin()) adminConsole.refreshPendingBadge();
       if (!guestbookLoaded && guestbookCard) {
         guestbookLoaded = true;

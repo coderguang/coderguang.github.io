@@ -4,8 +4,8 @@
  * - Reply-to indicator, sending / failed / pending-review states, admin 隐藏 (2) / 删除 (3) actions
  * - All user content rendered via textContent; avatars restricted to https URLs
  */
-import { FormatShortTime, FormatBeijingFull, FormatCount } from './ue5-blog-api.js?v=v38';
-import { BuildAvatar, GH_MARK_SVG, ForceBlur } from './ue5-chat.js?v=v38';
+import { FormatShortTime, FormatBeijingFull, FormatCount } from './ue5-blog-api.js?v=v39';
+import { BuildAvatar, GH_MARK_SVG, ForceBlur } from './ue5-chat.js?v=v39';
 
 const MIN_LEN = 2;
 const MAX_LEN = 1000;

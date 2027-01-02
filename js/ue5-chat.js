@@ -6,7 +6,7 @@
  * - 3D mode: Enter focuses the input, Esc blurs it; movement keys never leak into the player while typing
  * - All user text is rendered through textContent only
  */
-import { FormatShortTime, FormatBeijingFull } from './ue5-blog-api.js?v=v38';
+import { FormatShortTime, FormatBeijingFull } from './ue5-blog-api.js?v=v39';
 
 const ANON_LIMIT = 10;
 const USER_LIMIT = 100;

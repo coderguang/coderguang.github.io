@@ -2984,6 +2984,89 @@ export function buildCharacterRig() {
 }
 
 /**
+ * Adorable Minecraft Voxel Kid NPC Rig (~1.28m tall blocky Steve kid w/ Diamond Sword & Emerald Elytra!)
+ * Uses matId = 20 (Minecraft Voxel Palette: 0=skin, 1=hair/hilt, 2=eye white, 3=pupil, 4=smile,
+ * 5=cyan tee, 6=jeans, 7=shoes/clasp, 8=emerald elytra, 9=diamond sword/trim).
+ */
+export function buildMinecraftNpcRig() {
+  const mb = new MeshBuilder();
+  const ranges = {};
+  const record = (name, fn) => {
+    const start = mb.positions.length / 3;
+    fn();
+    ranges[name] = { start, count: mb.positions.length / 3 - start };
+  };
+
+  record('torso', () => {
+    // Classic Steve cyan blocky tunic (0.42 x 0.44 x 0.22)
+    mb.addRotatedBox(0, 0.22, 0, 0.42, 0.44, 0.22, 0, 5, 20, 0.0, 0.97);
+    // Cute blocky emerald grass emblem on chest + golden/diamond collar pixel trim
+    mb.addRotatedBox(0, 0.26, 0.116, 0.14, 0.14, 0.022, 0, 8, 20, 0.15, 1.0);
+    mb.addRotatedBox(0, 0.425, 0.0, 0.28, 0.045, 0.235, 0, 9, 20, 0.35, 1.0);
+    // Blocky Elytra dorsal clasp on back
+    mb.addRotatedBox(0, 0.30, -0.125, 0.24, 0.18, 0.055, 0, 7, 20, 0.0, 0.94);
+  });
+
+  record('head', () => {
+    // Iconic square Minecraft head cube (0.42 x 0.42 x 0.42)
+    mb.addRotatedBox(0, 0.21, 0, 0.42, 0.42, 0.42, 0, 0, 20, 0.0, 0.98);
+    // Blocky brown hair cap + back + sideburns + front fringe bangs
+    mb.addRotatedBox(0, 0.39, -0.01, 0.44, 0.10, 0.44, 0, 1, 20, 0.0, 0.96);
+    mb.addRotatedBox(0, 0.22, -0.195, 0.44, 0.34, 0.08, 0, 1, 20, 0.0, 0.94);
+    mb.addRotatedBox(-0.205, 0.29, -0.02, 0.045, 0.18, 0.36, 0, 1, 20, 0.0, 0.95);
+    mb.addRotatedBox(0.205, 0.29, -0.02, 0.045, 0.18, 0.36, 0, 1, 20, 0.0, 0.95);
+    mb.addRotatedBox(-0.14, 0.345, 0.208, 0.13, 0.07, 0.036, 0, 1, 20, 0.0, 0.97);
+    mb.addRotatedBox(0.14, 0.345, 0.208, 0.13, 0.07, 0.036, 0, 1, 20, 0.0, 0.97);
+    // Crisp 3D pixel eyes (white sclera + indigo pupils)
+    mb.addRotatedBox(-0.115, 0.215, 0.214, 0.056, 0.056, 0.016, 0, 2, 20, 0.0, 1.0);
+    mb.addRotatedBox(-0.060, 0.215, 0.216, 0.056, 0.056, 0.016, 0, 3, 20, 0.0, 1.0);
+    mb.addRotatedBox(0.060, 0.215, 0.216, 0.056, 0.056, 0.016, 0, 3, 20, 0.0, 1.0);
+    mb.addRotatedBox(0.115, 0.215, 0.214, 0.056, 0.056, 0.016, 0, 2, 20, 0.0, 1.0);
+    // Cute blocky nose + happy pixel smile
+    mb.addRotatedBox(0, 0.152, 0.216, 0.078, 0.044, 0.018, 0, 4, 20, 0.0, 0.98);
+    mb.addRotatedBox(0, 0.092, 0.215, 0.145, 0.036, 0.016, 0, 4, 20, 0.0, 0.98);
+    mb.addRotatedBox(-0.084, 0.112, 0.215, 0.036, 0.036, 0.016, 0, 4, 20, 0.0, 0.98);
+    mb.addRotatedBox(0.084, 0.112, 0.215, 0.036, 0.036, 0.016, 0, 4, 20, 0.0, 0.98);
+  });
+
+  record('armL', () => {
+    mb.addRotatedBox(0, -0.07, 0, 0.155, 0.18, 0.155, 0, 5, 20, 0.0, 0.96);
+    mb.addRotatedBox(0, -0.25, 0, 0.148, 0.20, 0.148, 0, 0, 20, 0.0, 0.96);
+  });
+
+  record('armR', () => {
+    mb.addRotatedBox(0, -0.07, 0, 0.155, 0.18, 0.155, 0, 5, 20, 0.0, 0.96);
+    mb.addRotatedBox(0, -0.25, 0, 0.148, 0.20, 0.148, 0, 0, 20, 0.0, 0.96);
+    // Iconic Stepped Pixel Minecraft Diamond Sword held in right hand!
+    mb.addRotatedBox(0, -0.32, 0.11, 0.052, 0.052, 0.14, 0, 1, 20, 0.0, 0.95);
+    mb.addRotatedBox(0, -0.30, 0.20, 0.062, 0.18, 0.052, 0, 5, 20, 0.25, 0.98);
+    for (let s = 0; s < 5; s++) {
+      mb.addRotatedBox(0, -0.26 + s * 0.055, 0.25 + s * 0.055, 0.056, 0.072, 0.072, 0, 9, 20, 0.85, 1.0);
+    }
+  });
+
+  const buildMcLeg = () => {
+    mb.addRotatedBox(0, -0.17, 0, 0.185, 0.34, 0.185, 0, 6, 20, 0.0, 0.95);
+    mb.addRotatedBox(0, -0.38, 0.014, 0.192, 0.10, 0.22, 0, 7, 20, 0.0, 0.92);
+  };
+  record('legL', buildMcLeg);
+  record('legR', buildMcLeg);
+
+  // Twin stepped voxel Minecraft Elytra gliding wings!
+  const buildElytraWing = (side) => {
+    mb.addRotatedBox(side * 0.14, -0.06, -0.04, 0.24, 0.14, 0.045, 0, 8, 20, 0.2, 0.96);
+    mb.addRotatedBox(side * 0.30, -0.16, -0.06, 0.22, 0.24, 0.042, 0, 8, 20, 0.25, 0.96);
+    mb.addRotatedBox(side * 0.44, -0.28, -0.08, 0.16, 0.20, 0.038, 0, 9, 20, 0.65, 1.0);
+  };
+  record('elytraL', () => buildElytraWing(-1));
+  record('elytraR', () => buildElytraWing(1));
+
+  const mesh = mb.build();
+  mesh.ranges = ranges;
+  return mesh;
+}
+
+/**
  * Sleek Genshin Teleport Waypoint Inspired Article Spire (Alabaster + Obsidian-Gold + Glowing Core!)
  */
 export function buildMonolithMesh() {

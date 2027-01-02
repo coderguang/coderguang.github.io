@@ -745,12 +745,42 @@ void main() {
       roughness = 0.14;
       emissive = vec3(0.22, 0.98, 0.94) * 2.35;
     }
-  } else {
+  } else if (matId < 19.5) {
     // 19: Floating Celestial Seelie / Companion Fairy Spirit
     albedo = vec3(1.0, 0.98, 0.92);
     roughness = 0.2;
     float fres = pow(1.0 - clamp(dot(N, V), 0.0, 1.0), 1.8);
     emissive = mix(vec3(0.95, 0.96, 1.0), vec3(0.42, 0.92, 1.0), fres) * 2.1;
+  } else {
+    // 20: Minecraft Voxel Kid Palette (crisp pixelated blocks for 630m Everest Mini NPC!)
+    float pId = vMeta.x;
+    float pix = 0.94 + 0.06 * fract(sin(dot(floor(vWorldPos * 14.0), vec3(12.9898, 78.233, 37.719))) * 43758.5453);
+    roughness = 0.68;
+    if (pId < 0.5) {
+      albedo = vec3(0.96, 0.75, 0.56) * pix; // Steve blocky warm skin
+    } else if (pId < 1.5) {
+      albedo = vec3(0.30, 0.19, 0.11) * pix; // Dark brown blocky hair & sword hilt
+    } else if (pId < 2.5) {
+      albedo = vec3(0.97, 0.98, 1.00); // Crisp white pixel eye sclera
+    } else if (pId < 3.5) {
+      albedo = vec3(0.20, 0.26, 0.64); // Indigo pixel eye pupil
+    } else if (pId < 4.5) {
+      albedo = vec3(0.72, 0.42, 0.28); // Blocky nose & smile
+    } else if (pId < 5.5) {
+      albedo = vec3(0.05, 0.68, 0.74) * pix; // Classic Minecraft cyan tee
+    } else if (pId < 6.5) {
+      albedo = vec3(0.23, 0.31, 0.68) * pix; // Indigo blocky jeans
+    } else if (pId < 7.5) {
+      albedo = vec3(0.38, 0.41, 0.48) * pix; // Grey blocky sneakers & clasp
+    } else if (pId < 8.5) {
+      albedo = vec3(0.34, 0.80, 0.33) * pix; // Emerald/Grass blocky Elytra wing
+      emissive = vec3(0.18, 0.65, 0.24) * 0.22;
+    } else {
+      albedo = vec3(0.26, 0.94, 0.92); // Glowing Minecraft Diamond Sword & wingtip!
+      roughness = 0.18;
+      metallic = 0.35;
+      emissive = vec3(0.24, 0.96, 0.94) * (0.65 + emMask * 0.95);
+    }
   }
 
   // Real-Time 9-Tap Poisson PCF Directional Sun Shadow!
@@ -867,8 +897,10 @@ void main() {
     ink = vec3(0.46, 0.28, 0.08); // honey-chestnut hair outline
   } else if (vMatId > 17.5 && vMatId < 18.5) {
     ink = vec3(0.14, 0.16, 0.25); // deep slate-indigo Traveler tunic outline
-  } else if (vMatId > 18.5) {
+  } else if (vMatId > 18.5 && vMatId < 19.5) {
     ink = vec3(0.46, 0.90, 1.00); // luminous cyan Seelie aura rim
+  } else if (vMatId >= 19.5) {
+    ink = vec3(0.13, 0.11, 0.10); // crisp Minecraft voxel ink edge
   } else {
     ink = vec3(0.18, 0.15, 0.14);
   }

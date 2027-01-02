@@ -7,13 +7,13 @@
  * - Top-Right Quick Actions (Time-of-Day Cycle & Refresh Crystals) + Mobile Virtual Thumbstick
  */
 
-import { RPG_ZONES } from './ue5-rpg.js';
+import { RPG_ZONES } from './ue5-rpg.js?v=v39';
 import {
   PLAYABLE_RADIUS, WATER_Y, BRIDGE_DEFS, PLAYER_HEIGHT,
   sampleTerrainHeight, sampleRoadAndPlazaMask, getBiomeIdAt,
-} from './ue5-geometry.js';
-import { FormatCount } from './ue5-blog-api.js?v=v38';
-import { GH_MARK_SVG, SafeAvatarUrl } from './ue5-chat.js?v=v38';
+} from './ue5-geometry.js?v=v39';
+import { FormatCount } from './ue5-blog-api.js?v=v39';
+import { GH_MARK_SVG, SafeAvatarUrl } from './ue5-chat.js?v=v39';
 
 const STAMINA_ARC_LEN = 100.53; // 240 deg of r=24 SVG circle
 
@@ -35,12 +35,13 @@ const HIGHLAND_REGIONS = {
 };
 
 export class RpgHud {
-  constructor({ rpg, sound, onExit, onOpenPost, onCycleTod }) {
+  constructor({ rpg, sound, onExit, onOpenPost, onCycleTod, onLikeMcNpc }) {
     this.rpg = rpg;
     this.sound = sound;
     this.onExit = onExit;
     this.onOpenPost = onOpenPost;
     this.onCycleTod = onCycleTod;
+    this.onLikeMcNpc = onLikeMcNpc;
 
     this.elRoot = document.getElementById('rpg-hud');
 
@@ -114,6 +115,8 @@ export class RpgHud {
     this.net = null;
     this.peerLabelPool = [];
     this._hostNpcSlot = null;
+    this._mcNpcSlot = null;
+    this._mcLikePopTimer = null;
 
     // Touch controls
     this.elTouchControls = document.getElementById('rpg-touch-controls');
@@ -158,11 +161,22 @@ export class RpgHud {
     });
   }
 
-  syncPeerLabels(remotePeers, viewProj, width, height, hostNpc = null) {
+  flashMcNpcLike() {
+    const btn = this._mcNpcSlot?.likeBtn;
+    if (!btn) return;
+    btn.classList.remove('is-popped');
+    void btn.offsetWidth;
+    btn.classList.add('is-popped');
+    clearTimeout(this._mcLikePopTimer);
+    this._mcLikePopTimer = setTimeout(() => btn.classList.remove('is-popped'), 620);
+  }
+
+  syncPeerLabels(remotePeers, viewProj, width, height, hostNpc = null, mcNpc = null) {
     if (!this.elPeerLabelsWrap) return;
     if (!this.rpg?.active || this.photoMode) {
       for (const slot of this.peerLabelPool) slot.el.hidden = true;
       if (this._hostNpcSlot) this._hostNpcSlot.wrap.hidden = true;
+      if (this._mcNpcSlot) this._mcNpcSlot.wrap.hidden = true;
       return;
     }
 
@@ -213,6 +227,74 @@ export class RpgHud {
       if (!showHost) this._hostNpcSlot.wrap.hidden = true;
     } else if (this._hostNpcSlot) {
       this._hostNpcSlot.wrap.hidden = true;
+    }
+
+    // Minecraft-Style Mini NPC on 630m Mount Everest Peak: Floating Clickable 👍 Like Icon + Story Intro Bubble
+    if (mcNpc) {
+      if (!this._mcNpcSlot) {
+        const wrap = document.createElement('div');
+        wrap.className = 'rpg-mc-wrap';
+        wrap.hidden = true;
+        wrap.innerHTML =
+          '<div class="rpg-mc-like-row">' +
+          '<button type="button" class="rpg-mc-like-btn" title="给爱飞的小方块点赞（单用户每秒限 1 次，或按 F）">' +
+          '<span class="mc-like-icon" aria-hidden="true">👍</span>' +
+          '<span class="mc-like-count">0</span>' +
+          '<span class="mc-like-pop" aria-hidden="true">+1</span>' +
+          '</button>' +
+          '</div>' +
+          '<div class="rpg-mc-bubble"></div>' +
+          '<div class="rpg-peer-tag is-mc">' +
+          '<span class="mc-badge" aria-hidden="true">⛏</span>' +
+          '<span class="peer-name">爱飞的小方块</span>' +
+          '<span class="peer-state">我的世界迷</span>' +
+          '</div>';
+        const likeBtn = wrap.querySelector('.rpg-mc-like-btn');
+        likeBtn.addEventListener('pointerdown', (e) => e.stopPropagation());
+        likeBtn.addEventListener('click', (e) => {
+          e.stopPropagation();
+          this.onLikeMcNpc?.();
+        });
+        this.elPeerLabelsWrap.appendChild(wrap);
+        this._mcNpcSlot = {
+          wrap,
+          likeBtn,
+          likeCount: wrap.querySelector('.mc-like-count'),
+          bubble: wrap.querySelector('.rpg-mc-bubble'),
+        };
+      }
+      const px0 = this.rpg.player.x, py0 = this.rpg.player.y, pz0 = this.rpg.player.z;
+      const dMc = Math.hypot(mcNpc.x - px0, mcNpc.y - py0, mcNpc.z - pz0);
+      let showMc = false;
+      if (dMc <= 95.0) {
+        const wx = mcNpc.x, wy = mcNpc.y + 1.52, wz = mcNpc.z;
+        const cx = viewProj[0] * wx + viewProj[4] * wy + viewProj[8] * wz + viewProj[12];
+        const cy = viewProj[1] * wx + viewProj[5] * wy + viewProj[9] * wz + viewProj[13];
+        const cz = viewProj[2] * wx + viewProj[6] * wy + viewProj[10] * wz + viewProj[14];
+        const cw = viewProj[3] * wx + viewProj[7] * wy + viewProj[11] * wz + viewProj[15];
+        if (cw > 0.2) {
+          const ndcX = cx / cw, ndcY = cy / cw, ndcZ = cz / cw;
+          if (ndcX >= -0.96 && ndcX <= 0.96 && ndcY >= -0.92 && ndcY <= 0.94 && ndcZ >= -1.0 && ndcZ <= 1.0) {
+            const sx = Math.max(110, Math.min(width - 110, (ndcX * 0.5 + 0.5) * width));
+            const sy = Math.max(110, Math.min(height - 54, (-ndcY * 0.5 + 0.5) * height));
+            this._mcNpcSlot.wrap.hidden = false;
+            this._mcNpcSlot.wrap.style.transform = `translate3d(${sx.toFixed(1)}px, ${sy.toFixed(1)}px, 0) translate(-50%, -100%)`;
+            const likeTxt = FormatCount(mcNpc.likes || 0);
+            if (this._mcNpcSlot.likeCount.textContent !== likeTxt) {
+              this._mcNpcSlot.likeCount.textContent = likeTxt;
+            }
+            const showBubble = dMc <= 42.0 && Boolean(mcNpc.bubbleText);
+            this._mcNpcSlot.bubble.hidden = !showBubble;
+            if (showBubble && this._mcNpcSlot.bubble.textContent !== mcNpc.bubbleText) {
+              this._mcNpcSlot.bubble.textContent = mcNpc.bubbleText;
+            }
+            showMc = true;
+          }
+        }
+      }
+      if (!showMc) this._mcNpcSlot.wrap.hidden = true;
+    } else if (this._mcNpcSlot) {
+      this._mcNpcSlot.wrap.hidden = true;
     }
 
     if (!remotePeers || remotePeers.length === 0) {
@@ -762,6 +844,15 @@ export class RpgHud {
       ctx.fill();
       ctx.stroke();
     }
+    if (this.rpg.mcNpc) {
+      const mx = cx + this.rpg.mcNpc.x * scale;
+      const my = cy + this.rpg.mcNpc.z * scale;
+      ctx.fillStyle = '#22c55e';
+      ctx.strokeStyle = '#ecfdf5';
+      ctx.lineWidth = 1.8;
+      ctx.fillRect(mx - 4.5, my - 4.5, 9.0, 9.0);
+      ctx.strokeRect(mx - 4.5, my - 4.5, 9.0, 9.0);
+    }
     const mapPeers = this.net ? this.net.getAllPeersForMap() : [];
     for (const rp of mapPeers) {
       const rx = cx + rp.x * scale;
@@ -906,7 +997,9 @@ export class RpgHud {
         ? `p:${t.monolith.post?.slug}:${rpg.exploredSlugs.has(t.monolith.post?.slug)}:${postStat ? `${postStat.views}/${postStat.comments}` : ''}`
         : t.type === 'npc'
           ? `npc:${t.npc?.id}`
-          : `s:${t.zone.id}:${rpg.zoneBatch[t.zone.id]}`
+          : t.type === 'mc_npc'
+            ? `mc:${t.npc?.id}:${t.npc?.likes || 0}`
+            : `s:${t.zone.id}:${rpg.zoneBatch[t.zone.id]}`
       : '';
     if (key === this._lastTargetKey) return;
     this._lastTargetKey = key;
@@ -956,6 +1049,15 @@ export class RpgHud {
         this.elPromptStatus.classList.remove('is-read');
       }
       if (this.elPromptTitle) this.elPromptTitle.textContent = '与 博主 · royalchen 打招呼';
+      if (this.elPromptCta) this.elPromptCta.textContent = '对话 ↵';
+    } else if (t.type === 'mc_npc') {
+      if (this.elPromptCat) this.elPromptCat.textContent = '我的世界';
+      if (this.elPromptDate) this.elPromptDate.textContent = `👍 ${FormatCount(t.npc?.likes || 0)} 次点赞`;
+      if (this.elPromptStatus) {
+        this.elPromptStatus.textContent = '点 👍 或按 F 赞';
+        this.elPromptStatus.classList.remove('is-read');
+      }
+      if (this.elPromptTitle) this.elPromptTitle.textContent = '与 爱飞的小方块 对话';
       if (this.elPromptCta) this.elPromptCta.textContent = '对话 ↵';
     }
 
@@ -1085,6 +1187,15 @@ export class RpgHud {
       ctx.arc(hx, hy, 4.0, 0, Math.PI * 2);
       ctx.fill();
       ctx.stroke();
+    }
+    if (rpg.mcNpc) {
+      const mx = cx + rpg.mcNpc.x * scale;
+      const my = cy + rpg.mcNpc.z * scale;
+      ctx.fillStyle = '#22c55e';
+      ctx.strokeStyle = '#ecfdf5';
+      ctx.lineWidth = 1.3;
+      ctx.fillRect(mx - 3.2, my - 3.2, 6.4, 6.4);
+      ctx.strokeRect(mx - 3.2, my - 3.2, 6.4, 6.4);
     }
     const miniPeers = this.net ? this.net.getAllPeersForMap() : [];
     for (const rp of miniPeers) {

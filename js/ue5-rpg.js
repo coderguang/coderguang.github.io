@@ -16,7 +16,9 @@ import {
   EVEREST_CX, EVEREST_CZ,
   sampleTerrainHeight, sampleStructureDeck, sampleWalkableHeight, sampleSupportHeight,
   sampleRoadAndPlazaMask, getSurfaceType, isNearBridgeOrPier, hash2, PickSpawnPoint, IsValidSpawnPoint,
-} from './ue5-geometry.js';
+} from './ue5-geometry.js?v=v39';
+
+export const MC_NPC_ID = 'everest_mc_kid';
 
 export const RPG_ZONES = [
   {
@@ -220,6 +222,58 @@ export function computeAvatarMatrices(p, elapsed = 0) {
   };
 }
 
+/**
+ * Minecraft-Style Blocky Mini NPC Kinematics (630m Everest Peak Gliding Deck)
+ * - Cute pixel bounce + celebratory jump, Diamond Sword wave & emerald Elytra flap when liked!
+ */
+export function computeMinecraftNpcMatrices(npc, elapsed = 0) {
+  const celeb = clamp((npc.celebrateTimer || 0) / 1.35, 0, 1);
+  const jumpHop = celeb > 0
+    ? Math.abs(Math.sin(celeb * Math.PI * 2.0)) * 0.46
+    : Math.max(0, Math.sin(elapsed * 3.1)) * 0.038;
+  const tilt = celeb > 0 ? Math.sin(elapsed * 14.0) * 0.08 : Math.sin(elapsed * 1.9) * 0.025;
+
+  const root = mat4Create();
+  mat4FromTranslation(root, npc.x, npc.y + 0.43 + jumpHop, npc.z);
+  mat4RotateY(root, root, npc.yaw);
+  mat4RotateZ(root, root, tilt);
+
+  const child = (ox, oy, oz, rx = 0, rz = 0, ry = 0) => {
+    const loc = mat4Create();
+    mat4FromTranslation(loc, ox, oy, oz);
+    if (ry) mat4RotateY(loc, loc, ry);
+    if (rx) mat4RotateX(loc, loc, rx);
+    if (rz) mat4RotateZ(loc, loc, rz);
+    const out = mat4Create();
+    mat4Multiply(root, loc, out);
+    return out;
+  };
+
+  const headYaw = clamp(npc.headLookYaw || 0, -0.65, 0.65) + Math.sin(elapsed * 1.2) * 0.07;
+  const headPitch = celeb > 0 ? -0.16 : Math.sin(elapsed * 2.2) * 0.04;
+  const armLRx = celeb > 0 ? -2.25 + Math.sin(elapsed * 16.0) * 0.32 : -0.14 + Math.sin(elapsed * 2.6) * 0.14;
+  const armRRx = celeb > 0 ? -2.05 + Math.cos(elapsed * 16.0) * 0.36 : -0.52 + Math.sin(elapsed * 3.1) * 0.16;
+  const armLRz = celeb > 0 ? 0.38 : 0.12;
+  const armRRz = celeb > 0 ? -0.34 : -0.12;
+  const legSwing = celeb > 0 ? Math.sin(elapsed * 14.0) * 0.42 : 0.0;
+
+  // Voxel Elytra wings gently breathe at idle and spread/flap enthusiastically on Like!
+  const flap = celeb > 0
+    ? 0.58 + Math.sin(elapsed * 20.0) * 0.34
+    : 0.18 + Math.sin(elapsed * 3.4) * 0.09;
+
+  return {
+    torso: root,
+    head: child(0, 0.44, 0, headPitch, 0, headYaw),
+    armL: child(-0.295, 0.40, 0, armLRx, armLRz),
+    armR: child(0.295, 0.40, 0, armRRx, armRRz),
+    legL: child(-0.105, 0.0, 0, legSwing, 0.02),
+    legR: child(0.105, 0.0, 0, -legSwing, -0.02),
+    elytraL: child(-0.08, 0.36, -0.13, 0.18, -flap, 0.22 + flap * 0.35),
+    elytraR: child(0.08, 0.36, -0.13, 0.18, flap, -(0.22 + flap * 0.35)),
+  };
+}
+
 export class UE5RpgWorld {
   constructor({ sound, pylons = [], onOpenPost, onNotify }) {
     this.sound = sound;
@@ -294,6 +348,33 @@ export class UE5RpgWorld {
       '顶部显示的是实时在线访客，大家都会一起出现在这个 3D 博客世界里，祝你在本站玩得开心~',
     ];
     this.onHostGreet = null;
+
+    // Minecraft-Style Voxel Mini NPC stationed beside the 630m Mount Everest Summit Teleport Anchor!
+    const mcX = -412.0;
+    const mcZ = -555.8;
+    const mcY = sampleWalkableHeight(mcX, mcZ);
+    const mcBaseYaw = Math.atan2(-417.0 - mcX, -557.8 - mcZ);
+    this._mcChatLines = [
+      '嘿！为什么珠峰顶上会有这个 630m 超高滑翔台？因为家里有个爱玩《我的世界》的小屁孩，最喜欢从这里飞来飞去啦~',
+      '背上鞘翅、拿好钻石剑！从 350 倍身高的云巅一跃而下按空格滑翔，整座星落湖和风车尽收眼底，超酷的！',
+      '如果你也喜欢这座专门为小屁孩建的云巅高台，就点我头顶的 👍（或按 F）给我点个赞吧！',
+    ];
+    this.mcNpc = {
+      id: MC_NPC_ID,
+      name: '爱飞的小方块',
+      role: '我的世界迷',
+      x: mcX,
+      y: mcY,
+      z: mcZ,
+      yaw: mcBaseYaw,
+      baseYaw: mcBaseYaw,
+      headLookYaw: 0,
+      likes: 0,
+      celebrateTimer: 0,
+      bubbleText: this._mcChatLines[0],
+      chatIdx: 0,
+    };
+    this.onLikeMcNpc = null;
     this._ringCooldowns = new Map();
 
     // Third-person orbit camera (genshin-style horizon framing showing bridge, lake, island & blue sky)
@@ -713,6 +794,13 @@ export class UE5RpgWorld {
       this._spawnResonanceBurst(npc.x, npc.y + 1.35, npc.z, 14);
       this.sound?.playCrystalNear?.();
       this.triggerHostGreeting(line, { isInteractive: true });
+    } else if (this.activeTarget.type === 'mc_npc') {
+      const mc = this.mcNpc;
+      mc.chatIdx = (mc.chatIdx + 1) % this._mcChatLines.length;
+      mc.bubbleText = this._mcChatLines[mc.chatIdx];
+      mc.celebrateTimer = 1.05;
+      this._spawnResonanceBurst(mc.x, mc.y + 1.15, mc.z, 14);
+      this.sound?.playCrystalNear?.();
     }
   }
 
@@ -748,6 +836,44 @@ export class UE5RpgWorld {
     return this.hostNpc ? computeAvatarMatrices(this.hostNpc, elapsed) : null;
   }
 
+  setMcNpcLikes(likes) {
+    if (!this.mcNpc) return;
+    const v = Math.max(0, Math.floor(Number(likes) || 0));
+    this.mcNpc.likes = v;
+  }
+
+  triggerMcNpcLikeCelebrate(newLikes = null) {
+    const mc = this.mcNpc;
+    if (!mc) return;
+    if (Number.isFinite(Number(newLikes))) mc.likes = Math.max(0, Math.floor(Number(newLikes)));
+    mc.celebrateTimer = 1.35;
+    this._spawnResonanceBurst(mc.x, mc.y + 1.25, mc.z, 18);
+    this.sound?.playSelect?.();
+  }
+
+  updateMcNpc(dt) {
+    const mc = this.mcNpc;
+    if (!mc) return;
+    if (mc.celebrateTimer > 0) mc.celebrateTimer = Math.max(0, mc.celebrateTimer - dt);
+    let targetYaw = mc.baseYaw;
+    let targetHead = 0;
+    if (this.active && this.player) {
+      const dx = this.player.x - mc.x;
+      const dy = this.player.y - mc.y;
+      const dz = this.player.z - mc.z;
+      if (dx * dx + dz * dz < 22.0 * 22.0 && Math.abs(dy) < 12.0) {
+        targetYaw = Math.atan2(dx, dz);
+        targetHead = clamp(shortestAngleDiff(mc.yaw, targetYaw), -0.5, 0.5);
+      }
+    }
+    mc.yaw += shortestAngleDiff(mc.yaw, targetYaw) * Math.min(1, dt * 5.5);
+    mc.headLookYaw += (targetHead - mc.headLookYaw) * Math.min(1, dt * 8.0);
+  }
+
+  getMcNpcMatrices(elapsed = 0) {
+    return this.mcNpc ? computeMinecraftNpcMatrices(this.mcNpc, elapsed) : null;
+  }
+
   _spawnResonanceBurst(cx, cy, cz, count = 14) {
     for (let i = 0; i < count; i++) {
       const a = (i / count) * Math.PI * 2 + Math.random() * 0.35;
@@ -779,6 +905,9 @@ export class UE5RpgWorld {
       } else if (k === 'e') {
         e.preventDefault();
         this.triggerInteract();
+      } else if (k === 'f' && this.activeTarget?.type === 'mc_npc') {
+        e.preventDefault();
+        this.onLikeMcNpc?.();
       } else if (k === 'r') {
         e.preventDefault();
         this.cycleAllBatches();
@@ -967,6 +1096,9 @@ export class UE5RpgWorld {
       }
       if (this.hostNpc) {
         pushOut(this.hostNpc.x, this.hostNpc.z, 0.85, this.hostNpc.y - 0.5, this.hostNpc.y + 2.2);
+      }
+      if (this.mcNpc) {
+        pushOut(this.mcNpc.x, this.mcNpc.z, 0.72, this.mcNpc.y - 0.5, this.mcNpc.y + 1.8);
       }
 
       const groundY = sampleSupportHeight(p.x, p.z, p.y);
@@ -1160,6 +1292,13 @@ export class UE5RpgWorld {
       const d = Math.hypot(p.x - npc.x, p.z - npc.z);
       if (d < 4.5 && Math.abs(p.y - npc.y) < 3.5) {
         bestTarget = { type: 'npc', npc, dist: d };
+      }
+    }
+    if (!bestTarget && this.mcNpc) {
+      const mc = this.mcNpc;
+      const d = Math.hypot(p.x - mc.x, p.z - mc.z);
+      if (d < 6.5 && Math.abs(p.y - mc.y) < 4.0) {
+        bestTarget = { type: 'mc_npc', npc: mc, dist: d };
       }
     }
     if (!bestTarget) {

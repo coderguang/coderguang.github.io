@@ -4,8 +4,8 @@
  * - One-click 通过 / 隐藏 / 删除, World Chat delete, and Ban / Unban (`gh_*` & `guest_*`)
  * - All untrusted text rendered strictly via `textContent`
  */
-import { FormatShortTime, FormatBeijingFull } from './ue5-blog-api.js?v=v38';
-import { BuildAvatar } from './ue5-chat.js?v=v38';
+import { FormatShortTime, FormatBeijingFull } from './ue5-blog-api.js?v=v39';
+import { BuildAvatar } from './ue5-chat.js?v=v39';
 
 const PAGE_SIZE = 20;
 
