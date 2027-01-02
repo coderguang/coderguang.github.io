@@ -4,7 +4,7 @@
  * - Auto-syncs with real Beijing time; manual overrides persist for the current cycle and auto-restore next cycle
  * - Per-user 10-second cooldown on manual FX switches (client + authoritative server guard)
  */
-import { QUALITY_PRESETS, TOD_PRESETS } from './ue5-engine.js?v=v39';
+import { QUALITY_PRESETS, TOD_PRESETS } from './ue5-engine.js?v=v40';
 import { GetBeijingTodCycle } from './ue5-blog-api.js?v=v39';
 
 const TOD_ORDER = ['dawn', 'noon', 'golden', 'starlight'];
@@ -366,6 +366,10 @@ export class ViewportHUD {
       }
       if (this.rpgHud?.photoMode) {
         this.rpgHud.setPhotoMode(false);
+        return;
+      }
+      if (this.rpg?.fishing?.active) {
+        this.rpg.fishing.exit();
         return;
       }
       if (this.rpg?.active) {

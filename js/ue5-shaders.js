@@ -959,6 +959,7 @@ uniform float uHasReflection;
 uniform float uWaterY;
 uniform vec3 uCameraPos;
 uniform vec3 uPlayerPos;
+uniform vec4 uBobberPos;
 uniform vec3 uSunDir;
 uniform vec3 uSunColor;
 uniform vec3 uSkyZenith;
@@ -1048,19 +1049,37 @@ void main() {
     }
   }
 
-  // Delicate Animated Shoreline Foam Lace + Swimming Wake
+  // Interactive Fishing Bobber Concentric Ripple Rings (gentle idle rings -> bright urgent bite splashes!)
+  float bobberFoam = 0.0;
+  vec3 bobberTint = vec3(0.95, 0.99, 1.0);
+  if (uBobberPos.w > 0.5) {
+    float bD = length(vWorldPos.xz - uBobberPos.xz);
+    float maxR = uBobberPos.w > 1.5 ? 4.8 : 3.2;
+    if (bD < maxR) {
+      float freq = uBobberPos.w > 1.5 ? 11.5 : 7.5;
+      float spd = uBobberPos.w > 1.5 ? 9.8 : 4.2;
+      float bRing = pow(sin(bD * freq - uTime * spd) * 0.5 + 0.5, 4.0);
+      float env = pow(1.0 - smoothstep(0.15, maxR, bD), 1.35);
+      bobberFoam = smoothstep(0.28, 0.86, bRing) * env * (uBobberPos.w > 1.5 ? 0.98 : 0.64);
+      if (uBobberPos.w > 1.5) bobberTint = vec3(1.25, 0.98, 0.52);
+    }
+  }
+
+  // Delicate Animated Shoreline Foam Lace + Swimming Wake + Bobber Ripples
   float foamZone = max(1.0 - smoothstep(0.02, 0.54, depth), vWaterData.y);
   float waveBand = sin(depth * 17.0 - uTime * 3.1) * 0.5 + 0.5;
   float foam = smoothstep(0.40, 0.72, waveBand * 0.55 + c1 * 0.78) * foamZone;
   float edgeLine = (1.0 - smoothstep(0.0, 0.15, depth)) * 0.90;
-  float totalFoam = clamp(max(max(foam, edgeLine), wakeFoam), 0.0, 1.0);
+  float totalFoam = clamp(max(max(foam, edgeLine), max(wakeFoam, bobberFoam)), 0.0, 1.0);
   vec3 foamCol = mix(vec3(0.95, 0.99, 1.0), vec3(0.38, 0.58, 0.78), uNightFactor);
-  col = mix(col, foamCol, totalFoam * 0.90);
+  foamCol = mix(foamCol, bobberTint, clamp(bobberFoam * 1.2, 0.0, 1.0));
+  col = mix(col, foamCol, totalFoam * 0.92);
 
   float fogAmt = clamp(1.0 - exp(-pow(dist * 0.0022, 1.65)), 0.0, 0.52);
   col = mix(col, uFogColor, fogAmt);
 
-  float alpha = clamp(mix(0.42, 0.92, 1.0 - exp(-depth * 1.55)) + totalFoam * 0.45, 0.0, 0.98);
+  // Crystal-clear Genshin Starfell Lake clarity when looking down so central river fish shimmer vividly!
+  float alpha = clamp(mix(0.30, 0.68, 1.0 - exp(-depth * 0.92)) + fres * 0.24 + totalFoam * 0.45, 0.0, 0.96);
   outColor = vec4(col, alpha);
 }
 `;
@@ -1820,17 +1839,34 @@ void main() {
   float ang = phase + uTime * speed;
   float dirSign = speed >= 0.0 ? 1.0 : -1.0;
 
-  // Lazy figure-8 / undulating circular glide beneath Starfell Lake shallows
+  // Lazy figure-8 / undulating circular glide beneath Starfell Lake shallows + joyful periodic surface leaps!
   float rad = orbitR + sin(ang * 2.0 + phase) * 0.95;
   float wx = aInstA.x + cos(ang) * rad;
   float wz = aInstA.z + sin(ang) * rad;
-  float wy = aInstA.y + sin(uTime * 1.4 + phase * 3.0) * 0.08;
+  float leapPeriod = 11.5 + fract(phase * 1.73) * 7.5;
+  float leapT = mod(uTime + phase * 3.7, leapPeriod);
+  float leapDur = 1.05;
+  float leapArc = 0.0;
+  float leapPitch = 0.0;
+  if (leapT < leapDur) {
+    float lt = leapT / leapDur;
+    leapArc = sin(lt * 3.14159265) * (0.68 + 0.18 * sc);
+    leapPitch = -cos(lt * 3.14159265) * 0.62;
+  }
+  float wy = aInstA.y + sin(uTime * 1.5 + phase * 3.0) * 0.06 + leapArc;
   float yaw = atan(-sin(ang) * dirSign, cos(ang) * dirSign);
 
-  // Sinusoidal S-curve Koi body & tail fin swimming wave!
+  // Sinusoidal S-curve Koi body & tail fin swimming wave + leap pitch!
   vec3 lp = aPosition * sc;
-  float swimWave = sin(uTime * 7.8 + phase * 11.0 - aPosition.z * 5.2) * 0.14 * sc * aMeta.x;
+  float swimWave = sin(uTime * (leapArc > 0.01 ? 14.5 : 8.2) + phase * 11.0 - aPosition.z * 5.2) * 0.14 * sc * aMeta.x;
   lp.x += swimWave;
+  if (leapArc > 0.001) {
+    float cp = cos(leapPitch), sp = sin(leapPitch);
+    float py = lp.y * cp - lp.z * sp;
+    float pz = lp.y * sp + lp.z * cp;
+    lp.y = py;
+    lp.z = pz;
+  }
 
   float cy = cos(yaw), sy = sin(yaw);
   vec3 wp = vec3(wx + lp.x * cy + lp.z * sy, wy + lp.y, wz - lp.x * sy + lp.z * cy);
@@ -1857,20 +1893,45 @@ void main() {
   vec3 col;
   float patchM = smoothstep(0.18, 0.52, sin(vUv.y * 12.0 + vUv.x * 3.0) * 0.5 + 0.5);
   if (vKind < 0.5) {
-    // 0: Kohaku Pure White & Vibrant Vermilion Crimson Koi (punchy through turquoise water!)
-    col = mix(vec3(1.15, 1.05, 0.96), vec3(1.85, 0.16, 0.04), patchM);
+    // 0: 绯红锦鲤 Kohaku Pure White & Vibrant Vermilion Crimson
+    col = mix(vec3(1.22, 1.12, 1.02), vec3(1.98, 0.18, 0.05), patchM);
   } else if (vKind < 1.5) {
-    // 1: Yamabuki Luminous Golden Koi
-    col = mix(vec3(1.75, 0.88, 0.06), vec3(1.45, 1.15, 0.25), patchM);
+    // 1: 金鳞锦鲤 Yamabuki Luminous Imperial Gold
+    col = mix(vec3(1.92, 0.98, 0.08), vec3(1.56, 1.26, 0.30), patchM);
   } else if (vKind < 2.5) {
-    // 2: Sunset Vermilion-Orange & Ivory Calico Koi
-    col = mix(vec3(1.80, 0.44, 0.06), vec3(1.18, 1.10, 0.96), patchM);
+    // 2: 星落青鲈 Emerald-Silver River Bass
+    col = mix(vec3(0.24, 1.15, 0.72), vec3(1.12, 1.32, 1.28), patchM);
+  } else if (vKind < 3.5) {
+    // 3: 碧玉仙鱼 Celestial Turquoise & Gold Spirit Koi
+    col = mix(vec3(0.20, 1.32, 1.48), vec3(1.85, 1.18, 0.18), patchM);
+  } else if (vKind < 4.5) {
+    // 4: 落霞红鲷 Sunset Vermilion-Orange & Ivory Snapper
+    col = mix(vec3(1.95, 0.48, 0.10), vec3(1.28, 1.15, 0.98), patchM);
   } else {
-    // 3: Celestial Turquoise & Bright Gold Spirit Koi
-    col = mix(vec3(0.20, 1.15, 1.25), vec3(1.70, 1.05, 0.12), patchM);
+    // 5: 星辉龙鱼 Rare Iridescent Starlight Dragonfish
+    col = mix(vec3(0.75, 0.56, 1.92), vec3(0.35, 1.65, 1.98), patchM);
   }
-  col *= vShade * mix(1.08, 0.62, uNightFactor);
+  col *= vShade * mix(1.18, 0.78, uNightFactor);
   outColor = vec4(col, 1.0);
+}
+`;
+
+/* ===================== 7D. 3D FISHING LINE RIBBON ===================== */
+export const FISHLINE_VERT = /* glsl */ `#version 300 es
+precision highp float;
+layout(location = 0) in vec3 aPosition;
+uniform mat4 uViewProj;
+void main() {
+  gl_Position = uViewProj * vec4(aPosition, 1.0);
+}
+`;
+
+export const FISHLINE_FRAG = /* glsl */ `#version 300 es
+precision highp float;
+uniform vec4 uColor;
+out vec4 outColor;
+void main() {
+  outColor = uColor;
 }
 `;
 

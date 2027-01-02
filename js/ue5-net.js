@@ -9,7 +9,7 @@
 
 import {
   sampleWalkableHeight, PickSpawnPoint, IsValidSpawnPoint, MakeSeededRng,
-} from './ue5-geometry.js?v=v39';
+} from './ue5-geometry.js?v=v40';
 
 export const PEER_PALETTE = [
   '#38bdf8', // Sky Anemo

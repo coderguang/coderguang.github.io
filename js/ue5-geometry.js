@@ -44,8 +44,8 @@ export const BRIDGE_DEFS = [
   { id: 1, name: '青岚木栈桥', ax: 11.0, az: -3.55, bx: 35.4, bz: -11.5, halfW: 2.05, arch: 1.45, mat: 'wood', flatY: null },
   // Bridge 2: NW Timber Arch Footbridge -> Lakeside Cove
   { id: 2, name: '碧波曲木桥', ax: -9.3, az: -6.75, bx: -32.2, bz: -23.4, halfW: 2.05, arch: 1.45, mat: 'wood', flatY: null },
-  // Pier 3: NW Flat Wooden Pier jutting over Starfell Lake
-  { id: 3, name: '碧波木栈码头', ax: -39.2, az: -13.5, bx: -26.2, bz: -9.6, halfW: 1.85, arch: 0.0, mat: 'wood', flatY: WATER_Y + 0.56 },
+  // Pier 3: NW Flat Wooden Pier jutting over Starfell Lake (Fishing Dock #3)
+  { id: 3, name: '碧波木栈钓台', ax: -39.2, az: -13.5, bx: -24.4, bz: -8.9, halfW: 2.05, arch: 0.0, mat: 'wood', flatY: WATER_Y + 0.56, isFishingDock: true },
   // Flight 1 (id 4): Lower Stone Mountain Stairway (Northern Ring Trail y=5.2m -> Mid-Landing 1 y=20.0m)
   { id: 4, name: '摘星初阶', ax: 44.0, az: -64.0, bx: 62.6, bz: -77.5, halfW: 2.35, arch: 0.0, mat: 'stone', yA: 5.2, yB: 20.0, linear: true },
   // Mid-Landing 1 (id 5): Lakeview Stone Switchback Terrace (y=20.0m)
@@ -69,7 +69,49 @@ export const BRIDGE_DEFS = [
   { id: 15, name: '珠峰云亭二阶', ax: -425.0, az: -602.0, bx: -416.0, bz: -598.0, halfW: 3.8, arch: 0.0, mat: 'stone', flatY: 600.0, isLanding: true },
   { id: 16, name: '珠峰凌霄终阶', ax: -417.0, az: -598.0, bx: -420.5, bz: -562.5, halfW: 2.6, arch: 0.0, mat: 'stone', yA: 600.0, yB: 630.0, linear: true },
   { id: 17, name: '珠峰350层云巅台', ax: -420.0, az: -562.0, bx: -400.0, bz: -535.0, halfW: 7.2, arch: 0.0, mat: 'wood', flatY: 630.0, openTip: true, customArch: true },
+  // 3 Additional Scenic Wooden Lakeside Fishing Docks ringing Central Starfell Lake!
+  { id: 18, name: '樱岛南湾钓台', ax: 6.4, az: 7.7, bx: 10.6, bz: 12.7, halfW: 2.15, arch: 0.0, mat: 'wood', flatY: WATER_Y + 0.56, isFishingDock: true },
+  { id: 19, name: '北岸观瀑钓台', ax: 3.4, az: -10.5, bx: 5.7, bz: -17.6, halfW: 2.15, arch: 0.0, mat: 'wood', flatY: WATER_Y + 0.56, isFishingDock: true },
+  { id: 20, name: '落霞西湾钓台', ax: -20.8, az: 26.6, bx: -16.4, bz: 21.0, halfW: 2.15, arch: 0.0, mat: 'wood', flatY: WATER_Y + 0.56, isFishingDock: true },
 ];
+
+/**
+ * 4 Walkable Scenic Fishing Docks ringing the Central River (Starfell Lake)
+ * Each dock provides a wooden casting deck, lantern, creel basket, and rich fish schools directly ahead.
+ */
+export const FISHING_DOCKS = [
+  { id: 'dock_south_island', bridgeId: 18, name: '樱岛南湾钓台', desc: '星落湖心岛东南岸 · 锦鲤云集' },
+  { id: 'dock_north_falls',  bridgeId: 19, name: '北岸观瀑钓台', desc: '遥望北岭飞瀑彩虹 · 碧玉仙鱼出没' },
+  { id: 'dock_nw_pier',      bridgeId: 3,  name: '碧波木栈钓台', desc: '扁舟木屋旁长栈桥 · 鱼群跃水频频' },
+  { id: 'dock_sw_sunset',    bridgeId: 20, name: '落霞西湾钓台', desc: '星落西南静谧水湾 · 晚霞星辉龙鱼' },
+].map((meta) => {
+  const b = BRIDGE_DEFS.find((item) => item.id === meta.bridgeId);
+  const dx = b.bx - b.ax;
+  const dz = b.bz - b.az;
+  const len = Math.hypot(dx, dz) || 1;
+  const ux = dx / len;
+  const uz = dz / len;
+  const standX = b.bx - ux * 1.15;
+  const standZ = b.bz - uz * 1.15;
+  const waterX = b.bx + ux * 5.2;
+  const waterZ = b.bz + uz * 5.2;
+  return {
+    ...meta,
+    x: b.bx,
+    y: WATER_Y + 0.56,
+    z: b.bz,
+    standX,
+    standY: WATER_Y + 0.56,
+    standZ,
+    tpX: b.bx - ux * 2.5,
+    tpZ: b.bz - uz * 2.5,
+    waterX,
+    waterZ,
+    dirX: ux,
+    dirZ: uz,
+    yaw: Math.atan2(ux, uz),
+  };
+});
 
 export const DISTRICT_ANCHORS = [
   { id: 0, x: 0.0, z: 0.0 },
@@ -683,6 +725,28 @@ class MeshBuilder {
     }
   }
 
+  addTorusRing(cx, cy, cz, majorR, minorR, segs, tubeSegs, partId, matId, em = 0, ao = 1.0) {
+    for (let i = 0; i < segs; i++) {
+      const a0 = (i / segs) * Math.PI * 2;
+      const a1 = ((i + 1) / segs) * Math.PI * 2;
+      const am = (a0 + a1) * 0.5;
+      const segLen = 2 * majorR * Math.sin(Math.PI / segs) * 1.08;
+      this.addRotatedBox(
+        cx + Math.cos(am) * majorR,
+        cy,
+        cz + Math.sin(am) * majorR,
+        minorR * 2.0,
+        minorR * 1.4,
+        segLen,
+        am,
+        partId,
+        matId,
+        em,
+        ao
+      );
+    }
+  }
+
   build() {
     return {
       positions: new Float32Array(this.positions),
@@ -1035,11 +1099,12 @@ export function buildWorldLandmarksMesh() {
         for (const side of [-1, 1]) {
           const px = x0 + rx * side * (hw0 - 0.35);
           const pz = z0 + rz * side * (hw0 - 0.35);
-          const bedY = b.id >= 4
+          const isMountainBridge = b.id >= 4 && !b.isFishingDock;
+          const bedY = isMountainBridge
             ? sampleTerrainHeight(px, pz) - 2.6
             : Math.min(sampleTerrainHeight(px, pz) - 0.6, WATER_Y - 2.4);
           const ph = Math.max(0.8, y0 - deckThick * 0.85 - bedY);
-          const pierMat = b.id >= 4 ? 12 : deckMat;
+          const pierMat = isMountainBridge ? 12 : deckMat;
           const rBot = b.customArch ? 1.15 : (pierMat === 12 ? 0.62 : 0.22);
           const rTop = b.customArch ? 0.72 : (pierMat === 12 ? 0.44 : 0.18);
           mb.addPrism(px, bedY, pz, rBot, rTop, ph, 8, 3030 + b.id, pierMat, 0.0, 0.86);
@@ -1056,6 +1121,42 @@ export function buildWorldLandmarksMesh() {
           addStoneLantern(mb, ex + rx * side * (b.halfW + 0.18), ey - 0.05, ez + rz * side * (b.halfW + 0.18), 3100);
         }
       }
+    }
+
+    // Scenic Lakeside Fishing Dock Props (mooring bollards, warm hanging lantern, creel basket, stool & rod rack!)
+    if (b.isFishingDock) {
+      const tipY = yB;
+      const dockYaw = Math.atan2(ux, uz);
+      // Slight wider casting apron plank border at water tip
+      mb.addRotatedBox(b.bx - ux * 0.45, tipY - 0.06, b.bz - uz * 0.45, b.halfW * 2.18, 0.16, 1.35, -dockYaw, 3110 + b.id, 11, 0.0, 0.96);
+      // Twin front corner wooden mooring bollards
+      for (const side of [-1, 1]) {
+        const bx = b.bx - ux * 0.25 + rx * side * (b.halfW - 0.12);
+        const bz = b.bz - uz * 0.25 + rz * side * (b.halfW - 0.12);
+        mb.addPrism(bx, tipY - 0.05, bz, 0.16, 0.14, 0.68, 8, 3115 + b.id, 11, 0.0, 0.94);
+        mb.addPrism(bx, tipY + 0.60, bz, 0.18, 0.12, 0.10, 8, 3116 + b.id, 2, 0.12, 0.98);
+      }
+      // Left-front warm hanging lakeside fishing lantern post
+      const lx = b.bx - ux * 1.15 - rx * (b.halfW - 0.22);
+      const lz = b.bz - uz * 1.15 - rz * (b.halfW - 0.22);
+      mb.addPrism(lx, tipY, lz, 0.08, 0.06, 2.25, 6, 3120 + b.id, 11, 0.0, 0.95);
+      const armX = lx + (rx * 0.42 + ux * 0.15);
+      const armZ = lz + (rz * 0.42 + uz * 0.15);
+      mb.addRotatedBox((lx + armX) * 0.5, tipY + 2.18, (lz + armZ) * 0.5, 0.07, 0.07, 0.56, -Math.atan2(armX - lx, armZ - lz), 3121 + b.id, 11, 0.0, 0.95);
+      mb.addPrism(armX, tipY + 1.88, armZ, 0.14, 0.08, 0.12, 6, 3122 + b.id, 12, 0.0, 0.96);
+      mb.addSmoothSphere(armX, tipY + 1.74, armZ, 0.15, 0.20, 0.15, 2, 18, 0.95, 1.0, 1); // glowing amber lantern core
+      // Right-front woven bamboo fish creel basket + cozy wooden stool + resting spare bamboo rod
+      const cx = b.bx - ux * 1.35 + rx * (b.halfW - 0.48);
+      const cz = b.bz - uz * 1.35 + rz * (b.halfW - 0.48);
+      mb.addPrism(cx, tipY, cz, 0.26, 0.30, 0.44, 10, 3125 + b.id, 11, 0.0, 0.92); // bamboo fish creel
+      mb.addPrism(cx, tipY + 0.42, cz, 0.24, 0.20, 0.08, 10, 3126 + b.id, 2, 0.08, 0.96); // brass rim
+      const sx = b.bx - ux * 2.15 + rx * (b.halfW - 0.62);
+      const sz = b.bz - uz * 2.15 + rz * (b.halfW - 0.62);
+      mb.addPrism(sx, tipY, sz, 0.22, 0.26, 0.38, 8, 3127 + b.id, 11, 0.0, 0.94); // fishing stool
+      // Subtle turquoise-gold glowing ripple ring on water directly ahead marking active fishing spot!
+      const fx = b.bx + ux * 5.2;
+      const fz = b.bz + uz * 5.2;
+      mb.addTorusRing(fx, WATER_Y + 0.04, fz, 1.65, 0.055, 28, 6, 3130 + b.id, 4, 0.72, 1.0);
     }
   }
 
@@ -3443,22 +3544,29 @@ export function buildKoiMesh() {
     uvs.push(...uva, ...uvb, ...uvc);
     meta.push(fa, sh, fb, sh, fc, sh);
   };
-  // Tapered Koi body diamond-fuselage (nose z=+0.52 -> mid z=+0.08 -> tail root z=-0.38 -> forked caudal fin z=-0.68)
-  const nose = [0, 0.0, 0.52];
-  const mTop = [0, 0.11, 0.08], mL = [-0.14, 0.0, 0.08], mR = [0.14, 0.0, 0.08];
-  const tRoot = [0, 0.02, -0.38];
-  const tTipL = [-0.16, 0.04, -0.68], tTipR = [0.16, 0.04, -0.68], tMid = [0, 0.02, -0.54];
-  // Upper body
+  // Fuller graceful Koi / River Fish diamond-fuselage + dorsal fin + flowing forked tail!
+  const nose = [0, 0.0, 0.56];
+  const mTop = [0, 0.15, 0.10], mBot = [0, -0.07, 0.10], mL = [-0.17, 0.0, 0.10], mR = [0.17, 0.0, 0.10];
+  const tRoot = [0, 0.02, -0.40];
+  const tTipL = [-0.21, 0.06, -0.74], tTipR = [0.21, 0.06, -0.74], tMid = [0, 0.02, -0.56];
+  // Upper & side body
   pushTri(nose, mL, mTop, [0, 0], [-1, 0.35], [0, 0.35], 0.05, 0.25, 0.25, 1.0);
   pushTri(nose, mTop, mR, [0, 0], [0, 0.35], [1, 0.35], 0.05, 0.25, 0.25, 1.0);
   pushTri(mTop, mL, tRoot, [0, 0.35], [-1, 0.35], [0, 0.78], 0.25, 0.25, 0.72, 0.96);
   pushTri(mTop, tRoot, mR, [0, 0.35], [0, 0.78], [1, 0.35], 0.25, 0.72, 0.25, 0.96);
+  // Lower belly (visible when leaping cleanly above the river surface!)
+  pushTri(nose, mBot, mL, [0, 0], [0, 0.35], [-1, 0.35], 0.05, 0.25, 0.25, 0.86);
+  pushTri(nose, mR, mBot, [0, 0], [1, 0.35], [0, 0.35], 0.05, 0.25, 0.25, 0.86);
+  pushTri(mBot, tRoot, mL, [0, 0.35], [0, 0.78], [-1, 0.35], 0.25, 0.72, 0.25, 0.84);
+  pushTri(mBot, mR, tRoot, [0, 0.35], [1, 0.35], [0, 0.78], 0.25, 0.25, 0.72, 0.84);
+  // Elegant dorsal ridge fin
+  pushTri([0, 0.14, 0.16], [0, 0.27, -0.08], [0, 0.06, -0.24], [0, 0.3], [0, 0.55], [0, 0.7], 0.22, 0.48, 0.65, 1.0);
   // Twin pectoral fins sweeping gracefully outward
-  pushTri([mL[0] * 0.8, -0.02, 0.16], [-0.36, -0.03, -0.04], [mL[0] * 0.8, -0.02, -0.08], [-0.6, 0.3], [-1, 0.5], [-0.6, 0.5], 0.2, 0.45, 0.35, 0.92);
-  pushTri([mR[0] * 0.8, -0.02, 0.16], [mR[0] * 0.8, -0.02, -0.08], [0.36, -0.03, -0.04], [0.6, 0.3], [0.6, 0.5], [1, 0.5], 0.2, 0.35, 0.45, 0.92);
+  pushTri([mL[0] * 0.8, -0.02, 0.18], [-0.42, -0.03, -0.04], [mL[0] * 0.8, -0.02, -0.08], [-0.6, 0.3], [-1, 0.5], [-0.6, 0.5], 0.2, 0.45, 0.35, 0.95);
+  pushTri([mR[0] * 0.8, -0.02, 0.18], [mR[0] * 0.8, -0.02, -0.08], [0.42, -0.03, -0.04], [0.6, 0.3], [0.6, 0.5], [1, 0.5], 0.2, 0.35, 0.45, 0.95);
   // Flowing forked Koi tail fin
-  pushTri(tRoot, tTipL, tMid, [0, 0.78], [-1, 1.0], [0, 0.9], 0.72, 1.0, 0.88, 0.98);
-  pushTri(tRoot, tMid, tTipR, [0, 0.78], [0, 0.9], [1, 1.0], 0.72, 0.88, 1.0, 0.98);
+  pushTri(tRoot, tTipL, tMid, [0, 0.78], [-1, 1.0], [0, 0.9], 0.72, 1.0, 0.88, 1.0);
+  pushTri(tRoot, tMid, tTipR, [0, 0.78], [0, 0.9], [1, 1.0], 0.72, 0.88, 1.0, 1.0);
   return {
     positions: new Float32Array(positions),
     uvs: new Float32Array(uvs),
@@ -3469,32 +3577,80 @@ export function buildKoiMesh() {
 }
 
 /**
- * 18 Underwater Swimming Koi Fish gliding smoothly through Starfell Lake shallows!
+ * 52 Lively Multi-Species Swimming & Leaping Fish in Central Starfell Lake!
+ * Concentrated right in front of all 4 Fishing Docks + under bridges so the central river teems with life.
  * Layout (8 floats): aInstA (centerX, waterDepthY, centerZ, orbitR), aInstB (speed, phase, scale, patternKind)
  */
 export function buildKoiInstances() {
   const data = [];
-  // 4 scenic Koi schools: South Bridge Lagoon, East Bridge Cove, NW Pier & Boat Cove, Blossom Island North Ring
   const schools = [
-    { cx: 6.5, cz: 21.0, rMin: 3.5, rMax: 6.5, count: 5 },
-    { cx: -7.5, cz: 20.0, rMin: 3.5, rMax: 6.5, count: 4 },
-    { cx: 20.5, cz: -6.5, rMin: 3.0, rMax: 6.0, count: 5 },
-    { cx: -18.5, cz: -8.5, rMin: 2.8, rMax: 5.5, count: 4 },
+    // Right in front of the 4 Fishing Docks (vibrant, close-to-surface fish schools!)
+    { cx: 14.0, cz: 16.5, rMin: 1.8, rMax: 4.8, count: 9 },   // Dock 1: 樱岛南湾钓台
+    { cx: 7.5,  cz: -22.2, rMin: 1.8, rMax: 5.0, count: 9 },  // Dock 2: 北岸观瀑钓台
+    { cx: -18.0, cz: -6.5, rMin: 1.8, rMax: 4.8, count: 9 },  // Dock 3: 碧波木栈钓台
+    { cx: -13.2, cz: 17.5, rMin: 1.8, rMax: 5.0, count: 9 },  // Dock 4: 落霞西湾钓台
+    // Central River Bridge & Open Channel Schools
+    { cx: -5.5, cz: 20.5, rMin: 2.5, rMax: 5.2, count: 6 },   // South Bridge West Lagoon
+    { cx: 21.5, cz: 4.5,  rMin: 2.5, rMax: 5.8, count: 5 },   // East Central Channel
+    { cx: 20.0, cz: -8.0, rMin: 2.5, rMax: 5.2, count: 5 },   // NE Timber Bridge Cove
   ];
   let idx = 0;
   for (const s of schools) {
     for (let k = 0; k < s.count; k++) {
       idx++;
       const orbitR = s.rMin + hash2(idx, 2.7) * (s.rMax - s.rMin);
-      const speed = (0.32 + hash2(idx, 5.1) * 0.28) * (idx % 2 === 0 ? 1 : -1);
+      const speed = (0.34 + hash2(idx, 5.1) * 0.34) * (idx % 2 === 0 ? 1 : -1);
       const phase = hash2(idx, 7.9) * Math.PI * 2;
-      const scale = 0.72 + hash2(idx, 4.3) * 0.42;
-      const depthY = WATER_Y - 0.34 - hash2(idx, 8.5) * 0.36;
-      const kind = idx % 4; // 0=Kohaku Crimson-White, 1=Yamabuki Gold, 2=Calico Orange-White, 3=Celestial Azure-Gold
+      const scale = 0.92 + hash2(idx, 4.3) * 0.62;
+      const depthY = WATER_Y - 0.14 - hash2(idx, 8.5) * 0.24;
+      const kind = idx % 6; // 0=绯红锦鲤, 1=金鳞锦鲤, 2=星落青鲈, 3=碧玉仙鱼, 4=落霞红鲷, 5=星辉龙鱼
       data.push(s.cx, depthY, s.cz, orbitR, speed, phase, scale, kind);
     }
   }
   return { instanceData: new Float32Array(data), count: data.length / 8 };
+}
+
+/**
+ * 3D Held Bamboo Fishing Rod + Glowing Red-White Floating Bobber (used during interactive fishing!)
+ * - rod: pivots at handle (0,0,0), extends along +Z / +Y (~2.85m) with cork grip, golden reel & tip ring
+ * - bobber: centered at waterline (0,0,0) with red/ivory float body & luminous golden tip antenna
+ */
+export function buildFishingGearMesh() {
+  const mb = new MeshBuilder();
+  const ranges = {};
+  const record = (name, fn) => {
+    const start = mb.positions.length / 3;
+    fn();
+    ranges[name] = { start, count: mb.positions.length / 3 - start };
+  };
+
+  record('rod', () => {
+    // Tapered segmented bamboo fishing rod extending forward (+Z) and slightly upward (+Y)
+    const segs = [
+      [[0, 0.0, 0.0], [0, 0.14, 0.42], 0.036, 0.032, 11],
+      [[0, 0.14, 0.42], [0, 0.46, 1.18], 0.030, 0.024, 11],
+      [[0, 0.46, 1.18], [0, 0.80, 1.98], 0.023, 0.017, 2],
+      [[0, 0.80, 1.98], [0, 1.06, 2.75], 0.016, 0.010, 2],
+    ];
+    for (const [p0, p1, r0, r1, mat] of segs) {
+      addTaperedLimb(mb, p0, p1, r0, r1, 6, mat, 0.96);
+    }
+    // Golden fishing reel near cork handle + glowing jade tip guide ring
+    mb.addSmoothSphere(0.0, 0.06, 0.34, 0.065, 0.065, 0.055, 2, 2, 0.18, 1.0, 1);
+    mb.addSmoothSphere(0.0, 1.06, 2.76, 0.026, 0.026, 0.026, 1, 4, 0.85, 1.0, 1);
+  });
+
+  record('bobber', () => {
+    // Classic red-and-ivory teardrop fishing float + luminous sky-gold antenna stick
+    mb.addSmoothSphere(0, -0.02, 0, 0.11, 0.13, 0.11, 2, 14, 0.15, 1.0, 1);  // ivory lower belly
+    mb.addSmoothSphere(0, 0.07, 0, 0.115, 0.10, 0.115, 2, 15, 0.35, 1.0, 1); // vermilion crimson top dome
+    mb.addPrism(0, 0.14, 0, 0.022, 0.016, 0.28, 6, 3140, 18, 0.90, 1.0);     // glowing golden bobber antenna
+    mb.addSmoothSphere(0, 0.43, 0, 0.045, 0.045, 0.045, 1, 4, 1.0, 1.0, 1); // aqua bite beacon tip
+  });
+
+  const mesh = mb.build();
+  mesh.ranges = ranges;
+  return mesh;
 }
 
 export function buildNiagaraParticles(count = 3800) {

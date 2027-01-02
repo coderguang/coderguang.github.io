@@ -13,10 +13,10 @@ import {
 
 import {
   PLAYABLE_RADIUS, WATER_Y, SPAWN_POS, DISTRICT_ANCHORS, ANEMO_UPDRAFTS, ANEMO_BOOST_RINGS,
-  EVEREST_CX, EVEREST_CZ,
+  EVEREST_CX, EVEREST_CZ, FISHING_DOCKS,
   sampleTerrainHeight, sampleStructureDeck, sampleWalkableHeight, sampleSupportHeight,
   sampleRoadAndPlazaMask, getSurfaceType, isNearBridgeOrPier, hash2, PickSpawnPoint, IsValidSpawnPoint,
-} from './ue5-geometry.js?v=v39';
+} from './ue5-geometry.js?v=v40';
 
 export const MC_NPC_ID = 'everest_mc_kid';
 
@@ -188,7 +188,16 @@ export function computeAvatarMatrices(p, elapsed = 0) {
   let armLRz = idleArmOut, armRRz = -idleArmOut;
   let legLRx = legSwing, legRRx = -legSwing;
 
-  if (p.gliding) {
+  if (p.fishingPose > 0.01) {
+    const fp = clamp(p.fishingPose, 0, 1);
+    const pull = clamp(p.fishingPull || 0, 0, 1);
+    armLRx = (-1.15 - pull * 0.42) * fp;
+    armRRx = (-1.22 - pull * 0.46) * fp;
+    armLRz = -0.22 * fp;
+    armRRz = 0.16 * fp;
+    legLRx = 0.05;
+    legRRx = -0.05;
+  } else if (p.gliding) {
     armLRx = -2.45; armRRx = -2.45;
     armLRz = 0.42; armRRz = -0.42;
     legLRx = 0.28 + Math.sin(elapsed * 3.0) * 0.08;
@@ -311,7 +320,10 @@ export class UE5RpgWorld {
       manualFolded: false,
       boostTimer: 0,
       surface: 'stone',
+      fishingPose: 0,
+      fishingPull: 0,
     };
+    this.fishing = null;
 
     // Permanent Blogger Host NPC ("博主 · royalchen") standing at Spawn Point to greet every arriving visitor!
     const npcX = 2.35;
@@ -712,6 +724,7 @@ export class UE5RpgWorld {
       this._placeAtSpawn(this.initialSpawn);
     }
     if (!this.active) {
+      this.fishing?.exit?.();
       this.keys.clear();
       this.touchMove.x = 0;
       this.touchMove.y = 0;
@@ -741,6 +754,7 @@ export class UE5RpgWorld {
   setPaused(paused) {
     this.paused = Boolean(paused);
     if (this.paused) {
+      this.fishing?.exit?.();
       this.keys.clear();
       this.touchMove.x = 0;
       this.touchMove.y = 0;
@@ -750,7 +764,7 @@ export class UE5RpgWorld {
   }
 
   triggerJump() {
-    if (!this.active || this.paused) return;
+    if (!this.active || this.paused || this.fishing?.active) return;
     const p = this.player;
     const groundY = sampleSupportHeight(p.x, p.z, p.y);
     const highDrop = p.y - groundY > 2.0;
@@ -777,7 +791,7 @@ export class UE5RpgWorld {
   }
 
   triggerInteract() {
-    if (!this.active || this.paused || !this.activeTarget) return;
+    if (!this.active || this.paused || this.fishing?.active || !this.activeTarget) return;
     if (this.activeTarget.type === 'post' && this.activeTarget.monolith?.post) {
       const slug = this.activeTarget.monolith.post.slug;
       this.markExplored(slug);
@@ -801,6 +815,8 @@ export class UE5RpgWorld {
       mc.celebrateTimer = 1.05;
       this._spawnResonanceBurst(mc.x, mc.y + 1.15, mc.z, 14);
       this.sound?.playCrystalNear?.();
+    } else if (this.activeTarget.type === 'fishing_dock' && this.activeTarget.dock) {
+      this.fishing?.enter?.(this.activeTarget.dock);
     }
   }
 
@@ -893,7 +909,7 @@ export class UE5RpgWorld {
 
   _bindInputs() {
     window.addEventListener('keydown', (e) => {
-      if (!this.active || this.paused) return;
+      if (!this.active || this.paused || this.fishing?.active) return;
       if (e.target?.matches?.('input, textarea, [contenteditable]')) return;
       const k = e.key.toLowerCase();
       if (['w', 'a', 's', 'd', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright', 'shift'].includes(k)) {
@@ -976,6 +992,28 @@ export class UE5RpgWorld {
 
   update(dt, elapsed) {
     const p = this.player;
+
+    if (this.fishing?.active) {
+      this.fishing.update(dt, elapsed);
+      this.activeTarget = null;
+      for (let i = this._trailParticles.length - 1; i >= 0; i--) {
+        const tp = this._trailParticles[i];
+        tp.age += dt * 1.45;
+        tp.x += (tp.vx || 0) * dt;
+        tp.y += (tp.vy !== undefined ? tp.vy : 0.32) * dt;
+        tp.z += (tp.vz || 0) * dt;
+        if (tp.age >= 1.0) this._trailParticles.splice(i, 1);
+      }
+      this.trailCount = this._trailParticles.length;
+      for (let i = 0; i < this.trailCount; i++) {
+        const tp = this._trailParticles[i];
+        this.trailData[i * 4 + 0] = tp.x;
+        this.trailData[i * 4 + 1] = tp.y;
+        this.trailData[i * 4 + 2] = tp.z;
+        this.trailData[i * 4 + 3] = tp.age;
+      }
+      return;
+    }
 
     if (!this.paused) {
       let inX = this.touchMove.x;
@@ -1154,7 +1192,16 @@ export class UE5RpgWorld {
       }
 
       if (!inUpdraft) {
-        if (p.gliding) {
+        if (p.fishingPose > 0.01) {
+    const fp = clamp(p.fishingPose, 0, 1);
+    const pull = clamp(p.fishingPull || 0, 0, 1);
+    armLRx = (-1.15 - pull * 0.42) * fp;
+    armRRx = (-1.22 - pull * 0.46) * fp;
+    armLRz = -0.22 * fp;
+    armRRz = 0.16 * fp;
+    legLRx = 0.05;
+    legRRx = -0.05;
+  } else if (p.gliding) {
           p.vy = Math.max(-2.12, p.vy - 9.0 * dt);
         } else {
           p.vy -= 22.0 * dt;
@@ -1217,7 +1264,16 @@ export class UE5RpgWorld {
         const interval = p.gliding ? (p.boostTimer > 0 ? 0.025 : 0.042) : 0.05;
         if (this._trailSpawnAcc >= interval) {
           this._trailSpawnAcc = 0;
-          if (p.gliding) {
+          if (p.fishingPose > 0.01) {
+    const fp = clamp(p.fishingPose, 0, 1);
+    const pull = clamp(p.fishingPull || 0, 0, 1);
+    armLRx = (-1.15 - pull * 0.42) * fp;
+    armRRx = (-1.22 - pull * 0.46) * fp;
+    armLRz = -0.22 * fp;
+    armRRz = 0.16 * fp;
+    legLRx = 0.05;
+    legRRx = -0.05;
+  } else if (p.gliding) {
             // Spawn twin Anemo breeze contrails streaming off LEFT & RIGHT solid Wind Glider wingtips!
             const wx = Math.cos(p.yaw) * 1.32, wz = -Math.sin(p.yaw) * 1.32;
             const bx = -Math.sin(p.yaw) * 0.55, bz = -Math.cos(p.yaw) * 0.55;
@@ -1302,6 +1358,15 @@ export class UE5RpgWorld {
       }
     }
     if (!bestTarget) {
+      for (const dock of FISHING_DOCKS) {
+        const d = Math.hypot(p.x - dock.standX, p.z - dock.standZ);
+        if (d < 4.6 && Math.abs(p.y - dock.standY) < 2.6) {
+          bestTarget = { type: 'fishing_dock', dock, dist: d };
+          break;
+        }
+      }
+    }
+    if (!bestTarget) {
       for (let i = 1; i < RPG_ZONES.length; i++) {
         const z = RPG_ZONES[i];
         const d = Math.hypot(p.x - z.x, p.z - z.z);
@@ -1382,6 +1447,7 @@ export class UE5RpgWorld {
   }
 
   getCamera() {
+    if (this.fishing?.active) return this.fishing.getCamera();
     return this.cam;
   }
 

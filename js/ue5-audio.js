@@ -609,4 +609,96 @@ export class SoundEngine {
       o.start(t0); o.stop(t0 + dec + 0.03);
     });
   }
+
+  playFishCast() {
+    if (!this._isReady()) return;
+    const now = this.ctx.currentTime;
+    // Bamboo rod swish
+    const sw = this._noiseSrc(1.1);
+    const sf = this.ctx.createBiquadFilter();
+    sf.type = 'bandpass'; sf.Q.value = 2.4;
+    sf.frequency.setValueAtTime(520, now);
+    sf.frequency.exponentialRampToValueAtTime(1950, now + 0.16);
+    const sg = this.ctx.createGain();
+    sg.gain.setValueAtTime(0.0001, now);
+    sg.gain.linearRampToValueAtTime(0.065, now + 0.05);
+    sg.gain.exponentialRampToValueAtTime(0.0001, now + 0.22);
+    sw.connect(sf); sf.connect(sg); sg.connect(this._sfxBus);
+    sw.start(now); sw.stop(now + 0.25);
+
+    // Delayed water plop when bobber lands
+    const tPlop = now + 0.36;
+    const osc = this.ctx.createOscillator();
+    const og = this.ctx.createGain();
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(340, tPlop);
+    osc.frequency.exponentialRampToValueAtTime(640, tPlop + 0.09);
+    og.gain.setValueAtTime(0.0001, tPlop);
+    og.gain.linearRampToValueAtTime(0.060, tPlop + 0.015);
+    og.gain.exponentialRampToValueAtTime(0.0001, tPlop + 0.18);
+    osc.connect(og); og.connect(this._sfxBus);
+    osc.start(tPlop); osc.stop(tPlop + 0.21);
+  }
+
+  playFishBite() {
+    if (!this._isReady()) return;
+    const now = this.ctx.currentTime;
+    // Splash burst
+    const sp = this._noiseSrc(1.2);
+    const sf = this.ctx.createBiquadFilter();
+    sf.type = 'bandpass'; sf.frequency.value = 1800; sf.Q.value = 1.4;
+    const sg = this.ctx.createGain();
+    sg.gain.setValueAtTime(0.0001, now);
+    sg.gain.linearRampToValueAtTime(0.095, now + 0.02);
+    sg.gain.exponentialRampToValueAtTime(0.0001, now + 0.28);
+    sp.connect(sf); sf.connect(sg); sg.connect(this._sfxBus);
+    sp.start(now); sp.stop(now + 0.30);
+
+    // Crisp double bite chime alert
+    [880.0, 1174.66].forEach((f, i) => {
+      const t0 = now + i * 0.085;
+      const o = this.ctx.createOscillator();
+      const g = this.ctx.createGain();
+      o.type = 'triangle'; o.frequency.value = f;
+      g.gain.setValueAtTime(0.0001, t0);
+      g.gain.linearRampToValueAtTime(0.062, t0 + 0.015);
+      g.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.34);
+      o.connect(g); g.connect(this._sfxBus);
+      o.start(t0); o.stop(t0 + 0.38);
+    });
+  }
+
+  playFishCatch(rarity = 1) {
+    if (!this._isReady()) return;
+    const now = this.ctx.currentTime;
+    const notes = rarity >= 3
+      ? [523.25, 659.25, 783.99, 1046.5, 1318.51]
+      : [523.25, 659.25, 783.99, 1046.5];
+    notes.forEach((f, i) => {
+      const t0 = now + i * 0.072;
+      const o = this.ctx.createOscillator();
+      const g = this.ctx.createGain();
+      o.type = 'sine'; o.frequency.value = f;
+      g.gain.setValueAtTime(0.0001, t0);
+      g.gain.linearRampToValueAtTime(0.055, t0 + 0.018);
+      g.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.72);
+      o.connect(g); g.connect(this._sfxBus);
+      o.start(t0); o.stop(t0 + 0.76);
+    });
+  }
+
+  playFishMiss() {
+    if (!this._isReady()) return;
+    const now = this.ctx.currentTime;
+    const o = this.ctx.createOscillator();
+    const g = this.ctx.createGain();
+    o.type = 'sine';
+    o.frequency.setValueAtTime(420, now);
+    o.frequency.exponentialRampToValueAtTime(210, now + 0.24);
+    g.gain.setValueAtTime(0.0001, now);
+    g.gain.linearRampToValueAtTime(0.045, now + 0.02);
+    g.gain.exponentialRampToValueAtTime(0.0001, now + 0.28);
+    o.connect(g); g.connect(this._sfxBus);
+    o.start(now); o.stop(now + 0.30);
+  }
 }

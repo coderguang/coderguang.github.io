@@ -7,11 +7,11 @@
  * - Top-Right Quick Actions (Time-of-Day Cycle & Refresh Crystals) + Mobile Virtual Thumbstick
  */
 
-import { RPG_ZONES } from './ue5-rpg.js?v=v39';
+import { RPG_ZONES } from './ue5-rpg.js?v=v40';
 import {
-  PLAYABLE_RADIUS, WATER_Y, BRIDGE_DEFS, PLAYER_HEIGHT,
+  PLAYABLE_RADIUS, WATER_Y, BRIDGE_DEFS, PLAYER_HEIGHT, FISHING_DOCKS,
   sampleTerrainHeight, sampleRoadAndPlazaMask, getBiomeIdAt,
-} from './ue5-geometry.js?v=v39';
+} from './ue5-geometry.js?v=v40';
 import { FormatCount } from './ue5-blog-api.js?v=v39';
 import { GH_MARK_SVG, SafeAvatarUrl } from './ue5-chat.js?v=v39';
 
@@ -83,6 +83,7 @@ export class RpgHud {
     this.elWorldMapPins = document.getElementById('rpg-worldmap-pins');
     this.elWorldMapClose = document.getElementById('rpg-worldmap-close');
     this.elWmZones = document.getElementById('rpg-wm-zones');
+    this.elWmDocks = document.getElementById('rpg-wm-docks');
     this.elWmLandmarks = document.getElementById('rpg-wm-landmarks');
     this.photoMode = false;
     this.worldMapOpen = false;
@@ -596,6 +597,10 @@ export class RpgHud {
       <button type="button" role="menuitem" class="rpg-ft-pill" data-ft-spawn="1">
         <span class="ft-dot" style="background:#fbbf24"></span>
         <span>出生点 · 南桥观景台</span>
+      </button>
+      <button type="button" role="menuitem" class="rpg-ft-pill" data-ft-dock="0">
+        <span class="ft-dot" style="background:#2dd4bf"></span>
+        <span>🎣 星落湖钓台 · 樱岛南湾</span>
       </button>`;
     const zoneButtons = RPG_ZONES.map(
       (z) => `
@@ -665,6 +670,15 @@ export class RpgHud {
         this.elFtToggle?.setAttribute('aria-expanded', 'false');
         return;
       }
+      const dockBtn = e.target.closest('[data-ft-dock]');
+      if (dockBtn) {
+        const dock = FISHING_DOCKS[Number(dockBtn.dataset.ftDock)];
+        if (dock) this.rpg.teleportToPoint(dock.tpX, dock.tpZ, dock.name, dock.waterX, dock.waterZ);
+        this.ftOpen = false;
+        this.elFtList.classList.remove('open');
+        this.elFtToggle?.setAttribute('aria-expanded', 'false');
+        return;
+      }
       const lmBtn = e.target.closest('[data-ft-lm]');
       if (lmBtn) {
         const lm = this._landmarksMeta[Number(lmBtn.dataset.ftLm)];
@@ -687,6 +701,7 @@ export class RpgHud {
       if (e.target?.matches?.('input, textarea, [contenteditable]')) return;
       if (document.body.classList.contains('reader-open')) return;
       if (e.key.toLowerCase() === 'm') {
+        if (this.rpg.fishing?.active) return;
         e.preventDefault();
         this.setWorldMapOpen(!this.worldMapOpen);
         return;
@@ -776,6 +791,19 @@ export class RpgHud {
         this.setWorldMapOpen(false);
       });
     }
+    if (this.elWmDocks) {
+      this.elWmDocks.innerHTML = FISHING_DOCKS.map(
+        (d, i) => `<button type="button" class="wm-tp-btn" data-wm-dock="${i}"><span class="wm-pin-dot" style="background:#2dd4bf"></span><span>🎣 ${d.name}</span></button>`
+      ).join('');
+      this.elWmDocks.addEventListener('click', (e) => {
+        const b = e.target.closest('[data-wm-dock]');
+        if (!b) return;
+        const d = FISHING_DOCKS[Number(b.dataset.wmDock)];
+        if (!d) return;
+        this.rpg.teleportToPoint(d.tpX, d.tpZ, d.name, d.waterX, d.waterZ);
+        this.setWorldMapOpen(false);
+      });
+    }
     if (this.elWmLandmarks) {
       this.elWmLandmarks.innerHTML =
         `<button type="button" class="wm-tp-btn" data-wm-spawn="1"><span class="wm-pin-dot" style="background:#fbbf24"></span><span>出生点 · 南桥</span></button>` +
@@ -852,6 +880,17 @@ export class RpgHud {
       ctx.lineWidth = 1.8;
       ctx.fillRect(mx - 4.5, my - 4.5, 9.0, 9.0);
       ctx.strokeRect(mx - 4.5, my - 4.5, 9.0, 9.0);
+    }
+    for (const d of FISHING_DOCKS) {
+      const dx = cx + d.x * scale;
+      const dy = cy + d.z * scale;
+      ctx.fillStyle = '#2dd4bf';
+      ctx.strokeStyle = '#0f172a';
+      ctx.lineWidth = 1.4;
+      ctx.beginPath();
+      ctx.arc(dx, dy, 4.2, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
     }
     const mapPeers = this.net ? this.net.getAllPeersForMap() : [];
     for (const rp of mapPeers) {
@@ -999,7 +1038,9 @@ export class RpgHud {
           ? `npc:${t.npc?.id}`
           : t.type === 'mc_npc'
             ? `mc:${t.npc?.id}:${t.npc?.likes || 0}`
-            : `s:${t.zone.id}:${rpg.zoneBatch[t.zone.id]}`
+            : t.type === 'fishing_dock'
+              ? `fish:${t.dock?.id}:${rpg.fishing?.getUnlockedCount?.() || 0}`
+              : `s:${t.zone.id}:${rpg.zoneBatch[t.zone.id]}`
       : '';
     if (key === this._lastTargetKey) return;
     this._lastTargetKey = key;
@@ -1059,6 +1100,16 @@ export class RpgHud {
       }
       if (this.elPromptTitle) this.elPromptTitle.textContent = '与 爱飞的小方块 对话';
       if (this.elPromptCta) this.elPromptCta.textContent = '对话 ↵';
+    } else if (t.type === 'fishing_dock' && t.dock) {
+      const unlocked = rpg.fishing?.getUnlockedCount?.() || 0;
+      if (this.elPromptCat) this.elPromptCat.textContent = '星落湖钓台';
+      if (this.elPromptDate) this.elPromptDate.textContent = `图鉴 ${unlocked}/6`;
+      if (this.elPromptStatus) {
+        this.elPromptStatus.textContent = '可垂钓';
+        this.elPromptStatus.classList.remove('is-read');
+      }
+      if (this.elPromptTitle) this.elPromptTitle.textContent = `在「${t.dock.name}」抛竿钓鱼`;
+      if (this.elPromptCta) this.elPromptCta.textContent = '开始钓鱼 ↵';
     }
 
     this.elPrompt?.classList.add('visible');
@@ -1196,6 +1247,17 @@ export class RpgHud {
       ctx.lineWidth = 1.3;
       ctx.fillRect(mx - 3.2, my - 3.2, 6.4, 6.4);
       ctx.strokeRect(mx - 3.2, my - 3.2, 6.4, 6.4);
+    }
+    for (const d of FISHING_DOCKS) {
+      const dx = cx + d.x * scale;
+      const dy = cy + d.z * scale;
+      ctx.fillStyle = '#2dd4bf';
+      ctx.strokeStyle = '#0f172a';
+      ctx.lineWidth = 1.0;
+      ctx.beginPath();
+      ctx.arc(dx, dy, 2.7, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
     }
     const miniPeers = this.net ? this.net.getAllPeersForMap() : [];
     for (const rp of miniPeers) {

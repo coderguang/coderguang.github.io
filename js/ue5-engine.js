@@ -23,9 +23,9 @@ import {
   MONOLITH_VERT, MONOLITH_FRAG, BEAM_VERT, BEAM_FRAG, UPDRAFT_VERT, UPDRAFT_FRAG,
   LIGHTSHAFT_VERT, LIGHTSHAFT_FRAG,
   SHADOW_VERT, SHADOW_FRAG, TRAIL_VERT, TRAIL_FRAG,
-  WILDLIFE_VERT, WILDLIFE_FRAG, KOI_VERT, KOI_FRAG,
+  WILDLIFE_VERT, WILDLIFE_FRAG, KOI_VERT, KOI_FRAG, FISHLINE_VERT, FISHLINE_FRAG,
   NIAGARA_VERT, NIAGARA_FRAG, BRIGHTPASS_FRAG, BLUR_FRAG, COMPOSITE_FRAG, FXAA_FRAG,
-} from './ue5-shaders.js?v=v39';
+} from './ue5-shaders.js?v=v40';
 
 import {
   WATER_Y, getWindmillHub, getBoatAnchor, sampleSupportHeight,
@@ -36,10 +36,10 @@ import {
   buildGrassMesh, buildGrassInstances,
   buildWildlifeMesh, buildWildlifeInstances, buildKoiMesh, buildKoiInstances,
   buildServerCore, buildGyroRing, buildOrbitalShards, buildClusterSatellites,
-  buildCharacterRig, buildMinecraftNpcRig, buildMonolithMesh, buildSkyBeamMesh, buildUpdraftsMesh, buildRainbowAndShaftsMesh, buildContactShadowMesh,
+  buildCharacterRig, buildMinecraftNpcRig, buildFishingGearMesh, buildMonolithMesh, buildSkyBeamMesh, buildUpdraftsMesh, buildRainbowAndShaftsMesh, buildContactShadowMesh,
   buildNiagaraParticles,
-} from './ue5-geometry.js?v=v39';
-import { computeAvatarMatrices } from './ue5-rpg.js?v=v39';
+} from './ue5-geometry.js?v=v40';
+import { computeAvatarMatrices } from './ue5-rpg.js?v=v40';
 
 export const QUALITY_PRESETS = {
   epic: { maxDpr: 2.0, bloomScale: 0.50, shadowSize: 2048, msaa: 4, particleRatio: 1.0, grassRatio: 1.0, grassFade: [56.0, 86.0], treeRatio: 1.0 },
@@ -282,6 +282,7 @@ export class UE5Engine {
     this.progTrail = this._createProgram(TRAIL_VERT, TRAIL_FRAG);
     this.progWildlife = this._createProgram(WILDLIFE_VERT, WILDLIFE_FRAG);
     this.progKoi = this._createProgram(KOI_VERT, KOI_FRAG);
+    this.progFishLine = this._createProgram(FISHLINE_VERT, FISHLINE_FRAG);
     this.progNiagara = this._createProgram(NIAGARA_VERT, NIAGARA_FRAG);
     this.progBright = this._createProgram(FULLSCREEN_VERT, BRIGHTPASS_FRAG);
     this.progBlur = this._createProgram(FULLSCREEN_VERT, BLUR_FRAG);
@@ -405,6 +406,15 @@ export class UE5Engine {
     this.meshSatellites = this._uploadMesh(buildClusterSatellites(5, 8.8));
     this.meshChar = this._uploadMesh(buildCharacterRig());
     this.meshMcNpc = this._uploadMesh(buildMinecraftNpcRig());
+    this.meshFishGear = this._uploadMesh(buildFishingGearMesh());
+    this.fishLineBuf = gl.createBuffer();
+    this.fishLineVao = gl.createVertexArray();
+    gl.bindVertexArray(this.fishLineVao);
+    gl.bindBuffer(gl.ARRAY_BUFFER, this.fishLineBuf);
+    gl.bufferData(gl.ARRAY_BUFFER, 16 * 3 * 4, gl.DYNAMIC_DRAW);
+    gl.enableVertexAttribArray(0);
+    gl.vertexAttribPointer(0, 3, gl.FLOAT, false, 0, 0);
+    gl.bindVertexArray(null);
 
     const monoMesh = buildMonolithMesh();
     const beamMesh = buildSkyBeamMesh();
@@ -1167,6 +1177,18 @@ export class UE5Engine {
       gl.cullFace(gl.BACK);
     }
 
+    // 1B-1C. 3D Held Bamboo Fishing Rod & Floating Bobber (when fishing on any central river dock!)
+    const fishState = this.rpg?.fishing?.getRenderState?.(elapsed) || null;
+    if (fishState && this.meshFishGear) {
+      const fr = this.meshFishGear.ranges;
+      gl.useProgram(this.progScene.program);
+      gl.uniform1f(this.progScene.u.uCharSpeed, 0.0);
+      this._drawMeshRange(this.progScene, this.meshFishGear, fishState.rodMatrix, fr.rod.start, fr.rod.count);
+      if (fishState.bobberMatrix) {
+        this._drawMeshRange(this.progScene, this.meshFishGear, fishState.bobberMatrix, fr.bobber.start, fr.bobber.count);
+      }
+    }
+
     // 1B-2. Instanced Triplanar-Textured Mossy Boulders & Karst Pillars
     gl.useProgram(this.progBoulder.program);
     gl.uniformMatrix4fv(this.progBoulder.u.uViewProj, false, this.viewProj);
@@ -1243,9 +1265,27 @@ export class UE5Engine {
     if (this.progWater.u.uHasReflection) gl.uniform1f(this.progWater.u.uHasReflection, hasReflection ? 1.0 : 0.0);
     const waterPlayerPos = this.rpg?.active ? [this.rpg.player.x, this.rpg.player.y, this.rpg.player.z] : [9999, 99, 9999];
     if (this.progWater.u.uPlayerPos) gl.uniform3fv(this.progWater.u.uPlayerPos, waterPlayerPos);
+    if (this.progWater.u.uBobberPos) {
+      gl.uniform4fv(this.progWater.u.uBobberPos, fishState ? fishState.bobberRipple : [0, 0, 0, 0]);
+    }
     this._bindLightingUniforms(this.progWater.u, sunDir, elapsed);
     gl.bindVertexArray(this.meshWater.vao);
     gl.drawArrays(gl.TRIANGLES, 0, this.meshWater.vertexCount);
+
+    // 1C-1B. 3D Curved Taut Fishing Line (rod tip -> floating bobber over Starfell Lake!)
+    if (fishState && fishState.lineOut && this.progFishLine) {
+      gl.useProgram(this.progFishLine.program);
+      gl.uniformMatrix4fv(this.progFishLine.u.uViewProj, false, this.viewProj);
+      gl.uniform4fv(
+        this.progFishLine.u.uColor,
+        fishState.taut ? [1.0, 0.92, 0.55, 0.95] : [0.92, 0.97, 1.0, 0.82]
+      );
+      gl.bindVertexArray(this.fishLineVao);
+      gl.bindBuffer(gl.ARRAY_BUFFER, this.fishLineBuf);
+      gl.bufferSubData(gl.ARRAY_BUFFER, 0, fishState.lineVerts);
+      gl.drawArrays(gl.LINE_STRIP, 0, 16);
+      gl.bindVertexArray(null);
+    }
 
     if (allAvatars.length > 0) {
       gl.useProgram(this.progShadow.program);

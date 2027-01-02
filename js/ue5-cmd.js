@@ -2,7 +2,7 @@
  * Quick Command & Search Palette (Ctrl+K / Cmd+K)
  * Search all 537 posts, enter 3D RPG Mode, or fast-travel directly to any of the 6 districts
  */
-import { RPG_ZONES } from './ue5-rpg.js?v=v39';
+import { RPG_ZONES } from './ue5-rpg.js?v=v40';
 
 function escapeHtml(s) {
   return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');

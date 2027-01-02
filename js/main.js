@@ -1,14 +1,15 @@
 /**
  * Royalchen UE5 Full-Lit + Third-Person RPG Exploration Bootstrap
  */
-import { UE5Engine } from './ue5-engine.js?v=v39';
-import { UE5RpgWorld, MC_NPC_ID } from './ue5-rpg.js?v=v39';
-import { RpgHud } from './ue5-rpg-hud.js?v=v39';
-import { UE5WorldNet } from './ue5-net.js?v=v39';
-import { SoundEngine } from './ue5-audio.js';
-import { ViewportHUD } from './ue5-hud.js?v=v39';
+import { UE5Engine } from './ue5-engine.js?v=v40';
+import { UE5RpgWorld, MC_NPC_ID } from './ue5-rpg.js?v=v40';
+import { UE5FishingSystem } from './ue5-fishing.js?v=v40';
+import { RpgHud } from './ue5-rpg-hud.js?v=v40';
+import { UE5WorldNet } from './ue5-net.js?v=v40';
+import { SoundEngine } from './ue5-audio.js?v=v40';
+import { ViewportHUD } from './ue5-hud.js?v=v40';
 import { CodexReader } from './ue5-codex.js?v=v39';
-import { CommandPalette } from './ue5-cmd.js?v=v39';
+import { CommandPalette } from './ue5-cmd.js?v=v40';
 import { PROFILE, PROJECTS } from './ue5-profile.js';
 import { BlogApi } from './ue5-blog-api.js?v=v39';
 import { WorldChatPanel, BuildAvatar, GH_MARK_SVG } from './ue5-chat.js?v=v39';
@@ -363,6 +364,7 @@ function bootstrap() {
     });
     rpg.setMcNpcLikes(readLocalMcLikes());
     rpg.onLikeMcNpc = handleLikeMcNpc;
+    rpg.fishing = new UE5FishingSystem({ rpg, sound, notify: showToast });
     chat.rpg = rpg;
     rpgHud = new RpgHud({
       rpg,
