@@ -3,16 +3,17 @@
  */
 import { UE5Engine } from './ue5-engine.js';
 import { UE5RpgWorld } from './ue5-rpg.js';
-import { RpgHud } from './ue5-rpg-hud.js';
+import { RpgHud } from './ue5-rpg-hud.js?v=v38';
 import { UE5WorldNet } from './ue5-net.js';
 import { SoundEngine } from './ue5-audio.js';
-import { ViewportHUD } from './ue5-hud.js';
-import { CodexReader } from './ue5-codex.js';
+import { ViewportHUD } from './ue5-hud.js?v=v38';
+import { CodexReader } from './ue5-codex.js?v=v38';
 import { CommandPalette } from './ue5-cmd.js';
 import { PROFILE, PROJECTS } from './ue5-profile.js';
-import { BlogApi } from './ue5-blog-api.js';
-import { WorldChatPanel, BuildAvatar, GH_MARK_SVG } from './ue5-chat.js';
-import { CommentSection } from './ue5-comments.js';
+import { BlogApi } from './ue5-blog-api.js?v=v38';
+import { WorldChatPanel, BuildAvatar, GH_MARK_SVG } from './ue5-chat.js?v=v38';
+import { CommentSection } from './ue5-comments.js?v=v38';
+import { AdminModerationConsole } from './ue5-admin.js?v=v38';
 
 function escapeHtml(s) {
   return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
@@ -70,6 +71,8 @@ function initNavAuth(api, { onLoggedOut } = {}) {
     userBtn.title = `已登录：${me.login}${me.role === 'admin' ? '（管理员）' : ''}`;
   };
 
+  const adminModBtn = document.getElementById('nav-admin-mod-btn');
+  adminModBtn?.addEventListener('click', () => setMenuOpen(false));
   loginBtn.addEventListener('click', () => api.Login());
   userBtn.addEventListener('click', (e) => {
     e.stopPropagation();
@@ -385,12 +388,22 @@ function bootstrap() {
   });
   let guestbookLoaded = false;
   let restChatTimer = null;
+  const adminConsole = new AdminModerationConsole({
+    api,
+    net,
+    rpg,
+    notify: showToast,
+    onGuestbookChanged: () => {
+      if (guestbookLoaded) guestbook.load('guestbook');
+    },
+  });
   function refreshBlogData() {
     api.GetMe().then(() => {
       renderNavAuth();
       chat.setConnected(Boolean(net?.isConnected()));
       if (api.available !== true) return;
       api.FetchStats();
+      if (api.isAdmin()) adminConsole.refreshPendingBadge();
       if (!guestbookLoaded && guestbookCard) {
         guestbookLoaded = true;
         guestbookCard.hidden = false;
@@ -438,6 +451,7 @@ function bootstrap() {
   };
 
   palette = new CommandPalette({ hud, rpg, codex, sound });
+  adminConsole.setCodex(codex);
   codex.init();
 
   initScrollRevealAndNav(engine, hud, codex);

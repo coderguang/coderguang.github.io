@@ -409,13 +409,39 @@ export class BlogApi {
     return res;
   }
 
-  /** Admin: POST /comments/status (1 visible · 2 hidden · 3 deleted) → { ok, data: { ok, comments } } */
+  /** Admin: POST /comments/status (0 pending · 1 visible · 2 hidden · 3 deleted) → { ok, data: { ok, comments } } */
   async SetCommentStatus(id, status, slug = '') {
     const res = await this._request('POST', '/comments/status', { body: { id, status: Number(status) } });
     if (res.ok && slug && Number.isFinite(Number(res.data?.comments))) {
       this._patchStat(slug, { comments: Number(res.data.comments) });
     }
     return res;
+  }
+
+  /** Admin: GET /admin/comments?status=&cursor=&limit= → { items, next_cursor, pending_count } | null */
+  async AdminListComments(status = '0', cursor = '', limit = 20) {
+    const res = await this._request('GET', '/admin/comments', {
+      query: { status, cursor, limit },
+      cache: 'no-store',
+    });
+    if (!res.ok || !res.data) return null;
+    return {
+      items: Array.isArray(res.data.items) ? res.data.items : [],
+      next_cursor: res.data.next_cursor || null,
+      pending_count: Number(res.data.pending_count) || 0,
+    };
+  }
+
+  /** Admin: GET /admin/bans → { uid, banned }[] | null */
+  async AdminListBans() {
+    const res = await this._request('GET', '/admin/bans', { cache: 'no-store' });
+    if (!res.ok || !res.data) return null;
+    return Array.isArray(res.data.items) ? res.data.items : [];
+  }
+
+  /** Admin: POST /admin/ban { uid, banned } → { ok, data, code } */
+  async AdminSetBan(uid, banned) {
+    return this._request('POST', '/admin/ban', { body: { uid: String(uid || '').trim(), banned: Boolean(banned) } });
   }
 
   // ---------------------------------------------------------------- world chat

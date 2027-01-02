@@ -12,8 +12,8 @@ import {
   PLAYABLE_RADIUS, WATER_Y, BRIDGE_DEFS, PLAYER_HEIGHT,
   sampleTerrainHeight, sampleRoadAndPlazaMask, getBiomeIdAt,
 } from './ue5-geometry.js';
-import { FormatCount } from './ue5-blog-api.js';
-import { GH_MARK_SVG, SafeAvatarUrl } from './ue5-chat.js';
+import { FormatCount } from './ue5-blog-api.js?v=v38';
+import { GH_MARK_SVG, SafeAvatarUrl } from './ue5-chat.js?v=v38';
 
 const STAMINA_ARC_LEN = 100.53; // 240 deg of r=24 SVG circle
 

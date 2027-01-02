@@ -142,6 +142,7 @@ export class ViewportHUD {
     window.addEventListener('keydown', (e) => {
       if (e.key !== 'Escape') return;
       if (document.body.classList.contains('reader-open')) return;
+      if (document.body.classList.contains('admin-mod-open')) return;
       if (document.getElementById('img-lightbox')?.classList.contains('open')) return;
       if (document.getElementById('cmd-palette')?.classList.contains('open')) return;
       if (this.fxOpen) {
