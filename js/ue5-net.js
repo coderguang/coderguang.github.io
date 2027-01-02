@@ -1,12 +1,15 @@
 /**
  * Real-Time Multiplayer Open-World Presence & State-Snapshot Interpolation Client
  * - Production: connects automatically to wss://game.royalchen.com/blog (override via ?ws=...)
- * - Localhost: connects to ws://127.0.0.1:8786/blog with zero-config BroadcastChannel same-device fallback
+ * - Localhost: connects to ws://127.0.0.1:21100/blog with zero-config BroadcastChannel same-device fallback
  * - Silent graceful degradation: if sync server is offline, runs cleanly in solo mode with 0 console errors
  * - 100ms snapshot interpolation + velocity lead for buttery-smooth remote running, jumping & 3D gliding
+ * - World Chat over the same socket: welcome "h" history + "me" identity, live "m" / "md" / "me" (error) packets
  */
 
-import { SPAWN_POS, sampleWalkableHeight } from './ue5-geometry.js';
+import {
+  sampleWalkableHeight, PickSpawnPoint, IsValidSpawnPoint, MakeSeededRng,
+} from './ue5-geometry.js';
 
 export const PEER_PALETTE = [
   '#38bdf8', // Sky Anemo
@@ -32,24 +35,23 @@ function makeLocalId() {
 }
 
 export class UE5WorldNet {
-  constructor({ onOnlineChange, onPeerJoin } = {}) {
+  constructor({ onOnlineChange, onPeerJoin, onChatMessage, onChatDelete, onChatError, onWelcome, onConnectionChange } = {}) {
     this.onOnlineChange = onOnlineChange;
     this.onPeerJoin = onPeerJoin;
+    this.onConnectionChange = onConnectionChange;
+    this.onChatMessage = onChatMessage;
+    this.onChatDelete = onChatDelete;
+    this.onChatError = onChatError;
+    this.onWelcome = onWelcome;
     this.selfId = makeLocalId();
     this.selfName = `旅人#${this.selfId}`;
     this.selfColor = parseInt(this.selfId, 16) % PEER_PALETTE.length;
+    this.me = null;
     this._greetedPeerIds = new Set();
     this._welcomeReceived = false;
 
-    // Distinct gentle idle position near South Bridge Overlook for visitors browsing the webpage
-    const idleAng = (this.selfColor / PEER_PALETTE.length) * Math.PI * 2 + 0.35;
-    const idleRad = 2.6 + (this.selfColor % 3) * 0.9;
-    this.idleSpot = {
-      x: SPAWN_POS.x + Math.cos(idleAng) * idleRad,
-      z: SPAWN_POS.z + 2.2 + Math.sin(idleAng) * (idleRad * 0.75),
-      yaw: Math.PI + (Math.random() - 0.5) * 0.6,
-    };
-    this.idleSpot.y = sampleWalkableHeight(this.idleSpot.x, this.idleSpot.z);
+    // Idle position (randomized South Bridge Overlook spawn sector) shown to others while browsing the webpage
+    this.idleSpot = PickSpawnPoint();
 
     this.ws = null;
     this.wsConnected = false;
@@ -80,7 +82,7 @@ export class UE5WorldNet {
       if (override && /^wss?:\/\//i.test(override)) return override;
       const host = window.location.hostname;
       if (host === '127.0.0.1' || host === 'localhost') {
-        return 'ws://127.0.0.1:8786/blog';
+        return 'ws://127.0.0.1:21100/blog';
       }
       if (host.endsWith('royalchen.com')) {
         return 'wss://game.royalchen.com/blog';
@@ -133,6 +135,7 @@ export class UE5WorldNet {
         this.reconnectDelay = 4000;
         this._sendAcc = 1.0; // Push immediate state snapshot
         this._notifyOnline();
+        this._safeEmit(this.onConnectionChange, true);
       };
 
       ws.onmessage = (ev) => {
@@ -143,6 +146,9 @@ export class UE5WorldNet {
           if (msg.id) this.selfId = msg.id;
           if (msg.nm) this.selfName = msg.nm;
           if (typeof msg.c === 'number') this.selfColor = msg.c % PEER_PALETTE.length;
+          this.me = Object.prototype.hasOwnProperty.call(msg, 'me')
+            ? (msg.me && typeof msg.me === 'object' ? msg.me : null)
+            : undefined;
           this.peers.clear();
           this._greetedPeerIds.clear();
           if (Array.isArray(msg.p)) {
@@ -156,16 +162,31 @@ export class UE5WorldNet {
           this._welcomeReceived = true;
           this.onlineCount = Math.max(1, Number(msg.n) || this.peers.size + 1);
           this._notifyOnline();
+          const sx = Number(msg.x);
+          const sz = Number(msg.z);
+          const spawn = Number.isFinite(sx) && Number.isFinite(sz) && IsValidSpawnPoint(sx, sz)
+            ? { x: sx, y: sampleWalkableHeight(sx, sz), z: sz }
+            : null;
+          this._safeEmit(this.onWelcome, {
+            id: this.selfId,
+            name: this.selfName,
+            me: this.me,
+            history: Array.isArray(msg.h) ? msg.h : [],
+            spawn,
+          });
         } else if (msg.t === 'j') {
           if (msg.id && msg.id !== this.selfId) {
+            const pos = this._resolveJoinPosition(msg);
             const peer = this._upsertPeer({
               id: msg.id,
               nm: msg.nm,
               c: msg.c,
-              x: SPAWN_POS.x,
-              y: sampleWalkableHeight(SPAWN_POS.x, SPAWN_POS.z),
-              z: SPAWN_POS.z,
-              yaw: Math.PI,
+              gh: msg.gh,
+              av: msg.av,
+              x: pos.x,
+              y: pos.y,
+              z: pos.z,
+              yaw: pos.yaw,
               f: 1,
             }, now);
             this.onlineCount = Math.max(1, Number(msg.n) || this.peers.size + 1);
@@ -200,6 +221,12 @@ export class UE5WorldNet {
           }
           this.onlineCount = Math.max(1, Number(msg.n) || this.peers.size + 1);
           this._notifyOnline();
+        } else if (msg.t === 'm') {
+          if (msg.id && typeof msg.text === 'string') this._safeEmit(this.onChatMessage, msg);
+        } else if (msg.t === 'md') {
+          if (msg.id) this._safeEmit(this.onChatDelete, String(msg.id));
+        } else if (msg.t === 'me') {
+          this._safeEmit(this.onChatError, { code: String(msg.code || 'error'), retryAfter: Number(msg.retry_after) || 0 });
         }
       };
 
@@ -214,6 +241,7 @@ export class UE5WorldNet {
         if (wasOpen) {
           this.peers.clear();
           this._recomputeOnline();
+          this._safeEmit(this.onConnectionChange, false);
         }
         if (!this._destroyed) {
           clearTimeout(this._reconnectTimer);
@@ -224,6 +252,71 @@ export class UE5WorldNet {
     } catch {
       this.wsConnected = false;
     }
+  }
+
+  _safeEmit(cb, payload) {
+    if (typeof cb !== 'function') return;
+    try { cb(payload); } catch (err) { console.warn('[UE5WorldNet] handler failed:', err); }
+  }
+
+  /** "j" placeholder position: server x/z (y always sampled locally), else deterministic per-peer local spawn */
+  _resolveJoinPosition(msg) {
+    const x = Number(msg.x);
+    const z = Number(msg.z);
+    if (Number.isFinite(x) && Number.isFinite(z) && IsValidSpawnPoint(x, z)) {
+      return { x, y: sampleWalkableHeight(x, z), z, yaw: Math.PI };
+    }
+    return PickSpawnPoint(MakeSeededRng(String(msg.id)));
+  }
+
+  setIdleSpot(spot) {
+    if (!spot || !Number.isFinite(spot.x) || !Number.isFinite(spot.z)) return;
+    this.idleSpot = {
+      x: spot.x,
+      y: sampleWalkableHeight(spot.x, spot.z),
+      z: spot.z,
+      yaw: Number.isFinite(spot.yaw) ? spot.yaw : Math.PI,
+    };
+    this._sendAcc = 1.0;
+  }
+
+  /** Re-handshake so the server re-reads the session cookie (e.g. after logout) */
+  Reconnect() {
+    if (!this.wsUrl || this._destroyed) return;
+    clearTimeout(this._reconnectTimer);
+    if (this.ws) {
+      this.reconnectDelay = 300;
+      try { this.ws.close(); } catch {}
+    } else {
+      this._connectWs();
+    }
+  }
+
+  isConnected() {
+    return Boolean(this.wsConnected && this.ws && this.ws.readyState === WebSocket.OPEN);
+  }
+
+  _sendRaw(obj) {
+    if (!this.isConnected()) return false;
+    try {
+      this.ws.send(JSON.stringify(obj));
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+  /** Send a World Chat line (server strips control chars, enforces 1..200 chars + rate limits) */
+  SendChat(text) {
+    const t = String(text || '').replace(/[\r\n\t]+/g, ' ').trim().slice(0, 200);
+    if (!t) return false;
+    return this._sendRaw({ t: 'm', text: t });
+  }
+
+  /** Admin-only: delete a World Chat message for everyone */
+  DeleteChat(id) {
+    if (!id) return false;
+    return this._sendRaw({ t: 'md', id: String(id) });
   }
 
   _upsertPeer(raw, nowMs) {
@@ -244,11 +337,14 @@ export class UE5WorldNet {
     const speed = Number(raw.sp) || Math.hypot(vx, vz);
 
     let peer = this.peers.get(id);
+    const isGh = Number(raw.gh) === 1 || raw.gh === true;
     if (!peer) {
       const colIdx = (Number(raw.c) || 0) % PEER_PALETTE.length;
       peer = {
         id,
         name: raw.nm || `旅人#${id}`,
+        gh: isGh,
+        avatar: isGh && typeof raw.av === 'string' ? raw.av : '',
         colorIdx: colIdx,
         colorHex: PEER_PALETTE[colIdx],
         x: tx, y: ty, z: tz,
@@ -290,6 +386,11 @@ export class UE5WorldNet {
       peer.rpgActive = rpgActive;
       peer.boosting = boosting;
       peer.lastUpdateMs = nowMs;
+      if (raw.nm) peer.name = raw.nm;
+      if (raw.gh !== undefined) {
+        peer.gh = isGh;
+        peer.avatar = isGh && typeof raw.av === 'string' ? raw.av : '';
+      }
     }
     return peer;
   }
@@ -300,6 +401,7 @@ export class UE5WorldNet {
     this.onPeerJoin?.({
       id: peer.id,
       name: peer.name,
+      gh: peer.gh,
       colorHex: peer.colorHex,
       online: this.getOnlineCount(),
     });

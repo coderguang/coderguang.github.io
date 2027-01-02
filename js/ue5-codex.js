@@ -4,6 +4,8 @@
  * - Full bidirectional hash routing (Back/Forward & anchor navigation cleanly close/open reader)
  */
 import { PROFILE } from './ue5-profile.js';
+import { FormatCount } from './ue5-blog-api.js';
+import { CommentSection } from './ue5-comments.js';
 
 const PAGE_SIZE = 12;
 
@@ -12,12 +14,13 @@ function escapeHtml(s) {
 }
 
 export class CodexReader {
-  constructor({ engine, sound, onPostsLoaded, onPostOpened, notify }) {
+  constructor({ engine, sound, onPostsLoaded, onPostOpened, notify, api = null }) {
     this.engine = engine;
     this.sound = sound;
     this.onPostsLoaded = onPostsLoaded;
     this.onPostOpened = onPostOpened;
     this.notify = notify;
+    this.api = api;
 
     this.posts = [];
     this.postMetaMap = new Map();
@@ -51,7 +54,50 @@ export class CodexReader {
     this.elLightbox = document.getElementById('img-lightbox');
     this.elLightboxImg = document.getElementById('img-lightbox-src');
 
+    // Live views / comments (blog service; silently absent when offline)
+    this.comments = new CommentSection({
+      api,
+      el: document.getElementById('reader-comments'),
+      notify,
+      onCountChange: (slug) => {
+        if (slug && slug === this.currentSlug) this._syncReaderStats(slug);
+      },
+    });
+    this.api?.onStatsChange(() => {
+      this._syncCardStats();
+      if (this.currentSlug) this._syncReaderStats(this.currentSlug);
+    });
+
     this._bindEvents();
+  }
+
+  _statsHtml(slug) {
+    const st = this.api?.getPostStat(slug);
+    if (!st) return '';
+    return `👁 ${FormatCount(st.views)} · 💬 ${FormatCount(st.comments)}`;
+  }
+
+  _syncCardStats() {
+    this.elGrid?.querySelectorAll('[data-card-stats]').forEach((el) => {
+      const txt = this._statsHtml(el.dataset.cardStats);
+      el.textContent = txt;
+      el.hidden = !txt;
+    });
+  }
+
+  _syncReaderStats(slug) {
+    const st = this.api?.getPostStat(slug);
+    const elViews = document.getElementById('reader-views');
+    const elComments = document.getElementById('reader-comment-count');
+    if (elViews) {
+      elViews.hidden = !st;
+      if (st) elViews.textContent = `👁 ${FormatCount(st.views)} 阅读`;
+      if (st) elViews.title = `${st.views.toLocaleString()} 次阅读（含 CSDN 历史阅读）`;
+    }
+    if (elComments) {
+      elComments.hidden = !st;
+      if (st) elComments.textContent = `💬 ${FormatCount(st.comments)} 评论`;
+    }
   }
 
   async init() {
@@ -276,7 +322,10 @@ export class CodexReader {
         <h3 class="codex-card-title">${escapeHtml(p.title)}</h3>
         <p class="codex-card-excerpt">${escapeHtml(p.excerpt)}</p>
         <div class="codex-card-foot">
-          <span>${p.words.toLocaleString()} 字 · ${p.minutes} 分钟</span>
+          <span class="codex-card-metrics">
+            <span>${p.words.toLocaleString()} 字 · ${p.minutes} 分钟</span>
+            <span class="codex-card-stats" data-card-stats="${escapeHtml(p.slug)}"${this._statsHtml(p.slug) ? '' : ' hidden'}>${escapeHtml(this._statsHtml(p.slug))}</span>
+          </span>
           <span class="codex-open-hint">展开全文 →</span>
         </div>
       </a>`
@@ -323,6 +372,7 @@ export class CodexReader {
     }
     const reqSlug = slug;
     this.currentSlug = reqSlug;
+    this.comments?.reset();
     this.sound?.playSelect();
 
     if (pushHash) {
@@ -348,11 +398,20 @@ export class CodexReader {
       if (this.currentSlug !== reqSlug || !this.elModal.classList.contains('open')) return;
       this._renderPostDetail(post);
       this.onPostOpened?.(post.slug || reqSlug);
+      this._afterPostRendered(post.slug || reqSlug);
     } catch {
       if (this.currentSlug !== reqSlug || !this.elModal.classList.contains('open')) return;
       if (this.elReaderTitle) this.elReaderTitle.textContent = '文章未找到';
       if (this.elReaderBody) this.elReaderBody.innerHTML = '<p>未能加载该文章，请返回文章列表重试。</p>';
     }
+  }
+
+  _afterPostRendered(slug) {
+    this._syncReaderStats(slug);
+    this.comments?.load(slug);
+    this.api?.ReportView(slug).then((res) => {
+      if (res && this.currentSlug === slug) this._syncReaderStats(slug);
+    });
   }
 
   _renderPostDetail(post) {
@@ -363,6 +422,8 @@ export class CodexReader {
         ${cats}
         <span class="meta-item">${escapeHtml(post.date.slice(0, 10))}</span>
         <span class="meta-item">${post.words.toLocaleString()} 字 · 约 ${post.minutes} 分钟</span>
+        <span class="meta-item meta-views" id="reader-views" hidden></span>
+        <span class="meta-item meta-comments" id="reader-comment-count" hidden></span>
       `;
     }
 
@@ -426,6 +487,7 @@ export class CodexReader {
     document.body.classList.remove('reader-open');
     if (this.engine) this.engine.readerDim = 0.0;
     this.currentSlug = null;
+    this.comments?.reset();
     if (updateHash && location.hash.startsWith('#/post/')) {
       const inRpg = document.body.classList.contains('rpg-active');
       const fallbackUrl = inRpg

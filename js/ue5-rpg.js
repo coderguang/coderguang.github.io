@@ -15,7 +15,7 @@ import {
   PLAYABLE_RADIUS, WATER_Y, SPAWN_POS, DISTRICT_ANCHORS, ANEMO_UPDRAFTS, ANEMO_BOOST_RINGS,
   EVEREST_CX, EVEREST_CZ,
   sampleTerrainHeight, sampleStructureDeck, sampleWalkableHeight, sampleSupportHeight,
-  sampleRoadAndPlazaMask, getSurfaceType, isNearBridgeOrPier, hash2,
+  sampleRoadAndPlazaMask, getSurfaceType, isNearBridgeOrPier, hash2, PickSpawnPoint, IsValidSpawnPoint,
 } from './ue5-geometry.js';
 
 export const RPG_ZONES = [
@@ -230,16 +230,18 @@ export class UE5RpgWorld {
     this.active = false;
     this.paused = false;
 
-    // Player physics & Genshin-style stamina
-    const spawnY = sampleWalkableHeight(SPAWN_POS.x, SPAWN_POS.z);
+    // Player physics & Genshin-style stamina (randomized spawn inside the South Bridge Overlook sector)
+    const spawn = PickSpawnPoint();
+    this.initialSpawn = spawn;
+    this._enteredOnce = false;
     this.player = {
-      x: SPAWN_POS.x,
-      y: spawnY,
-      z: SPAWN_POS.z,
+      x: spawn.x,
+      y: spawn.y,
+      z: spawn.z,
       vx: 0,
       vy: 0,
       vz: 0,
-      yaw: Math.PI, // Facing North (-Z) across South Stone Arch Bridge toward Blossom Island & Waterfall
+      yaw: spawn.yaw, // Facing roughly North (-Z) across South Stone Arch Bridge toward Blossom Island & Waterfall
       speed: 0,
       grounded: true,
       coyoteTimer: 0,
@@ -300,10 +302,11 @@ export class UE5RpgWorld {
       pitch: 0.24,
       dist: 8.6,
       targetDist: 8.6,
-      eye: [SPAWN_POS.x, spawnY + 3.8, SPAWN_POS.z + 8.6],
-      target: [SPAWN_POS.x, spawnY + 1.5, SPAWN_POS.z],
+      eye: [0, 0, 0],
+      target: [0, 0, 0],
       fov: 50,
     };
+    this._snapCameraBehindPlayer();
 
     this.keys = new Set();
     this.touchMove = { x: 0, y: 0 };
@@ -564,8 +567,69 @@ export class UE5RpgWorld {
     this.onNotify?.(`已传送至：${label}`);
   }
 
+  _snapCameraBehindPlayer() {
+    const p = this.player;
+    const c = this.cam;
+    c.yaw = p.yaw - Math.PI;
+    const cp = Math.cos(c.pitch);
+    c.target[0] = p.x;
+    c.target[1] = p.y + 1.55;
+    c.target[2] = p.z;
+    c.eye[0] = p.x + Math.sin(c.yaw) * cp * c.dist;
+    c.eye[1] = p.y + 1.55 + Math.sin(c.pitch) * c.dist;
+    c.eye[2] = p.z + Math.cos(c.yaw) * cp * c.dist;
+  }
+
+  _placeAtSpawn(spawn) {
+    const p = this.player;
+    p.x = spawn.x;
+    p.z = spawn.z;
+    p.y = sampleWalkableHeight(spawn.x, spawn.z);
+    p.yaw = spawn.yaw;
+    p.vx = 0;
+    p.vy = 0;
+    p.vz = 0;
+    p.speed = 0;
+    p.grounded = true;
+    p.gliding = false;
+    p.gliderOpen = 0;
+    p.boostTimer = 0;
+    p.stamina = 1.0;
+    p.staminaExhausted = false;
+    this._snapCameraBehindPlayer();
+  }
+
+  /** Adopt an externally provided spawn (e.g. the server-assigned welcome x/z) before the visitor first enters 3D */
+  setInitialSpawn(x, z, yaw = null) {
+    if (this._enteredOnce || !IsValidSpawnPoint(x, z)) return false;
+    const spawn = {
+      x,
+      y: sampleWalkableHeight(x, z),
+      z,
+      yaw: Number.isFinite(yaw) ? yaw : this.initialSpawn.yaw,
+    };
+    this.initialSpawn = spawn;
+    this._placeAtSpawn(spawn);
+    return true;
+  }
+
+  /** "Back to spawn" teleport: re-rolls a random point in the South Bridge Overlook sector */
+  teleportToSpawn() {
+    const spawn = PickSpawnPoint();
+    this._placeAtSpawn(spawn);
+    this.currentZoneId = this._detectZoneId(spawn.x, spawn.z);
+    this.zoneDiscoverySeq++;
+    this.sound?.playTeleport();
+    this._spawnResonanceBurst(spawn.x, this.player.y + 0.9, spawn.z, 16);
+    this.onNotify?.('已传送至：出生点 · 南桥观景台');
+  }
+
   setActive(active) {
     this.active = Boolean(active);
+    if (this.active && !this._enteredOnce) {
+      this._enteredOnce = true;
+      this._placeAtSpawn(this.initialSpawn);
+    }
     if (!this.active) {
       this.keys.clear();
       this.touchMove.x = 0;

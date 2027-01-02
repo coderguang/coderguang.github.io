@@ -406,6 +406,59 @@ export function sampleWalkableHeight(x, z) {
   return r < 46.0 ? Math.max(h, WADE_FLOOR_Y) : h;
 }
 
+/**
+ * Randomized Spawn Sector on the South Stone Arch Bridge Overlook (shared rules with blog WorldSyncHub)
+ * - Sector centred on SPAWN_POS, radius 1.2..4.5m, opening toward -Z (north) +-70 deg
+ * - Rejects points within 1.6m of the Blogger Host NPC, off the bridge deck / outside railings, or near water level
+ * - Up to 12 rejection-sampling tries, then falls back to SPAWN_POS; yaw = PI +- 0.35 rad
+ */
+export const HOST_NPC_POS = { x: 2.35, z: 29.8 };
+const SPAWN_SECTOR = { rMin: 1.2, rMax: 4.5, halfAngle: (70 * Math.PI) / 180, npcMinDist: 1.6, tries: 12 };
+const SPAWN_BRIDGE = BRIDGE_DEFS[0];
+
+export function IsValidSpawnPoint(x, z) {
+  if (!Number.isFinite(x) || !Number.isFinite(z)) return false;
+  if (Math.abs(x - SPAWN_BRIDGE.ax) > 1.95) return false;
+  if (z < SPAWN_BRIDGE.az || z > SPAWN_BRIDGE.bz) return false;
+  if (Math.hypot(x - HOST_NPC_POS.x, z - HOST_NPC_POS.z) < SPAWN_SECTOR.npcMinDist) return false;
+  return sampleWalkableHeight(x, z) > WATER_Y + 0.3;
+}
+
+export function PickSpawnPoint(rng = Math.random) {
+  const yaw = Math.PI + (rng() * 2 - 1) * 0.35;
+  for (let i = 0; i < SPAWN_SECTOR.tries; i++) {
+    // Area-uniform radius inside the annulus sector
+    const r2min = SPAWN_SECTOR.rMin * SPAWN_SECTOR.rMin;
+    const r2max = SPAWN_SECTOR.rMax * SPAWN_SECTOR.rMax;
+    const r = Math.sqrt(r2min + rng() * (r2max - r2min));
+    const a = (rng() * 2 - 1) * SPAWN_SECTOR.halfAngle;
+    const x = SPAWN_POS.x + Math.sin(a) * r;
+    const z = SPAWN_POS.z - Math.cos(a) * r;
+    if (IsValidSpawnPoint(x, z)) {
+      return { x, y: sampleWalkableHeight(x, z), z, yaw };
+    }
+  }
+  return { x: SPAWN_POS.x, y: sampleWalkableHeight(SPAWN_POS.x, SPAWN_POS.z), z: SPAWN_POS.z, yaw };
+}
+
+/** Deterministic mulberry32 RNG seeded from any string (e.g. a peer id) so every client agrees on fallbacks */
+export function MakeSeededRng(seedText = '') {
+  let h = 2166136261 >>> 0;
+  const s = String(seedText);
+  for (let i = 0; i < s.length; i++) {
+    h ^= s.charCodeAt(i);
+    h = Math.imul(h, 16777619) >>> 0;
+  }
+  let t = h || 0x9e3779b9;
+  return () => {
+    t = (t + 0x6d2b79f5) >>> 0;
+    let v = t;
+    v = Math.imul(v ^ (v >>> 15), v | 1);
+    v ^= v + Math.imul(v ^ (v >>> 7), v | 61);
+    return ((v ^ (v >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
 export function getBiomeIdAt(x, z) {
   const r = Math.hypot(x, z);
   if (r < 22.0) return 0;

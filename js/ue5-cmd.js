@@ -83,6 +83,16 @@ export class CommandPalette {
         },
       },
       {
+        group: '3D 世界',
+        title: '回到出生点 · 南桥观景台',
+        sub: '随机落在南岸石拱桥观景台，博主就在旁边',
+        run: () => {
+          this.codex.closePost(true);
+          if (!this.rpg?.active) this.hud.toggleRpgMode(true);
+          this.rpg?.teleportToSpawn();
+        },
+      },
+      {
         group: '站内导航',
         title: '博主其人',
         sub: '#about',

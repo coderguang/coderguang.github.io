@@ -12,6 +12,8 @@ import {
   PLAYABLE_RADIUS, WATER_Y, BRIDGE_DEFS, PLAYER_HEIGHT,
   sampleTerrainHeight, sampleRoadAndPlazaMask, getBiomeIdAt,
 } from './ue5-geometry.js';
+import { FormatCount } from './ue5-blog-api.js';
+import { GH_MARK_SVG, SafeAvatarUrl } from './ue5-chat.js';
 
 const STAMINA_ARC_LEN = 100.53; // 240 deg of r=24 SVG circle
 
@@ -100,8 +102,10 @@ export class RpgHud {
     this.elPromptCat = document.getElementById('rpg-prompt-cat');
     this.elPromptDate = document.getElementById('rpg-prompt-date');
     this.elPromptStatus = document.getElementById('rpg-prompt-status');
+    this.elPromptStats = document.getElementById('rpg-prompt-stats');
     this.elPromptTitle = document.getElementById('rpg-prompt-title');
     this.elPromptCta = document.getElementById('rpg-prompt-cta');
+    this.api = null;
 
     this.elLabelsWrap = document.getElementById('rpg-world-labels');
     this.elPeerLabelsWrap = document.getElementById('rpg-peer-labels');
@@ -144,6 +148,14 @@ export class RpgHud {
 
   setNet(net) {
     this.net = net;
+  }
+
+  /** Blog service client: [E] crystal card shows live views / comment counts once stats load */
+  setApi(api) {
+    this.api = api;
+    api?.onStatsChange(() => {
+      this._lastTargetKey = '';
+    });
   }
 
   syncPeerLabels(remotePeers, viewProj, width, height, hostNpc = null) {
@@ -212,11 +224,13 @@ export class RpgHud {
       const el = document.createElement('div');
       el.className = 'rpg-peer-tag';
       el.hidden = true;
-      el.innerHTML = '<span class="peer-dot"></span><span class="peer-name"></span><span class="peer-state"></span>';
+      el.innerHTML = '<span class="peer-dot"></span><span class="peer-gh" hidden></span><span class="peer-name"></span><span class="peer-state"></span>';
       this.elPeerLabelsWrap.appendChild(el);
       this.peerLabelPool.push({
         el,
         dot: el.querySelector('.peer-dot'),
+        gh: el.querySelector('.peer-gh'),
+        ghKey: '',
         name: el.querySelector('.peer-name'),
         state: el.querySelector('.peer-state'),
       });
@@ -247,6 +261,7 @@ export class RpgHud {
       slot.el.style.opacity = fade.toFixed(2);
       slot.dot.style.background = rp.colorHex || '#38bdf8';
       slot.name.textContent = rp.name || `旅人#${rp.id}`;
+      this._syncPeerGhBadge(slot, rp);
       const stTxt = rp.gliding
         ? '滑翔中'
         : rp.y >= 520
@@ -261,6 +276,32 @@ export class RpgHud {
     }
     for (let i = used; i < this.peerLabelPool.length; i++) {
       this.peerLabelPool[i].el.hidden = true;
+    }
+  }
+
+  /** GitHub-logged-in peers: tiny avatar (https only) or GitHub mark before the login name */
+  _syncPeerGhBadge(slot, rp) {
+    const avatar = rp.gh ? SafeAvatarUrl(rp.avatar) : '';
+    const key = rp.gh ? `gh:${avatar}` : '';
+    if (slot.ghKey === key) return;
+    slot.ghKey = key;
+    slot.el.classList.toggle('is-gh', Boolean(rp.gh));
+    slot.gh.hidden = !rp.gh;
+    slot.gh.textContent = '';
+    if (!rp.gh) return;
+    slot.gh.title = 'GitHub 已登录';
+    if (avatar) {
+      const img = document.createElement('img');
+      img.alt = '';
+      img.decoding = 'async';
+      img.referrerPolicy = 'no-referrer';
+      img.src = avatar;
+      img.addEventListener('error', () => {
+        slot.gh.innerHTML = GH_MARK_SVG;
+      }, { once: true });
+      slot.gh.appendChild(img);
+    } else {
+      slot.gh.innerHTML = GH_MARK_SVG;
     }
   }
 
@@ -469,6 +510,11 @@ export class RpgHud {
         <span>${lm.name}</span>
       </button>`;
     }).join('');
+    const spawnButton = `
+      <button type="button" role="menuitem" class="rpg-ft-pill" data-ft-spawn="1">
+        <span class="ft-dot" style="background:#fbbf24"></span>
+        <span>出生点 · 南桥观景台</span>
+      </button>`;
     const zoneButtons = RPG_ZONES.map(
       (z) => `
       <button type="button" role="menuitem" class="rpg-ft-pill ${z.id === 0 ? 'is-current' : ''}" data-ft-zone="${z.id}">
@@ -476,7 +522,7 @@ export class RpgHud {
         <span>${z.shortName}</span>
       </button>`
     ).join('');
-    this.elFtList.innerHTML = summitShortcuts + zoneButtons;
+    this.elFtList.innerHTML = spawnButton + summitShortcuts + zoneButtons;
   }
 
   _bindEvents() {
@@ -501,6 +547,25 @@ export class RpgHud {
       this.rpg.teleportToPoint(wx, wz, `坐标 (${Math.round(wx)}, ${Math.round(wz)})`, 0, 0);
       this.setWorldMapOpen(false);
     });
+    // Hovering an online visitor dot on the large map shows their name (GitHub login when signed in)
+    this.elWorldMapCanvas?.addEventListener('mousemove', (e) => {
+      const rect = this.elWorldMapCanvas.getBoundingClientRect();
+      const S = 440;
+      const px = ((e.clientX - rect.left) / Math.max(rect.width, 1)) * S;
+      const py = ((e.clientY - rect.top) / Math.max(rect.height, 1)) * S;
+      const scale = (S * 0.48) / PLAYABLE_RADIUS;
+      let best = null;
+      let bestD = 9;
+      for (const rp of this.net ? this.net.getAllPeersForMap() : []) {
+        const d = Math.hypot(S * 0.5 + rp.x * scale - px, S * 0.5 + rp.z * scale - py);
+        if (d < bestD) {
+          bestD = d;
+          best = rp;
+        }
+      }
+      const tip = best ? `${best.name}${best.gh ? '（GitHub）' : ''}` : '';
+      if (this.elWorldMapCanvas.title !== tip) this.elWorldMapCanvas.title = tip;
+    });
     this.elPromptBtn?.addEventListener('click', () => this.rpg.triggerInteract());
 
     this.elFtToggle?.addEventListener('click', () => {
@@ -511,6 +576,13 @@ export class RpgHud {
     });
 
     this.elFtList?.addEventListener('click', (e) => {
+      if (e.target.closest('[data-ft-spawn]')) {
+        this.rpg.teleportToSpawn();
+        this.ftOpen = false;
+        this.elFtList.classList.remove('open');
+        this.elFtToggle?.setAttribute('aria-expanded', 'false');
+        return;
+      }
       const lmBtn = e.target.closest('[data-ft-lm]');
       if (lmBtn) {
         const lm = this._landmarksMeta[Number(lmBtn.dataset.ftLm)];
@@ -623,10 +695,17 @@ export class RpgHud {
       });
     }
     if (this.elWmLandmarks) {
-      this.elWmLandmarks.innerHTML = this._landmarksMeta.map(
-        (lm, i) => `<button type="button" class="wm-tp-btn" data-wm-lm="${i}"><span class="wm-pin-dot" style="background:${lm.col}"></span><span>${lm.name}</span></button>`
-      ).join('');
+      this.elWmLandmarks.innerHTML =
+        `<button type="button" class="wm-tp-btn" data-wm-spawn="1"><span class="wm-pin-dot" style="background:#fbbf24"></span><span>出生点 · 南桥</span></button>` +
+        this._landmarksMeta.map(
+          (lm, i) => `<button type="button" class="wm-tp-btn" data-wm-lm="${i}"><span class="wm-pin-dot" style="background:${lm.col}"></span><span>${lm.name}</span></button>`
+        ).join('');
       this.elWmLandmarks.addEventListener('click', (e) => {
+        if (e.target.closest('[data-wm-spawn]')) {
+          this.rpg.teleportToSpawn();
+          this.setWorldMapOpen(false);
+          return;
+        }
         const b = e.target.closest('[data-wm-lm]');
         if (!b) return;
         const lm = this._landmarksMeta[Number(b.dataset.wmLm)];
@@ -821,9 +900,10 @@ export class RpgHud {
 
   _syncInteractPrompt(rpg) {
     const t = rpg.activeTarget;
+    const postStat = t?.type === 'post' && t.monolith.post ? this.api?.getPostStat(t.monolith.post.slug) : null;
     const key = t
       ? t.type === 'post'
-        ? `p:${t.monolith.post?.slug}:${rpg.exploredSlugs.has(t.monolith.post?.slug)}`
+        ? `p:${t.monolith.post?.slug}:${rpg.exploredSlugs.has(t.monolith.post?.slug)}:${postStat ? `${postStat.views}/${postStat.comments}` : ''}`
         : t.type === 'npc'
           ? `npc:${t.npc?.id}`
           : `s:${t.zone.id}:${rpg.zoneBatch[t.zone.id]}`
@@ -849,6 +929,12 @@ export class RpgHud {
       }
       if (this.elPromptTitle) this.elPromptTitle.textContent = p.title;
       if (this.elPromptCta) this.elPromptCta.textContent = '打开文章 ↵';
+      if (this.elPromptStats) {
+        this.elPromptStats.hidden = !postStat;
+        this.elPromptStats.textContent = postStat
+          ? `👁 ${FormatCount(postStat.views)} · 💬 ${FormatCount(postStat.comments)}`
+          : '';
+      }
     } else if (t.type === 'shrine') {
       const z = t.zone;
       const bucket = rpg.zonePosts[z.id] || [];
@@ -875,6 +961,7 @@ export class RpgHud {
 
     this.elPrompt?.classList.add('visible');
     this.elPrompt?.setAttribute('aria-hidden', 'false');
+    if (this.elPromptStats && t.type !== 'post') this.elPromptStats.hidden = true;
     if (this.elTouchInteract) this.elTouchInteract.disabled = false;
   }
 

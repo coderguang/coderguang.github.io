@@ -8,11 +8,12 @@ import { QUALITY_PRESETS, TOD_PRESETS } from './ue5-engine.js';
 const TOD_ORDER = ['noon', 'golden', 'starlight', 'dawn'];
 
 export class ViewportHUD {
-  constructor({ engine, rpg, rpgHud, sound }) {
+  constructor({ engine, rpg, rpgHud, sound, onRpgToggle = null }) {
     this.engine = engine;
     this.rpg = rpg;
     this.rpgHud = rpgHud;
     this.sound = sound;
+    this.onRpgToggle = onRpgToggle;
     this.fxOpen = false;
 
     this.elRpgBtn = document.getElementById('hud-rpg-btn');
@@ -190,6 +191,7 @@ export class ViewportHUD {
     this.elRpgBtn?.classList.toggle('active', next);
     this.elRpgBtn?.setAttribute('aria-pressed', String(next));
     if (this.elRpgLabel) this.elRpgLabel.textContent = next ? '退出漫游' : '3D 角色漫游';
+    this.onRpgToggle?.(next);
     if (!next) this.sound?.playTick();
   }
 

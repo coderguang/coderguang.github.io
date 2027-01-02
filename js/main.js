@@ -10,6 +10,8 @@ import { ViewportHUD } from './ue5-hud.js';
 import { CodexReader } from './ue5-codex.js';
 import { CommandPalette } from './ue5-cmd.js';
 import { PROFILE, PROJECTS } from './ue5-profile.js';
+import { BlogApi } from './ue5-blog-api.js';
+import { WorldChatPanel, BuildAvatar, GH_MARK_SVG } from './ue5-chat.js';
 
 function escapeHtml(s) {
   return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
@@ -25,19 +27,73 @@ function showToast(msg) {
   toastTimer = setTimeout(() => el.classList.remove('show'), 2600);
 }
 
-let hostGreetTimer = null;
-function showHostGreeting({ text, duration = 7.8 } = {}) {
-  const banner = document.getElementById('host-greeting-banner');
-  const txtEl = document.getElementById('host-greeting-text');
-  if (!banner || !txtEl || !text) return;
-  txtEl.textContent = text;
-  banner.classList.add('show');
-  banner.setAttribute('aria-hidden', 'false');
-  clearTimeout(hostGreetTimer);
-  hostGreetTimer = setTimeout(() => {
-    banner.classList.remove('show');
-    banner.setAttribute('aria-hidden', 'true');
-  }, Math.max(3000, duration * 1000));
+/** Top-nav GitHub login button / avatar chip with a small 退出登录 menu */
+function initNavAuth(api, { onLoggedOut } = {}) {
+  const wrap = document.getElementById('nav-auth');
+  const loginBtn = document.getElementById('nav-login-btn');
+  const userBtn = document.getElementById('nav-user-btn');
+  const menu = document.getElementById('nav-user-menu');
+  const avatarSlot = document.getElementById('nav-user-avatar');
+  const loginText = document.getElementById('nav-user-login');
+  const adminBadge = document.getElementById('nav-user-admin');
+  const profileLink = document.getElementById('nav-user-profile');
+  const logoutBtn = document.getElementById('nav-logout-btn');
+  if (!wrap || !loginBtn || !userBtn || !menu) return () => {};
+  const mark = loginBtn.querySelector('.nav-gh-mark');
+  if (mark) mark.innerHTML = GH_MARK_SVG;
+
+  const setMenuOpen = (open) => {
+    menu.hidden = !open;
+    userBtn.setAttribute('aria-expanded', String(open));
+  };
+
+  const render = () => {
+    const me = api.me;
+    // Only surface login when the blog service is configured and reachable (no dead OAuth links offline)
+    wrap.hidden = !api.enabled || (!me && api.available !== true);
+    loginBtn.hidden = Boolean(me);
+    userBtn.hidden = !me;
+    if (!me) {
+      setMenuOpen(false);
+      return;
+    }
+    if (avatarSlot) {
+      avatarSlot.textContent = '';
+      avatarSlot.appendChild(BuildAvatar(me.avatar, me.login, 'nav-avatar-img'));
+    }
+    if (loginText) loginText.textContent = me.login || me.name || 'GitHub';
+    if (adminBadge) adminBadge.hidden = me.role !== 'admin';
+    if (profileLink && /^[A-Za-z0-9-]{1,39}$/.test(me.login || '')) {
+      profileLink.href = `https://github.com/${encodeURIComponent(me.login)}`;
+    }
+    userBtn.title = `已登录：${me.login}${me.role === 'admin' ? '（管理员）' : ''}`;
+  };
+
+  loginBtn.addEventListener('click', () => api.Login());
+  userBtn.addEventListener('click', (e) => {
+    e.stopPropagation();
+    setMenuOpen(menu.hidden);
+  });
+  logoutBtn?.addEventListener('click', async () => {
+    setMenuOpen(false);
+    const res = await api.Logout();
+    if (res.ok) {
+      showToast('已退出 GitHub 登录');
+      onLoggedOut?.();
+    } else {
+      showToast('退出登录失败，请稍后重试');
+    }
+  });
+  document.addEventListener('click', (e) => {
+    if (!menu.hidden && !e.target.closest('#nav-auth')) setMenuOpen(false);
+  });
+  window.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && !menu.hidden) setMenuOpen(false);
+  });
+
+  api.onMeChange(render);
+  render();
+  return render;
 }
 
 function renderProjects(filter = 'all') {
@@ -218,6 +274,8 @@ function bindActions(sound, hud) {
 
 function bootstrap() {
   const sound = new SoundEngine();
+  // Constructed first: also consumes any "#login_error=" OAuth hash before the Codex hash router runs
+  const api = new BlogApi({ notify: showToast });
 
   let engine = null;
   let rpg = null;
@@ -225,6 +283,14 @@ function bootstrap() {
   let hud = null;
   let codex = null;
   let palette = null;
+  let net = null;
+
+  const chat = new WorldChatPanel({
+    api,
+    sound,
+    notify: showToast,
+    onEnterRpg: () => hud?.toggleRpgMode(true),
+  });
 
   const canvas = document.getElementById('ue5-viewport');
   try {
@@ -235,6 +301,7 @@ function bootstrap() {
       onOpenPost: (slug) => codex?.openPost(slug),
       onNotify: showToast,
     });
+    chat.rpg = rpg;
     rpgHud = new RpgHud({
       rpg,
       sound,
@@ -242,11 +309,13 @@ function bootstrap() {
       onOpenPost: (slug) => codex?.openPost(slug),
       onCycleTod: () => hud?.cycleTimeOfDay(),
     });
+    rpgHud.setApi(api);
     engine.attachRpg(rpg, rpgHud);
-    rpg.onHostGreet = (payload) => showHostGreeting(payload);
+    // Host NPC greetings (arrival / new visitor / [E] dialogue) -> local pinned gold system message in World Chat
+    rpg.onHostGreet = (payload) => chat.showHostGreeting(payload);
 
     const elOnline = document.getElementById('tel-online');
-    const net = new UE5WorldNet({
+    net = new UE5WorldNet({
       onOnlineChange: ({ online }) => {
         if (elOnline) elOnline.textContent = String(online);
       },
@@ -254,7 +323,20 @@ function bootstrap() {
         const msg = `嗨，欢迎新朋友 ${peer.name} 来到 royalchen 的个人博客！这里是一个 3D 开放世界 Blog，可以阅读文章或飞跃珠峰，欢迎游玩~`;
         rpg?.triggerHostGreeting(msg, { duration: 7.5 });
       },
+      onWelcome: ({ me, history, spawn }) => {
+        // The WS handshake proves the blog service is up: recover REST if it was in offline back-off
+        if (api.MarkReachable()) refreshBlogData();
+        if (me !== undefined) api.SetMe(me);
+        chat.setHistory(history);
+        if (spawn && rpg?.setInitialSpawn(spawn.x, spawn.z)) net?.setIdleSpot(rpg.initialSpawn);
+      },
+      onConnectionChange: (connected) => chat.setConnected(connected),
+      onChatMessage: (msg) => chat.addMessage(msg),
+      onChatDelete: (id) => chat.removeMessage(id),
+      onChatError: (err) => chat.showError(err),
     });
+    net.setIdleSpot(rpg.initialSpawn);
+    chat.setNet(net);
     engine.attachNet(net);
     engine.start();
 
@@ -268,23 +350,41 @@ function bootstrap() {
   } catch (err) {
     console.warn('[UE5Engine] WebGL2 fallback mode active:', err);
     document.body.classList.add('webgl-fallback');
+    setTimeout(() => {
+      chat.showHostGreeting({
+        text: '嗨，欢迎来到 royalchen 的个人博客！我是博主本人，这里是一个 3D 开放世界 Blog，收录了 537 篇技术文章与随笔，欢迎游玩~',
+        duration: 8.5,
+      });
+    }, 1100);
   }
 
-  hud = new ViewportHUD({ engine, rpg, rpgHud, sound });
-  document.getElementById('host-greeting-close')?.addEventListener('click', () => {
-    const banner = document.getElementById('host-greeting-banner');
-    banner?.classList.remove('show');
-    banner?.setAttribute('aria-hidden', 'true');
-    clearTimeout(hostGreetTimer);
-  });
-  document.getElementById('host-greeting-rpg')?.addEventListener('click', () => {
-    hud?.toggleRpgMode(true);
-  });
+  hud = new ViewportHUD({ engine, rpg, rpgHud, sound, onRpgToggle: (active) => chat.setRpgActive(active) });
   renderProjects('all');
+
+  // Blog service boot: identity -> (only when reachable) stats + REST chat history fallback
+  const renderNavAuth = initNavAuth(api, { onLoggedOut: () => net?.Reconnect() });
+  let restChatTimer = null;
+  function refreshBlogData() {
+    api.GetMe().then(() => {
+      renderNavAuth();
+      chat.setConnected(Boolean(net?.isConnected()));
+      if (api.available !== true) return;
+      api.FetchStats();
+      clearTimeout(restChatTimer);
+      restChatTimer = setTimeout(() => {
+        if (!net?.isConnected()) chat.loadRecentViaRest();
+      }, 1500);
+    });
+  }
+  refreshBlogData();
+  setInterval(() => {
+    if (document.visibilityState === 'visible' && api.available === true) api.FetchStats();
+  }, 90000);
 
   codex = new CodexReader({
     engine,
     sound,
+    api,
     notify: showToast,
     onPostsLoaded: (posts) => {
       palette?.setPosts(posts);
