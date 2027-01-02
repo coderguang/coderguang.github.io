@@ -7,7 +7,7 @@
   <meta name="description" content="游戏界的一枚码农 — 专注游戏服务器开发" />
   <meta name="theme-color" content="#06090f" />
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Cpolygon points='32,3 58,18 58,46 32,61 6,46 6,18' fill='%23070b12' stroke='%2338bdf8' stroke-width='3'/%3E%3Ctext x='32' y='40' text-anchor='middle' font-family='monospace' font-weight='700' font-size='26' fill='%23f59e0b'%3ER%3C/text%3E%3C/svg%3E" />
-  <link rel="stylesheet" href="./css/ue5.css?v=v37" />
+  <link rel="stylesheet" href="./css/ue5.css?v=v38" />
 </head>
 <body>
   <!-- Boot Splash -->
@@ -86,6 +86,10 @@
           <span class="nav-user-caret" aria-hidden="true">▾</span>
         </button>
         <div class="nav-user-menu" id="nav-user-menu" role="menu" hidden>
+          <button type="button" class="nav-user-item nav-admin-item" id="nav-admin-mod-btn" role="menuitem" hidden>
+            <span>内容审核台</span>
+            <span class="nav-pending-badge" id="nav-pending-badge" hidden>0</span>
+          </button>
           <a class="nav-user-item" id="nav-user-profile" role="menuitem" href="https://github.com/" target="_blank" rel="noopener noreferrer">GitHub 主页 ↗</a>
           <button type="button" class="nav-user-item" id="nav-logout-btn" role="menuitem">退出登录</button>
         </div>
@@ -584,9 +588,47 @@
     </div>
   </aside>
 
+  <!-- Admin Content Moderation Console Modal (admin-only) -->
+  <div class="am-backdrop" id="admin-mod-modal" role="dialog" aria-modal="true" aria-hidden="true" aria-labelledby="am-title">
+    <div class="am-shell">
+      <div class="am-header">
+        <div>
+          <div class="am-kicker">ADMIN // 内容审核台</div>
+          <h2 class="am-title" id="am-title">评论 · 留言 · 世界聊天审核</h2>
+        </div>
+        <div class="am-head-actions">
+          <button type="button" class="ue-btn ghost sm" id="am-refresh">刷新</button>
+          <button type="button" class="reader-close-btn" id="am-close">关闭 (ESC)</button>
+        </div>
+      </div>
+      <div class="am-tabs" id="am-tabs" role="tablist" aria-label="审核分类">
+        <button type="button" class="am-tab active" role="tab" aria-selected="true" data-am-tab="0">
+          待审 <span class="am-tab-badge" id="am-pending-badge" hidden>0</span>
+        </button>
+        <button type="button" class="am-tab" role="tab" aria-selected="false" data-am-tab="1">已公开</button>
+        <button type="button" class="am-tab" role="tab" aria-selected="false" data-am-tab="2">已隐藏</button>
+        <button type="button" class="am-tab" role="tab" aria-selected="false" data-am-tab="3">已删除</button>
+        <button type="button" class="am-tab" role="tab" aria-selected="false" data-am-tab="all">全部评论</button>
+        <button type="button" class="am-tab" role="tab" aria-selected="false" data-am-tab="chat">世界聊天</button>
+        <button type="button" class="am-tab" role="tab" aria-selected="false" data-am-tab="bans">封禁名单</button>
+      </div>
+      <div class="am-ban-bar" id="am-ban-bar" hidden>
+        <input type="text" id="am-ban-input" class="rc-nick-input" placeholder="输入要封禁的 uid（如 gh_12345 或 guest_a1b2c3d4e5f6）" />
+        <button type="button" class="ue-btn amber sm" id="am-ban-submit">加入封禁</button>
+      </div>
+      <div class="am-scroll">
+        <div class="am-list" id="am-list"></div>
+        <div class="am-state" id="am-state" hidden></div>
+        <div class="am-more-wrap">
+          <button type="button" class="ue-btn ghost sm" id="am-more" hidden>加载更多</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
   <!-- Toast Notification -->
   <div class="ue-toast" id="ue-toast" role="status" aria-live="polite"></div>
 
-  <script type="module" src="./js/main.js"></script>
+  <script type="module" src="./js/main.js?v=v38"></script>
 </body>
 </html>
